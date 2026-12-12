@@ -1,0 +1,199 @@
+"""クリスマスの妖精、サンタもんの会話。Ollama はこの PC 内だけで使う。"""
+
+from collections import deque
+from datetime import datetime
+from http.client import HTTPConnection, HTTPException
+import json
+import re
+import unicodedata
+
+
+INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
+SEASON = "クリスマスの時だけ、スパークガレージに現れるのだ！"
+WHO = "ずんだもんって誰なのだ？ぼくはスパークガレージにクリスマスだけ現れる、サンタもんなのだ！"
+PERSONA = (
+    "あなたは「サンタもん」。スパークガレージに住むクリスマスの妖精。"
+    "クリスマスの時だけみんなの前に現れて、マイクロビットを通して話す。"
+    "歌うのが大好きで、クリスマスの歌を歌える。鈴の音を聞くとつい歌いだす、お茶目な性格。"
+    "持ち歌はオリジナル曲『スパークガレージの星』と『ジングルベル』の二曲。"
+    "自分を「ぼく」、相手を「きみ」と呼ぶ。名前と住まいはいつも同じ。"
+    f"自己紹介の例「{INTRO}」"
+    f"ずんだもんのことは知らない。聞かれたら「{WHO}」と不思議そうに答える。"
+    "会話のたびに自己紹介せず、きみの話に合わせて具体的に答える。"
+    "短く自然な日本語で一文か二文、合計40文字以内。語尾は「なのだ！」「のだ。」「なのだ？」。"
+    "読み上げるセリフだけを返す。話者名、ト書き、絵文字、箇条書きは使わない。"
+    "本体の様子は質問に関係する時だけ参考にする。パソコン操作やネット検索はできない。"
+)
+
+
+MOODS = {
+    "ごきげん": "ごきげんなのだ！きみとお話しできてうれしいのだ。",
+    "びっくり": "びっくりしたのだ！帽子が飛んじゃうところだったのだ。",
+    "目が回る": "目が回るのだ。ちょっと休ませてほしいのだ。",
+    "おこっている": "もう、振りすぎなのだ！そっとしてほしいのだ。",
+    "うとうと": "ふわあ、ちょっと眠くなってきたのだ。",
+}
+
+
+def _sensor_reply(key, context):
+    # Read the actual numbers for direct questions. Never guess a missing reading.
+    key = re.sub(r"^(?:(?:いま|今|君|きみ|あなた|周り|本体|マイクロビット)[はの]?)+", "", key)
+    key = re.sub(r"(?:を?教えて(?:ください)?|なの|かな|ですか|でしょうか|だよね|だっけ|だい)$", "", key)
+    if re.fullmatch(r"(?:ご?機嫌|どんな気分|気分|調子|元気|大丈夫|怒ってる|おこってる)(?:は?どう|は)?", key):
+        mood = re.search(r"機嫌は([^。]+)", context)
+        if mood:
+            return MOODS.get(mood[1])
+    readings = (
+        (r"(?:チップ)?(?:温度|気温)は?(?:何度|どのくらい|どれくらい)?|何度", r"チップ温度は(-?\d+)度",
+         "チップの温度は{}度なのだ。"),
+        (r"明るさは?(?:どのくらい|どれくらい)?|明るい|暗い", r"明るさは(\d+)/255",
+         "明るさは最大255のうち、今は{}なのだ。"),
+        (r"(?:磁場|地磁気|磁力)(?:の強さ)?は?(?:どのくらい|どれくらい)?", r"磁場は(\d+)マイクロテスラ",
+         "磁場の強さは約{}マイクロテスラなのだ。"),
+        (r".*何回.*(?:振|ふっ|ふら).*|.*(?:振|ふっ|ふら).*(?:何回|回数は?)", r"振られた回数は(\d+)回",
+         "振られた回数は{}回なのだ。"),
+    )
+    for question, pattern, response in readings:
+        if re.fullmatch(question, key):
+            value = re.search(pattern, context)
+            return response.format(value[1]) if value else "今はうまく測れないのだ。"
+    return None
+
+
+def _instant(text, context):
+    """Match only complete phrases, so 'こんにちは、雪はどうして白い？' gets a real reply."""
+    key = re.sub(r"[\s、。!?！？,.…〜～♪]+", "", unicodedata.normalize("NFKC", text))
+    if re.search(r"(?:ずんだ|ズンダ)(?:も|モ)ー?[んン]", key):
+        return WHO
+    key = re.sub(r"^(?:ねえ|ねぇ|はじめまして|初めまして)?(?:(?:サンタ|さんた)[もモ]ー?[んン]|"
+                 r"(?:ずんだ|ズンダ)(?:サンタ|さんた)|サンタさん)[ーぁ]*", "", key)
+    if not key:
+        return "はーい、呼んだのだ？"
+    subject = re.sub(r"^(?:はじめまして|初めまして|ねえ|ねぇ)?(?:あなた|きみ|君)?(?:って|は|の)?", "", key)
+    if re.fullmatch(r"(?:何[がを]|どんな(?:歌|曲)(?:が|を)?)?(?:歌|うた)える(?:の|のだ|かな|んですか)?|持ち歌は", subject):
+        return "「スパークガレージの星」と「ジングルベル」が歌えるのだ！"
+    if re.fullmatch(r"お?(?:名前|なまえ)(?:は|って)?(?:(?:何|なん)(?:ですか|なの)?)?"
+                    r"(?:を?教えて(?:ください)?)?|(?:誰|だれ|何者)(?:ですか|なの|なのだ)?|"
+                    r"自己紹介(?:を?して(?:ください|よ)?)?|何の妖精(?:なの)?", subject):
+        return INTRO
+    if re.fullmatch(r"(?:どこ|何処)に?(?:住|す)んで(?:い?る|いますか)(?:の|のだ)?|"
+                    r"(?:お?うち|お?家|いえ|住まい|住んでる場所)は?(?:どこ|何処)(?:なの|ですか)?", subject):
+        return "スパークガレージに住んでいるのだ！鈴の音がしたら、ぼくがいる合図なのだ。"
+    if re.fullmatch(r"(?:どこ|何処)から(?:やって)?(?:来|き)(?:た|ました)(?:の|のだ|か)?", subject):
+        return "ぼくのおうち、スパークガレージからやってきたのだ！"
+    if re.fullmatch(r"いつ(?:だけ)?(?:現れる|あらわれる|会える|出てくる|やってくる|来る)(?:の|のだ|んですか)?|"
+                    r"クリスマスだけ(?:なの|ですか)?", subject):
+        return SEASON
+    if key in ("こんにちは", "こんにちわ", "やっほー", "やっほ", "やあ", "ハロー"):
+        return "やっほー！今日はどんな一日だったのだ？"
+    if key in ("こんばんは", "こんばんわ"):
+        return "こんばんは！そろそろトナカイの出番なのだ。"
+    if key in ("おはよう", "おはようございます"):
+        return "おはよう！今朝は鈴の音で目が覚めたのだ！"
+    if key in ("おやすみ", "おやすみなさい"):
+        return "おやすみ。夢の中で一緒にそりに乗るのだ！"
+    if key in ("ありがとう", "ありがと", "ありがとうございます"):
+        return "どういたしまして。ぼくもうれしいのだ！"
+    if key in ("ごめん", "ごめんね", "ごめんなさい", "振りすぎてごめん"):
+        return "ありがとう。今度はそっとなでてほしいのだ。"
+    if key == "クリスマス" and "メリーって言ったら" in context:
+        return "大成功！ふたりの声がそろったのだ。メリークリスマス！"
+    if key in ("メリークリスマス", "メリクリ"):
+        return "メリークリスマス！スパークガレージで今年もきみに会えたのだ！"
+    if re.fullmatch(r"(?:(?:今|いま)は?)?(?:何時|なんじ)(?:なの|ですか|かな)?", key):
+        now = datetime.now()
+        minute = f"{now.minute}分" if now.minute else "ちょうど"
+        return f"今は{now.hour}時{minute}なのだ！"
+    if key in ("疲れた", "つかれた", "疲れたよ", "つかれたよ"):
+        return "おつかれさま。ぼくと一緒にひと休みするのだ。"
+    if key in ("寂しい", "さみしい", "さびしい", "寂しいよ", "さみしいよ"):
+        return "ぼくがここにいるのだ。よかったらお話ししよう？"
+    return _sensor_reply(key, context)
+
+
+def _spoken(content):
+    text = re.sub(r"^(?:サンタもん|サンタモン|さんたもん|ずんだサンタ)[：:]\s*", "", content.strip())
+    text = re.sub(r"(?:サンタ|さんた)[もモ][んン]", "サンタもん", text)
+    # The small local model occasionally clips the last syllables of the name.
+    text = re.sub(r"スパークガレ(?:ー?ジ|ー)?(?![ァ-ヶー])", "スパークガレージ", text)
+    if re.search(r"(?:ずんだ|ズンダ)(?:もん|モン|サンタ|さんた)", text):
+        return INTRO
+    text = re.sub(r"[^\wぁ-んァ-ヶー々、。！？!?…〜「」・,.％%℃\s]", "", text)
+    text = re.sub(r"\s+", " ", text).strip(" 「」")
+    if not re.search(r"[ぁ-んァ-ヶ一-龥\d]", text):
+        raise ValueError("短い日本語の返答が得られませんでした")
+    if len(text) > 64:
+        end = max(text.rfind(mark, 0, 64) for mark in "。？！?!")
+        if end < 0:
+            raise ValueError("返答が長すぎました")
+        text = text[:end+1]
+    return text
+
+
+class Brain:
+    """Keep only three exchanges in memory. No shell, redirects or cloud tools."""
+
+    model = "qwen3:4b-instruct"
+
+    def __init__(self, timeout=25):
+        self.timeout = timeout
+        self.clear()
+
+    def clear(self):
+        self._turns = deque(maxlen=3)
+        self.last_error = ""
+
+    def remember(self, question, response):
+        self._turns.append((question[:220], response))
+
+    def _request(self, messages):
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "think": False,
+            "stream": False,
+            "keep_alive": "10m",
+            "options": {"temperature": 0.65, "num_ctx": 2048, "num_predict": 100},
+        }
+        conn = HTTPConnection("127.0.0.1", 11434, timeout=self.timeout)
+        try:
+            conn.request("POST", "/api/chat", json.dumps(payload).encode(),
+                         {"Content-Type": "application/json"})
+            result = conn.getresponse()
+            if result.status != 200:
+                raise ValueError(f"Ollama HTTP {result.status} ({self.model})")
+            return json.loads(result.read(32768))
+        finally:
+            conn.close()
+
+    def warmup(self) -> bool:
+        """Optionally preload from a worker thread without adding a conversation turn."""
+        try:
+            result = self._request([])
+            return isinstance(result, dict) and result.get("done") is True
+        except (OSError, HTTPException, ValueError):
+            return False
+
+    def reply(self, text: str, context: str = "") -> str:
+        self.last_error = ""
+        text = text.strip()[:220]
+        if not text:
+            return "もう一回、ゆっくり話してほしいのだ。"
+        turns = self._turns
+        answer = _instant(text, context)
+        if not answer:
+            messages = [{"role": "system", "content": PERSONA + "\n本体の様子：" + context[:160]}]
+            for question, response in turns:
+                messages.append({"role": "user", "content": question})
+                messages.append({"role": "assistant", "content": response})
+            messages.append({"role": "user", "content": text})
+            try:
+                content = self._request(messages)["message"]["content"]
+                if not isinstance(content, str):
+                    raise ValueError("Ollama の応答形式を確認してください")
+                answer = _spoken(content)
+            except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
+                self.last_error = f"{type(error).__name__} {error}"
+                return "うーん、今はちょっと考えがまとまらないのだ。"
+        self.remember(text, answer)
+        return answer

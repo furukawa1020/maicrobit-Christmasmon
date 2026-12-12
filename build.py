@@ -1,0 +1,142 @@
+"""Build a standalone micro:bit V2 HEX. No device access or flashing here."""
+
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+
+import numpy as np
+from scipy import signal
+from scipy.io import wavfile
+from banter import LINES
+
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / "build"
+RATE = 7812.5  # 16 MHz / 256 PWM steps / 8 periods per sample
+SONGS = {"b", "spark"}
+CLIPS = ("hello", "shake1", "shake2", "shake3", "a", "b",
+         "dizzy", "angry", "pat", "calm", "listen1", "listen2", "sleepy", "magic", "spark",
+         *LINES)
+
+# IMA ADPCM step table. Each clip resets its predictor to zero PWM duty.
+STEPS = (7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
+         34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
+         157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544,
+         598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878,
+         2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894,
+         6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289,
+         16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767)
+INDEX = (-1, -1, -1, -1, 2, 4, 6, 8)
+
+
+def encode(pcm):
+    # Match the rounded delta used in santa.c. Low nibble plays first.
+    predictor = index = 0
+    result = bytearray((len(pcm) + 1) // 2)
+    for i, target in enumerate(pcm.tobytes()):
+        step = STEPS[index]
+        error = (target << 8) - predictor
+        code = min(7, abs(error) * 4 // step)
+        delta = (2 * code + 1) * step >> 3
+        predictor = max(0, min(65535, predictor + (-delta if error < 0 else delta)))
+        index = max(0, min(88, index + INDEX[code]))
+        result[i//2] |= (code | (8 if error < 0 else 0)) << (4 * (i & 1))
+    return result
+
+
+def make_clip(name):
+    directory = ROOT / "voices"
+    if name in LINES:
+        directory /= "banter"
+    rate, data = wavfile.read(directory / f"{name}.wav")
+    if data.ndim != 1 or data.dtype != np.int16 or rate != 24000:
+        raise ValueError(f"{name}: expected mono 24 kHz PCM16")
+    song = name in SONGS
+    x = signal.resample_poly(data.astype(float) / 32768, 125, 384)
+    # Keep the consonants clear on the small speaker. Use a soft
+    # limiter and gently raise quieter syllables without amplifying silence.
+    x = signal.sosfilt(signal.butter(2, 215 if song else 270, "high", fs=RATE, output="sos"), x)
+    envelope = np.sqrt(np.maximum(0, signal.fftconvolve(
+        x * x, np.ones(1024) / 1024, mode="same")))
+    x = np.tanh(x * (0.42 / np.maximum(0.035, envelope))) * 0.93
+
+    fade = np.linspace(0, 1, 160)
+    x[:160] *= fade
+    x[-160:] *= fade[::-1]
+    pcm = np.rint(128 + 127 * np.clip(x, -1, 1)).astype(np.uint8)
+    # Ramp duty cycle to/from idle to avoid a click when PWM starts/stops.
+    ramp = np.arange(128, dtype=np.uint8).repeat(2)
+    return np.r_[ramp, pcm, ramp[::-1]]
+
+
+def pack_clips():
+    names = ", ".join(name.upper() for name in CLIPS)
+    with (OUT / "voices.h").open("w", encoding="ascii") as f:
+        print(f"enum clip_id {{ {names}, LIVE, IDLE }};", file=f)
+        print("#define FIRST_QUIP " + next(iter(LINES)).upper(), file=f)
+        print("static const int16_t steps[] = {" + ",".join(map(str, STEPS)) + "};", file=f)
+        print("static const int8_t changes[] = {" + ",".join(map(str, INDEX)) + "};", file=f)
+        for name in CLIPS:
+            buf = encode(make_clip(name))
+            print(f"{name:8} {2 * len(buf) / RATE:4.2f} s")
+            print(f"static const uint8_t pcm_{name}[] = {{", file=f)
+            for i in range(0, len(buf), 40):
+                print(",".join(map(str, buf[i:i+40])) + ",", file=f)
+            print("};", file=f)
+        print("static const struct { const uint8_t *data; uint32_t len; } clips[] = {", file=f)
+        for name in CLIPS:
+            print(f"    {{pcm_{name}, 2 * sizeof(pcm_{name})}},", file=f)
+        print("};", file=f)
+
+
+def zig_command():
+    if "ZIG" in os.environ:
+        return [os.environ["ZIG"]]
+    if shutil.which("zig"):
+        return ["zig"]
+    if "LOCALAPPDATA" in os.environ:
+        local = Path(os.environ["LOCALAPPDATA"]) / "maicrobittest-build/compiler/ziglang/zig.exe"
+        if local.is_file():
+            return [str(local)]
+    return [sys.executable, "-m", "ziglang"]
+
+
+def hex_line(kind, addr, data):
+    body = struct.pack(">BHB", len(data), addr, kind) + data
+    return ":" + body.hex().upper() + f"{-sum(body) & 255:02X}\n"
+
+
+def build():
+    os.chdir(ROOT)
+    OUT.mkdir(exist_ok=True)
+    pack_clips()
+    zig = zig_command()
+    subprocess.run(zig + [
+        "cc", "-target", "thumb-freestanding-eabi", "-mcpu=cortex_m4",
+        "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-ffreestanding",
+        "-fno-stack-protector", "-nostdlib", "-Wl,-T,microbit.ld", "-Ibuild",
+        "santa.c", "-o", "build/santa.elf",
+    ], check=True)
+    subprocess.run(zig + ["objcopy", "-O", "binary", "build/santa.elf", "build/santa.bin"], check=True)
+    binary = (OUT / "santa.bin").read_bytes()
+    sp, pc = struct.unpack_from("<II", binary)
+    assert sp == 0x20020000 and pc & 1 and pc < len(binary) <= 512 * 1024
+    assert all(v & 1 and v < len(binary) for v in struct.unpack_from("<3I", binary, 16))
+    hexfile = ROOT / "zunda-santa-v2.hex"
+    with hexfile.open("w", encoding="ascii", newline="\n") as f:
+        for offset in range(0, len(binary), 16):
+            if offset % 65536 == 0:
+                f.write(hex_line(4, 0, struct.pack(">H", offset >> 16)))
+            f.write(hex_line(0, offset & 65535, binary[offset:offset+16]))
+        # V2 board reset switch on P0.18. Keep the edge pins in GPIO mode.
+        f.write(hex_line(4, 0, b"\x10\x00"))
+        f.write(hex_line(0, 0x1200, struct.pack("<4I", 18, 18, 0xffffffff, 0xfffffffe)))
+        f.write(hex_line(1, 0, b""))
+    print(f"{hexfile.name}: {len(binary)} / 524288 bytes")
+
+
+if __name__ == "__main__":
+    build()

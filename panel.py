@@ -1,0 +1,296 @@
+"""Tk frontend for the two queues shared with the local conversation worker."""
+
+from collections import deque
+from queue import Empty
+import tkinter as tk
+from tkinter import font
+
+
+PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
+INK, DIM, SNOW = "#193c36", "#536b64", "#f6f7f1"
+RED, GOLD, WHITE = "#ae3940", "#ffd485", "#ffffff"
+
+
+class _Panel:
+    def __init__(self, root, events, commands):
+        self.root, self.events, self.commands = root, events, commands
+        self.board = {}
+        self.message_lines = deque()
+        self.speaker = "board"
+        self.closed = False
+        dpi_scale = root.winfo_fpixels("1i") / 96
+        available_w = root.winfo_screenwidth() - round(32 * dpi_scale)
+        available_h = root.winfo_screenheight() - round(96 * dpi_scale)
+        # Keep the controls and a few lines of conversation on short, high-DPI displays.
+        self.scale = min(dpi_scale, available_w / 584, available_h / 440)
+        p = self.px
+        names = set(font.families(root))
+        self.font = next((f for f in ("Yu Gothic UI", "Noto Sans JP", "Meiryo UI")
+                          if f in names), "TkDefaultFont")
+        root.title("サンタもんのおしゃべり")
+        root.configure(bg=SNOW)
+        w = min(p(718), available_w)
+        h = min(p(698), available_h)
+        compact = h < p(518)
+        root.geometry(f"{w}x{h}")
+        root.minsize(min(w, p(584)), min(h, p(518)))
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(3, weight=1)
+
+        top = tk.Frame(root, bg=PINE, padx=p(18), pady=p(4 if compact else 12))
+        top.grid(row=0, column=0, sticky="ew")
+        top.columnconfigure(1, weight=1)
+        self.tree(top).grid(row=0, column=0, rowspan=2, padx=(0, p(15)))
+        self.label(top, "クリスマスの妖精 サンタもん  ｜  スパークガレージ", 10, GOLD, True).grid(
+            row=0, column=1, sticky="sw")
+        self.connection = self.label(top, "micro:bit を探しています", 10, MINT)
+        self.connection.grid(row=0, column=2, sticky="se")
+        self.status = self.label(top, "準備中", 18, WHITE, True)
+        self.status.grid(row=1, column=1, columnspan=2, sticky="ew")
+        self.detail = self.label(top, "声の準備ができるまで、少し待ってね。", 10, MINT)
+        self.detail.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(p(6), 0))
+        top.bind("<Configure>", self.wrap_header)
+
+        controls = tk.Frame(root, bg=WHITE, padx=p(16), pady=p(4 if compact else 10))
+        controls.grid(row=1, column=0, sticky="ew")
+        controls.columnconfigure(2, weight=1)
+        chatter = tk.Frame(controls, bg=WHITE)
+        chatter.grid(row=0, column=0, columnspan=6, sticky="ew", pady=(0, p(6)))
+        chatter.columnconfigure(2, weight=1)
+        self.auto_button = self.button(chatter, "", lambda: self.set_auto(not self.auto, notify=True))
+        self.auto_button.grid(row=0, column=0)
+        self.set_auto(True)
+        self.button(chatter, "今は聞いて（8秒）", lambda: self.commands.put(("listen", None)),
+                    GOLD, PINE).grid(row=0, column=1, padx=p(10))
+        self.label(chatter, "自動おしゃべりは本体から流れます\n声で「静かにして」「またしゃべって」",
+                   10).grid(row=0, column=2, sticky="e")
+        self.mic = self.button(controls, "マイク  OFF", self.toggle_mic)
+        self.mic.grid(row=1, column=0, sticky="w")
+        self.label(controls, "入力音量", 9).grid(row=1, column=1, padx=(p(12), 0))
+        self.meter = tk.Canvas(controls, height=p(22), width=p(90), bg=WHITE,
+                               highlightthickness=0)
+        self.meter.grid(row=1, column=2, sticky="ew", padx=p(10))
+        self.label(controls, "返事の音声", 10).grid(row=1, column=3, padx=p(9))
+        self.outputs = {}
+        for i, (key, name) in enumerate((("board", "本体"), ("pc", "PC"))):
+            button = self.button(controls, name, lambda k=key: self.choose(k))
+            button.grid(row=1, column=4+i, padx=(p(2), 0))
+            self.outputs[key] = button
+        self.choose("board", notify=False)
+        self.meter.bind("<Configure>", lambda _: self.draw_meter())
+
+        values = tk.Frame(root, bg=SNOW, padx=p(14), pady=p(3 if compact else 10))
+        values.grid(row=2, column=0, sticky="ew")
+        self.values = {}
+        columns = (("mood", "ごきげん"), ("shakes", "振った回数"),
+                   ("temp", "本体温度"), ("light", "明るさ"), ("mag", "磁場"))
+        for col, (key, caption) in enumerate(columns):
+            values.columnconfigure(col, weight=1, uniform="columns")
+            self.label(values, caption, 9, DIM).grid(row=0, column=col)
+            value = self.label(values, "—", 11, INK, True)
+            value.grid(row=1, column=col)
+            self.values[key] = value
+
+        history = tk.Frame(root, bg=WHITE, highlightbackground="#d6e2db",
+                           highlightthickness=1)
+        history.grid(row=3, column=0, sticky="nsew", padx=p(16))
+        history.rowconfigure(1, weight=1)
+        history.columnconfigure(0, weight=1)
+        line = tk.Frame(history, bg=WHITE)
+        line.grid(row=0, column=0, columnspan=2, sticky="ew", padx=p(12),
+                  pady=p(2 if compact else 6))
+        self.label(line, "おしゃべり", 11, INK, True).pack(side="left")
+        self.clip = self.label(line, "", 10, GREEN)
+        self.clip.pack(side="left", padx=p(10))
+        self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
+        self.button(line, "♪ 歌って", lambda: self.commands.put(("text", "歌って！"))).pack(side="right")
+        self.log = tk.Text(history, bg=WHITE, fg=INK, font=self.face(12),
+                           width=1, height=1, relief="flat", padx=p(15), pady=p(3),
+                           cursor="arrow", wrap="char", state="disabled", spacing2=p(2),
+                           selectbackground=MINT, selectforeground=INK)
+        scroll = tk.Scrollbar(history, command=self.log.yview, width=p(13))
+        self.log.configure(yscrollcommand=scroll.set)
+        self.log.grid(row=1, column=0, sticky="nsew")
+        scroll.grid(row=1, column=1, sticky="ns")
+        self.log.tag_configure("user", justify="right", lmargin1=p(38), lmargin2=p(38))
+        self.log.tag_configure("santa", rmargin=p(38))
+        self.log.tag_configure("user_name", foreground=RED, font=self.face(10, True))
+        self.log.tag_configure("santa_name", foreground=GREEN, font=self.face(10, True))
+        self.log.tag_configure("info", foreground=DIM, font=self.face(10))
+        self.log.tag_configure("message", spacing3=p(12))
+        self.hint = self.label(self.log, "「サンタもん、なんか歌って！」と話しかけてみよう", 11, DIM)
+        self.hint.place(relx=0.5, rely=0.45, anchor="center")
+
+        form = tk.Frame(root, bg=SNOW, padx=p(16), pady=p(4 if compact else 10))
+        form.grid(row=4, column=0, sticky="ew")
+        form.columnconfigure(0, weight=1)
+        self.label(form, "文字で話しかける", 10, DIM).grid(row=0, column=0, sticky="w")
+        border = tk.Frame(form, bg=WHITE, padx=p(10), pady=p(7),
+                          highlightbackground="#c4d6cc", highlightthickness=1)
+        border.grid(row=1, column=0, sticky="ew", pady=(p(4), 0))
+        self.entry = tk.Entry(border, font=self.face(12), fg=INK, bg=WHITE,
+                              relief="flat", insertbackground=GREEN)
+        self.entry.pack(fill="x")
+        self.entry.bind("<Return>", self.send)
+        self.entry.bind("<KP_Enter>", self.send)
+        self.entry.bind("<FocusIn>", lambda _: border.configure(highlightbackground=GREEN))
+        self.entry.bind("<FocusOut>", lambda _: border.configure(highlightbackground="#c4d6cc"))
+        self.button(form, "送信", self.send, RED, WHITE).grid(
+            row=1, column=1, sticky="ns", padx=(p(8), 0), pady=(p(4), 0))
+        self.label(form, "VOICEVOX:ずんだもん", 9, DIM).grid(
+            row=0, column=0, columnspan=2, sticky="e")
+        self.entry.focus_set()
+        self.update_board({})
+        self.poll()
+
+    def px(self, value):
+        return round(value * self.scale)
+
+    def face(self, size, bold=False):
+        # Negative sizes use pixels, so text follows the same scale as the controls.
+        return self.font, -self.px(size * 96 / 72), "bold" if bold else "normal"
+
+    def label(self, parent, text, size, fg=DIM, bold=False):
+        return tk.Label(parent, text=text, font=self.face(size, bold), bg=parent["bg"],
+                        fg=fg, bd=0, padx=0, pady=0, anchor="w", justify="left")
+
+    def button(self, parent, text, command, bg=MINT, fg=PINE):
+        return tk.Button(parent, text=text, command=command, font=self.face(10, True),
+                         fg=fg, bg=bg, bd=0, relief="flat", cursor="hand2",
+                         activebackground=GOLD, activeforeground=PINE,
+                         padx=self.px(14), pady=self.px(6))
+
+    def tree(self, parent):
+        # A 5 x 5 matrix in the same motif as the physical display.
+        p = self.px
+        image = tk.Canvas(parent, width=p(56), height=p(56), bg=PINE, highlightthickness=0)
+        for y, line in enumerate(("..*..", ".ooo.", "..o..", "ooooo", "..*..")):
+            for x, c in enumerate(line):
+                a, b = 2 + x * 11, 2 + y * 11
+                color = {"*": GOLD, "o": "#9de4bf", ".": "#286356"}[c]
+                image.create_oval(p(a), p(b), p(a+8), p(b+8), fill=color, outline="")
+        return image
+
+    def wrap_header(self, event):
+        self.detail.configure(wraplength=max(1, event.width - self.px(42)))
+        self.status.configure(wraplength=max(1, event.width - self.px(112)))
+
+    def choose(self, key, notify=True):
+        self.speaker = key
+        for k, button in self.outputs.items():
+            button.configure(bg=GREEN if k == key else MINT, fg=WHITE if k == key else PINE)
+        if notify:
+            self.commands.put(("speaker", key))
+
+    def set_auto(self, enabled, notify=False):
+        self.auto = enabled
+        self.auto_button.configure(text="自動おしゃべり  ON" if enabled else "自動おしゃべり  OFF",
+                                   bg=GREEN if enabled else MINT, fg=WHITE if enabled else PINE)
+        if notify:
+            self.commands.put(("auto", enabled))
+
+    def toggle_mic(self):
+        if self.board:
+            self.commands.put(("mic", not self.board["mic"]))
+
+    def send(self, event=None):
+        text = self.entry.get().strip()
+        if text:
+            self.commands.put(("text", text))
+            self.entry.delete(0, "end")
+        self.entry.focus_set()
+        return "break"
+
+    def clear(self):
+        self.message_lines.clear()
+        self.log.configure(state="normal")
+        self.log.delete("1.0", "end")
+        self.log.configure(state="disabled")
+        self.hint.place(relx=0.5, rely=0.45, anchor="center")
+        self.commands.put(("clear", None))
+
+    def message(self, role, text):
+        self.hint.place_forget()
+        self.log.configure(state="normal")
+        text = str(text).strip() + "\n"
+        # Count logical lines so a song, including its title and lyrics, expires as one entry.
+        self.message_lines.append(text.count("\n") + (role != "info"))
+        if len(self.message_lines) > 80:
+            self.log.delete("1.0", f"{self.message_lines.popleft() + 1}.0")
+        if role != "info":
+            name = "あなた" if role == "user" else "サンタもん"
+            self.log.insert("end", name + "\n", (role, role + "_name"))
+        self.log.insert("end", text, (role, "message"))
+        self.log.configure(state="disabled")
+        self.log.see("end")
+
+    def draw_meter(self):
+        bar = self.meter
+        w, h = bar.winfo_width(), bar.winfo_height()
+        if w < 2:
+            return
+        bar.delete("all")
+        active = self.board.get("mic", False)
+        level = self.board.get("level", 0) if active else 0
+        threshold = max(1, self.board.get("threshold", 0))
+        n = 24
+        # The fixed marker at 1/3 tracks the board's adaptive speech threshold.
+        for i in range(n):
+            color = GREEN if i < n // 3 else "#d18b28"
+            bar.create_rectangle(round(i*w/n), self.px(4), round((i+1)*w/n)-self.px(2),
+                                 h-self.px(4), outline="",
+                                 fill=color if level*n > 3*threshold*i else "#dce7e1")
+        if active:
+            bar.create_line(w/3, 0, w/3, h, width=self.px(2), fill=PINE)
+
+    def update_board(self, data):
+        self.board = data
+        active = data.get("mic", False)
+        self.mic.configure(text="マイク  ON" if active else "マイク  OFF",
+                           state="normal" if data else "disabled",
+                           bg=GREEN if active else MINT, fg=WHITE if active else PINE)
+        self.connection.configure(text=f"●  micro:bit  {data['port']}" if data else "micro:bit 未接続")
+        clip = data.get("clip", "")
+        self.clip.configure(text=clip.strip() if clip else "")
+        units = {"mood": "", "shakes": " 回", "temp": " ℃", "light": " / 255", "mag": " µT"}
+        for key, label in self.values.items():
+            value = data.get(key)
+            label.configure(text="—" if value is None else f"{value}{units[key]}")
+        self.draw_meter()
+
+    def poll(self):
+        board = None
+        for _ in range(128):
+            try:
+                key, value = self.events.get_nowait()
+            except Empty:
+                break
+            if key == "board":
+                board = value
+            elif key == "offline":
+                board = {}
+            elif key == "auto":
+                self.set_auto(value)
+            elif key in ("user", "santa", "info"):
+                self.message(key, value)
+            elif key == "status":
+                self.status.configure(text=value)
+            elif key == "detail":
+                self.detail.configure(text=value)
+        if board is not None:
+            self.update_board(board)
+        if not self.closed:
+            self.root.after(50, self.poll)
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            self.commands.put(("stop", None))
+            self.root.destroy()
+
+
+def run_panel(events, commands):
+    root = tk.Tk()
+    _Panel(root, events, commands)
+    root.mainloop()

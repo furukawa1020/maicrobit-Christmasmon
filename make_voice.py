@@ -1,0 +1,131 @@
+"""サンタもんの音声を作り直す。音声提供 VOICEVOX:ずんだもん"""
+
+import io
+import json
+import os
+import socket
+import subprocess
+import time
+import wave
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import ProxyHandler, Request, build_opener
+
+
+OUTPUT = Path(__file__).resolve().parent / "voices"
+# セリフと話す速さ。1.0 が標準。
+LINES = {
+    "hello": ("メリークリスマス！ぼくは妖精、サンタもんなのだ！", 1.07),
+    "shake1": ("わわっ！プレゼントが落ちちゃうのだ！", 1.08),
+    "shake2": ("雪がキラキラなのだ！", 1.00),
+    "shake3": ("そりが飛ぶのだー！", 1.00),
+    "a": ("きみに、星のベルをプレゼントするのだ！", 1.08),
+    "dizzy": ("目が回るのだ、やめてー！", 1.05),
+    "angry": ("もう！　振りすぎなのだ！", 1.02),
+    "pat": ("なでなで、うれしいのだ！", 1.09),
+    "calm": ("もう、仲直りなのだ。", 1.11),
+    "listen1": ("はーい、呼んだのだ？", 1.06),
+    "listen2": ("うんうん、それで？", 1.02),
+    "sleepy": ("おやすみなのだ。", 1.04),
+    "magic": ("魔法なのだ！", 1.08),
+}
+LOCAL = build_opener(ProxyHandler({}))
+
+
+@contextmanager
+def engine(stop=None):
+    """このスクリプト専用のローカルエンジンを起動して、終了時に止める。"""
+    default = Path(os.environ["LOCALAPPDATA"]) / "Programs/VOICEVOX/vv-engine/run.exe"
+    exe = Path(os.environ.get("VOICEVOX_ENGINE_EXE", default)).resolve()
+    if not exe.is_file():
+        raise FileNotFoundError(f"{exe} が見つかりません。VOICEVOX_ENGINE_EXE に run.exe のパスを指定してください。")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    process = subprocess.Popen(
+        [str(exe), "--host", "127.0.0.1", "--port", str(port), "--disable_mutable_api"],
+        cwd=exe.parent,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if stop is not None:
+        # The AI worker may be waiting for an answer when the window closes.
+        # Stop only the private engine created above, even during that wait.
+        from threading import Thread
+        def watch_window():
+            while process.poll() is None:
+                if stop.wait(.1):
+                    if process.poll() is None:
+                        process.terminate()
+                    break
+        Thread(target=watch_window, daemon=True).start()
+    try:
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"VOICEVOX が起動できませんでした。終了コード {process.returncode}")
+            try:
+                with LOCAL.open(url + "/version", timeout=2) as response:
+                    print("VOICEVOX", json.load(response))
+                break
+            except (URLError, TimeoutError):
+                time.sleep(0.25)
+        else:
+            raise TimeoutError("VOICEVOX の起動がタイムアウトしました。")
+        yield url
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait()
+
+
+def synthesize(url, speaker, text, speed):
+    params = urlencode({"speaker": speaker, "text": text})
+    with LOCAL.open(url + "/audio_query?" + params, data=b"", timeout=60) as response:
+        query = json.load(response)
+    query.update(
+        speedScale=speed, intonationScale=1.10,
+        prePhonemeLength=0.05, postPhonemeLength=0.10,
+        outputSamplingRate=24000, outputStereo=False,
+    )
+    request = Request(
+        f"{url}/synthesis?speaker={speaker}",
+        data=json.dumps(query).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with LOCAL.open(request, timeout=120) as response:
+        return response.read()
+
+
+def main():
+    OUTPUT.mkdir(exist_ok=True)
+    clips = {}
+    total = 0.0
+    with engine() as url:
+        with LOCAL.open(url + "/speakers", timeout=30) as response:
+            speakers = json.load(response)
+        speaker = next(
+            style["id"] for voice in speakers if voice["name"] == "ずんだもん"
+            for style in voice["styles"] if style["name"] == "ノーマル"
+        )
+        print(f"VOICEVOX:ずんだもん（ノーマル {speaker}）")
+        for name, (text, speed) in LINES.items():
+            data = synthesize(url, speaker, text, speed)
+            with wave.open(io.BytesIO(data)) as wav:
+                if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 24000):
+                    raise ValueError(f"{name}.wav の形式が想定と異なります。")
+                duration = wav.getnframes() / wav.getframerate()
+            total += duration
+            print(f"{name}.wav  {duration:.2f} 秒  {text}")
+            clips[name] = data
+    for name, data in clips.items():
+        (OUTPUT / f"{name}.wav").write_bytes(data)
+    print(f"合計 {total:.2f} 秒")
+
+
+if __name__ == "__main__":
+    main()
