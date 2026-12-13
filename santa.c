@@ -42,6 +42,7 @@ static void delay_us(uint32_t us)
 
 #include "sensor.h"
 #include "mic.h"
+#include "mimic.h"
 
 // One row per millisecond. The row drive is high, column sinks are low.
 static const uint8_t rows[] = {21, 22, 15, 24, 19};
@@ -146,6 +147,7 @@ static int predictor, step_index;
 static int auto_playing, stopping, hosted, probe_frame, probe_level;
 static unsigned auto_request;
 static uint32_t quiet_until;
+static int arm_tune;
 
 static void stop_auto(void)
 {
@@ -187,11 +189,14 @@ static uint32_t clip_length(void)
 
 static void refill(unsigned half)
 {
+    uint32_t before = micros();
     for (unsigned i = 0; i < HALF; ++i) {
         unsigned value = 0;
         // Apply the same full-range gain after decoding both sources.
         // Leave idle padding at zero and apply the microphone dip last.
-        if (playing == LIVE) {
+        if (playing == LIVE && tune_phase == TUNE_SING) {
+            if (position < tune_length) value = speaker_duty[tune_sample(position++)];
+        } else if (playing == LIVE) {
             if (position < live_received) value = speaker_duty[live_audio[position++]];
         } else if (position < clips[playing].len) {
             value = speaker_duty[decode_sample()];
@@ -199,6 +204,10 @@ static void refill(unsigned half)
             ++position;
         }
         samples[half][i] = 0x8000u | value; // falling edge
+    }
+    if (tune_phase == TUNE_SING) {
+        unsigned us = micros() - before;
+        if (us > tune_render_us) tune_render_us = us;
     }
     __asm volatile ("dmb" ::: "memory");
 }
@@ -243,6 +252,7 @@ static void service_audio(void)
         if (PWM(0x11C) && position == clip_length()) ++finished;
         quiet_until = milliseconds + (stopping || !auto_playing ? 4700 : 1300);
         cooldown = milliseconds + (auto_playing ? 25 : 430);
+        if (tune_phase == TUNE_SING) tune_phase = TUNE_OFF;
         auto_playing = stopping = 0;
         playing = IDLE;
         return;
@@ -259,8 +269,8 @@ static void service_audio(void)
 
 static int buttons(void)
 {
-    // Single buttons wait 70 ms for the other half of a chord. A+B
-    // greets on release, or toggles the mic after a 1.3 s hold.
+    // A alone arms pitch capture after 600 ms. A short press still
+    // gives a present. A+B greets or toggles the mic as before.
     static int keys, age, fired, released;
     uint32_t pins = ~P0(0x510);
     int v = ((pins >> 14) & 1) | (((pins >> 23) & 1) << 1);
@@ -272,9 +282,13 @@ static int buttons(void)
             fired = 1;
             return 'm';
         }
-        if (keys != 3 && !fired && age >= 7) {
+        if (keys == 1 && !fired && age >= 60) {
             fired = 1;
-            return keys == 1 ? 'a' : 'b';
+            return 'Y';
+        }
+        if (keys == 2 && !fired && age >= 7) {
+            fired = 1;
+            return 'b';
         }
     } else if (keys && ++released >= 3) {
         int action = fired ? 0 : keys == 3 ? 'h' : keys == 1 ? 'a' : 'b';
@@ -298,6 +312,37 @@ static int speech_frame(int16_t *pcm, uint32_t now)
             sum += pcm[i] < 0 ? -pcm[i] : pcm[i];
     }
     level = sum / MIC_FRAME;
+    if (tune_phase || arm_tune) {
+        listening = active = silent = count = 0;
+        if (tune_phase == TUNE_SING && tune_test) {
+            uint32_t before = micros();
+            unsigned end = tune_clock + HALF;
+            while (tune_clock < end && tune_clock < tune_length)
+                (void)tune_sample(tune_clock++);
+            unsigned us = micros() - before;
+            if (us > tune_render_us) tune_render_us = us;
+            if (tune_clock == tune_length) {
+                tune_test_result = tune.count == 4 && tune.notes[0].key == 55 &&
+                    tune.notes[1].key == 59 && tune.notes[2].key == 62 &&
+                    tune.notes[3].key == 67 && tune_crc != 0 ? 1 : -1;
+                tune_phase = tune_test = 0;
+                cooldown = now + 450;
+            }
+        } else if (tune_phase == TUNE_LISTEN && (pcm || tune_test)) {
+            if (tune_capture(pcm,level)) {
+                started = now;
+                if (!tune_test) {
+                    live_length = tune_length;
+                    play(LIVE);
+                }
+            }
+        } else if (tune_phase == TUNE_EMPTY && ++tune_wait >= 75) {
+            tune_phase = 0;
+            cooldown = now + 300;
+        }
+        quiet_until = now + 4700;
+        return 0;
+    }
     if (auto_playing && pcm && ++probe_frame == 12) {
         // Playback begins just after an ADC frame boundary. Wait for
         // speaker ring-down, then measure 226..234 ms of the quiet slot.
@@ -376,6 +421,43 @@ static void interact(int action, uint32_t now)
     }
     if (touched && !prev_touch && action == 0) action = 'p';
     prev_touch = touched;
+    if (action == 'C' || action == 'M' || (action == 'm' && !mic_enabled) ||
+        ((tune_phase || arm_tune) && (action == 'a' || action == 'b' || action == 'Y'))) {
+        arm_tune = 0;
+        if (tune_phase == TUNE_SING && playing == LIVE) {
+            stopping = 1;
+            PWM(0x004) = 1;
+        } else {
+            if (tune_phase == TUNE_LISTEN) tune.count = 0;
+            tune_phase = 0;
+        }
+        tune_test = 0;
+        pitch_reset();
+        quiet_until = now + 4700;
+        cooldown = now + 450;
+        return;
+    }
+    if (!tune_phase && (action == 'Y' || action == 'P' || action == 'D')) {
+        if (receiving || thinking || (playing != IDLE && !auto_playing)) return;
+        stop_auto();
+        pending = IDLE;
+        arm_tune = action;
+    }
+    if (arm_tune && playing == IDLE) {
+        quiet_until = now + 4700;
+        if (arm_tune == 'P' && tune.count) {
+            tune_rewind();
+            live_length = tune_length;
+            play(LIVE);
+        } else if (arm_tune == 'D' || (arm_tune == 'Y' && mic_enabled)) {
+            tune_begin(threshold/2, arm_tune == 'D');
+        } else {
+            tune_wait = 0;
+            tune_phase = TUNE_EMPTY;
+        }
+        arm_tune = 0;
+    }
+    if (arm_tune || tune_phase) return;
     if (action) {
         stop_auto();
         quiet_until = now + 4700;
@@ -425,7 +507,7 @@ static void chatter(uint32_t now)
     static unsigned next, count, song;
     unsigned request = auto_request;
     auto_request = 0;
-    if (!mic_enabled || playing != IDLE || pending != IDLE || listening ||
+    if (tune_phase || arm_tune || !mic_enabled || playing != IDLE || pending != IDLE || listening ||
         thinking || receiving || mood >= 2 || !due(now, cooldown)) return;
     if (level > threshold * 2 / 3) {
         quiet_until = now + 3000;
@@ -450,6 +532,15 @@ static void chatter(uint32_t now)
 
 static uint32_t face(uint32_t now)
 {
+    if (tune_phase == TUNE_EMPTY) return ICON(17,10,4,10,17);
+    if (tune_phase == TUNE_LISTEN) {
+        if (!tune_hz) return now/300%2 ? ICON(7,5,5,29,24) : ICON(0,4,14,4,0);
+        int height = (pitch_units(tune_hz)/16 - 5)/7;
+        if (height < 0) height = 0;
+        if (height > 4) height = 4;
+        return (31u << (5*(4-height))) | (1u << (20 + tune.count%5));
+    }
+    if (tune_phase == TUNE_SING) return animate(SPARK, now-started);
     if (!due(now,mic_icon_until)) return mic_enabled ? ICON(0,1,2,20,8) : ICON(17,10,4,10,17);
     if (playing != IDLE) return animate(playing, now - started);
     if (receiving || thinking) return ICON(0,0,16,0,0) | (now/240%3 >= 1 ? ICON(0,0,4,0,0) : 0)
@@ -491,7 +582,7 @@ void _start(void)
         uint32_t now = milliseconds;
         int c = serial_command(now);
         if (c=='s' || c=='h' || c=='a' || c=='b' || c=='p' || c=='M' || c=='U' ||
-            c=='k' || c=='j')
+            c=='k' || c=='j' || c=='Y' || c=='C' || c=='P' || c=='D')
             action = c;
         int fresh = mic_poll(pcm);
         if (fresh || (!mic_enabled && now - last_frame >= 20)) {

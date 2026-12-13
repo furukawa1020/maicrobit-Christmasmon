@@ -32,7 +32,7 @@ static void check(double expected, double tolerance)
 
 static void tones(void)
 {
-    for (int hz = 90; hz <= 800; ++hz) {
+    for (int hz = 82; hz <= 1047; ++hz) {
         for (int kind = 0; kind < 5; ++kind) {
             pitch_reset();
             double a = 0.67;
@@ -99,7 +99,7 @@ int main(void)
     tones();
     melody();
     unvoiced();
-    puts("OK: 90-800 Hz, clipping, harmonics, missing fundamental, DC, "
+    puts("OK: 82-1047 Hz, clipping, harmonics, missing fundamental, DC, "
          "vibrato, note changes, silence, noise and mains hum");
     return 0;
 }

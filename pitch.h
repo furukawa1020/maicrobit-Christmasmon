@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-// One 20 ms frame of 8 kHz PCM plus 12 ms of overlap.
-enum { PITCH_FRAME = 160, PITCH_HISTORY = 96, PITCH_SIZE = PITCH_FRAME + PITCH_HISTORY };
+// One 20 ms frame of 8 kHz PCM plus 12.5 ms of overlap.
+enum { PITCH_FRAME = 160, PITCH_HISTORY = 100, PITCH_SIZE = PITCH_FRAME + PITCH_HISTORY };
 static int16_t pitch_window[PITCH_SIZE];
 static int pitch_prev, pitch_prev2, pitch_ready;
 
@@ -90,7 +90,8 @@ static int pitch_detect(const int16_t *pcm)
             period = 256 * lag + delta;
         }
     }
-    if (period < 256 * 9) return 0;
+    // 7..99 samples includes E2 through C6.
+    if (period < 256 * 7) return 0;
     return (8000 * 256 + period / 2) / period;
 }
 
