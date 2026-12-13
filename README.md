@@ -31,6 +31,8 @@
 
 返事は初期設定で本体のスピーカーから出ます。画面の **PC** を選ぶとパソコンから流れます。約12秒を超える長い返事や本体が未接続のときはPCで再生します。自動おしゃべりと自動の歌は、常に本体のスピーカーから出ます。
 
+本体は最大音量に設定済みです。内蔵音声とUSB経由の返事の両方に同じ音量補正をかけます。小さい声を持ち上げ、大きな音はなめらかに抑える設定です。PCの音量には影響しません。
+
 ### マイクと会話履歴
 
 - 電源投入時は本体のマイクがオンです。赤いマイクランプが目印です。**A+Bを約1.3秒長押し**するか、画面の **マイク** ボタンで切り替えます。PCのマイクは使いません。
@@ -63,6 +65,7 @@ USB給電でも電池ボックスでも動きます。マイクは声や音の�
 会話画面を閉じてUSBで接続し、エクスプローラーの **MICROBIT** ドライブに下記のいずれか1つをコピーします。背面の書き込みランプが点滅している間は、USBを抜かずに待ってください。コピーすると、その時点で本体に入っているプログラムが置き換わります。
 
 - [zunda-santa-v2.hex](zunda-santa-v2.hex) で自動おしゃべり版を入れ直せます。micro:bit V2 専用です。
+- [backup/santamon-standard.hex](backup/santamon-standard.hex) で音量を上げる前の自動おしゃべり版に戻せます。
 - [backup/santamon-songs.hex](backup/santamon-songs.hex) は自動おしゃべりを追加する前の歌えるサンタもんです。
 - [backup/zunda-santa-chat.hex](backup/zunda-santa-chat.hex) は歌を追加する前のずんだサンタ会話版です。
 - [backup/zunda-santa-v1.hex](backup/zunda-santa-v1.hex) は前回の6セリフ版です。こちらもmicro:bit V2 専用です。
@@ -103,7 +106,7 @@ Ollamaが起動している状態で `start_santa.cmd` を開きます。会話�
 
 ## 動作確認
 
-会話画面を閉じ、USBシリアルを115200 bpsで開いて半角の `?` を送ると各センサーの値や再生状態が返ります。`h` は挨拶、`s` は振り、`p` はロゴタッチ、`a` と `b` は各ボタンを模擬します。会話と通信の単体テストは `.\.venv\Scripts\python.exe -m unittest -v test_brain test_chat` です。
+会話画面を閉じ、USBシリアルを115200 bpsで開いて半角の `?` を送ると各センサーの値や再生状態が返ります。`h` は挨拶、`s` は振り、`p` はロゴタッチ、`a` と `b` は各ボタンを模擬します。会話と通信、音量の単体テストは `.\.venv\Scripts\python.exe -m unittest -v test_brain test_chat test_volume` です。
 
 振り判定のテストは `gcc test_motion.c -o build/test_motion.exe -lm` でコンパイルし、`.\build\test_motion.exe` で実行できます。
 
