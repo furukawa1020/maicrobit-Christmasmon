@@ -189,10 +189,12 @@ static void refill(unsigned half)
 {
     for (unsigned i = 0; i < HALF; ++i) {
         unsigned value = 0;
+        // Apply the same full-range gain after decoding both sources.
+        // Leave idle padding at zero and apply the microphone dip last.
         if (playing == LIVE) {
-            if (position < live_received) value = live_audio[position++];
+            if (position < live_received) value = speaker_duty[live_audio[position++]];
         } else if (position < clips[playing].len) {
-            value = decode_sample();
+            value = speaker_duty[decode_sample()];
             if (auto_playing) value = make_space(value);
             ++position;
         }
