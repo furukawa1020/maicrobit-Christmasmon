@@ -4,6 +4,9 @@ from collections import deque
 from queue import Empty
 import tkinter as tk
 from tkinter import font
+from time import monotonic
+
+from melody_view import MelodyView
 
 
 PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
@@ -101,10 +104,13 @@ class _Panel:
         line.grid(row=0, column=0, columnspan=2, sticky="ew", padx=p(12),
                   pady=p(2 if compact else 6))
         self.label(line, "おしゃべり", 11, INK, True).pack(side="left")
-        self.clip = self.label(line, "", 10, GREEN)
-        self.clip.pack(side="left", padx=p(10))
         self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
         self.button(line, "♪ 歌って", lambda: self.commands.put(("text", "歌って！"))).pack(side="right")
+        self.melody = MelodyView(self)
+        self.mimic = self.button(line, "鼻歌をまねる", self.melody.show, GOLD)
+        self.mimic.pack(side="right", padx=p(6))
+        self.clip = self.label(line, "", 10, GREEN)
+        self.clip.pack(side="left", padx=p(10))
         self.log = tk.Text(history, bg=WHITE, fg=INK, font=self.face(12),
                            width=1, height=1, relief="flat", padx=p(15), pady=p(3),
                            cursor="arrow", wrap="char", state="disabled", spacing2=p(2),
@@ -134,6 +140,8 @@ class _Panel:
         self.entry.pack(fill="x")
         self.entry.bind("<Return>", self.send)
         self.entry.bind("<KP_Enter>", self.send)
+        self.last_key = 0
+        self.entry.bind("<KeyPress>", self.typing)
         self.entry.bind("<FocusIn>", lambda _: border.configure(highlightbackground=GREEN))
         self.entry.bind("<FocusOut>", lambda _: border.configure(highlightbackground="#c4d6cc"))
         self.button(form, "送信", self.send, RED, WHITE).grid(
@@ -194,6 +202,15 @@ class _Panel:
         if self.board:
             self.commands.put(("mic", not self.board["mic"]))
 
+    def typing(self, event):
+        # Japanese IME composition can leave the entry temporarily empty.
+        self.last_key = monotonic()
+
+    def can_show_melody(self):
+        focus = self.root.focus_get()
+        return (self.root.winfo_viewable() and focus is not None and
+                not (focus == self.entry and (self.entry.get() or monotonic() - self.last_key < 2)))
+
     def send(self, event=None):
         text = self.entry.get().strip()
         if text:
@@ -246,6 +263,9 @@ class _Panel:
 
     def update_board(self, data):
         self.board = data
+        self.mimic.configure(state="normal" if data.get("mimic") else "disabled",
+                             bg=GOLD if data.get("mimic") else SNOW)
+        self.melody.update_board(data)
         active = data.get("mic", False)
         self.mic.configure(text="マイク  ON" if active else "マイク  OFF",
                            state="normal" if data else "disabled",
