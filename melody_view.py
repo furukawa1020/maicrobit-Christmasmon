@@ -46,7 +46,6 @@ class MelodyView:
         tune = data.get("tune") or {}
         phase = tune.get("phase", 0)
         started = phase == 1 and self.phase != 1
-        previous = self.phase
         self.phase = phase
         if started or not data.get("mimic"):
             self.center = None
@@ -57,8 +56,6 @@ class MelodyView:
             self.failed = False
         elif phase == 3:
             self.failed = True
-            self.notes = ()
-        elif previous == 1 and not data.get("has_score"):
             self.notes = ()
         if started and self.window is None and self.panel.can_show_melody():
             self.show()
@@ -156,7 +153,8 @@ class MelodyView:
         canvas.delete("all")
         scale = min(w / 920, h / 510)
         if event:
-            size = max(self.panel.px(14), round(17 * scale))
+            # Use the outer height so a change in footer size cannot feed back.
+            size = max(self.panel.px(14), round(17 * min(w/920, self.window.winfo_height()/620)))
             for button in (self.start, self.stop, self.replay, self.full):
                 button.configure(font=(self.panel.font, -size, "bold"))
 
@@ -222,7 +220,9 @@ class MelodyView:
         for start, duration, midi in notes:
             a, b = x(start), x(start+duration)
             active = playing and start <= frame < start+duration
-            color = RED if active else "#82b2a0" if playing and start > frame else GREEN
+            color = RED if active else GREEN
+            if playing and start > frame:
+                color = "#507e70"
             radius = max(1, min(row*0.43, (b-a-3)/2))
             canvas.create_line(a+radius+1, y(midi), b-radius-1, y(midi),
                                width=2*radius, capstyle="round", fill=color)

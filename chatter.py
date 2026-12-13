@@ -12,6 +12,19 @@ SONGS = {14: SPARK, 5: BELLS}
 QUIPS = dict(enumerate(LINES.values(), FIRST_QUIP))
 
 
+def tune_request(text):
+    key = re.sub(r"[\s、。!?！？,.…〜～♪]+", "", unicodedata.normalize("NFKC", text))
+    key = re.sub(r"^(?:ねえ|ねぇ)?(?:(?:サンタ|さんた)(?:もん|モン|さん))?", "", key)
+    key = re.sub(r"(?:(?:ください|下さい|ほしい|欲しい|お願い)|よ|ね)+$", "", key)
+    if re.fullmatch(r"(?:(?:僕|ぼく|私|わたし)の)?(?:(?:鼻歌|はなうた|歌|メロディー?)を?)?"
+                    r"(?:まね|真似|マネ)(?:して(?:みて)?|っこ(?:して)?)", key):
+        return "mimic"
+    if re.fullmatch(r"(?:さっきの|今の)?(?:鼻歌|はなうた|メロディー?)を?"
+                    r"(?:もう(?:1|一)回|もう一度|再生して|歌って)", key):
+        return "reprise"
+    return None
+
+
 def mode_request(text):
     key = unicodedata.normalize("NFKC", text)
     key = re.sub(r"[\s、。!?！？,.…〜～♪ー]+", "", key)

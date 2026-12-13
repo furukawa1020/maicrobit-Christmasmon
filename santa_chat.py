@@ -13,7 +13,7 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
-from chatter import QUIPS, SONGS, Rotation, mode_request
+from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
 
 
@@ -66,6 +66,7 @@ class Chat:
         self.rotation = Rotation()
         self.auto_at = self.listen_until = 0
         self.last_auto = None
+        self.tune_pending = 0
 
     def emit(self, key, value):
         if key == "status":
@@ -114,6 +115,10 @@ class Chat:
                         self.emit("user", text)
                     else:
                         text = source
+                    control = tune_request(text)
+                    if control:
+                        song = control
+                        continue
                     mode = mode_request(text)
                     if mode is not None:
                         self.commands.put(("auto", mode))
@@ -182,6 +187,10 @@ class Chat:
             self.board.io.write(b"R")
 
     def speak(self, wav, pcm, song=None):
+        if song in ("mimic", "reprise"):
+            self.resume()
+            self.tune_control(song, True)
+            return
         if not wav:
             self.resume()
             return
@@ -219,6 +228,31 @@ class Chat:
             self.board.io.write(b"X")
         self.auto_at = time.monotonic() + seconds
 
+    def tune_control(self, key, enable):
+        f = self.frame
+        if not self.board or not f or not f.mimic:
+            self.emit("info", "鼻歌対応のサンタもんをUSBでつないでね。")
+            return
+        if not enable:
+            if f.tune or self.tune_pending:
+                self.board.io.write(b"C")
+                self.tune_pending = 0
+            return
+        if key == "mimic" and not f.mic:
+            self.emit("info", "鼻歌を聴くにはマイクをオンにしてね。")
+            return
+        if key == "reprise" and not f.has_score:
+            self.emit("info", "先に鼻歌を聴かせてね。")
+            return
+        if self.busy or f.tune or self.tune_pending or (f.playing and not f.automatic):
+            self.emit("info", "今の音が終わってから、もう一度試してね。")
+            return
+        self.make_room(5)
+        self.last_auto = None
+        self.phrases.reset()
+        self.board.io.write(b"P" if key == "reprise" else b"Y")
+        self.tune_pending = time.monotonic() + .85
+
     def controls(self):
         while not self.commands.empty():
             key, value = self.commands.get_nowait()
@@ -242,6 +276,8 @@ class Chat:
                 self.listen_until = self.auto_at
             if key == "speaker":
                 self.speaker = value
+            if key in ("mimic", "reprise"):
+                self.tune_control(key, value)
             if key == "mic" and self.board:
                 self.make_room(1.5)
                 self.board.io.write(b"U" if value else b"M")
@@ -259,6 +295,26 @@ class Chat:
         if now - self.last_ui > .075:
             self.emit("board", frame.panel(self.board.port))
             self.last_ui = now
+        if frame.tune or self.tune_pending:
+            if frame.tune:
+                self.tune_pending = 0
+                phase = frame.tune["phase"]
+                if not prev or not prev.tune or prev.tune["phase"] != phase:
+                    title, detail = {
+                        1: ("鼻歌を聴いているのだ", "5秒まで歌ってね。少し黙ると歌い返します。"),
+                        2: ("♪ まねして歌うのだ！", "音程とリズムを本体で解析して歌っています。"),
+                        3: ("もう一度、聴かせてね", "マイクをオンにして、音を少し長めに伸ばしてみてね。"),
+                    }[phase]
+                    self.emit("status", title)
+                    self.emit("detail", detail)
+            elif now > self.tune_pending:
+                self.tune_pending = 0
+                self.emit("info", "本体の準備ができてから、もう一度試してね。")
+            self.phrases.reset()
+            self.last_auto = None
+            self.auto_at = now + 5
+            self.resume_at = now + .5
+            return
         if frame.automatic:
             if not prev or not prev.automatic or prev.clip != frame.clip:
                 self.last_auto = frame.clip
@@ -297,7 +353,7 @@ class Chat:
             self.request(audio)
 
     def idle(self):
-        if not self.ready.is_set() or self.busy:
+        if not self.ready.is_set() or self.busy or self.tune_pending or (self.frame and self.frame.tune):
             return
         if self.pending:
             self.request(self.pending.popleft())
@@ -333,6 +389,7 @@ class Chat:
         if self.board:
             self.board.close()
         self.board = self.frame = None
+        self.tune_pending = 0
         self.last_auto = None
         self.next_connect = time.monotonic() + 1.6
         self.phrases.reset()
@@ -389,6 +446,7 @@ class Chat:
 
 def main():
     import ctypes
+    import sys
     import tkinter.messagebox as messagebox
     from panel import run_panel
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -399,6 +457,9 @@ def main():
         return
     os.chdir(Path(__file__).resolve().parent)
     chat = Chat()
+    if "--no-chatter" in sys.argv:
+        chat.auto = False
+        chat.emit("auto", False)
     thread = Thread(target=chat.run, daemon=True)
     thread.start()
     try:
