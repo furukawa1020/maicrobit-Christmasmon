@@ -32,6 +32,17 @@ STEPS = (7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
 INDEX = (-1, -1, -1, -1, 2, 4, 6, 8)
 
 
+def speaker_duty():
+    # Map unsigned PCM to the full 0..256 PWM range on the board.
+    # Boost quiet syllables and roll off progressively near the rails.
+    gain = 3.25
+    x = (np.arange(256) - 128) / 128
+    duty = np.rint(128 + 128 * np.tanh(gain * x) / np.tanh(gain)).astype(int)
+    assert (duty[0], duty[128], duty[-1]) == (0, 128, 256)
+    assert np.all(np.diff(duty) >= 0)
+    return duty
+
+
 def encode(pcm):
     # Match the rounded delta used in santa.c. Low nibble plays first.
     predictor = index = 0
@@ -79,6 +90,7 @@ def pack_clips():
         print("#define FIRST_QUIP " + next(iter(LINES)).upper(), file=f)
         print("static const int16_t steps[] = {" + ",".join(map(str, STEPS)) + "};", file=f)
         print("static const int8_t changes[] = {" + ",".join(map(str, INDEX)) + "};", file=f)
+        print("static const uint16_t speaker_duty[] = {" + ",".join(map(str, speaker_duty())) + "};", file=f)
         for name in CLIPS:
             buf = encode(make_clip(name))
             print(f"{name:8} {2 * len(buf) / RATE:4.2f} s")
