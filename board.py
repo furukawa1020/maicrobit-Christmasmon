@@ -128,6 +128,7 @@ class Board:
             self.io.timeout = .4
             identity = self.io.readline()
             self.chatter = identity.startswith(b"SANTAMON4 ")
+            self.auto_muted = self.chatter and b"auto_mute=1" in identity.split()
             self.mimic = self.chatter and b" tune=1 " in identity
             self.has_score = self.mimic and b" score=1 " in identity
             self.songs = self.chatter or identity.startswith(b"SANTAMON3 ")

@@ -5,7 +5,7 @@ import struct
 import unittest
 from unittest.mock import Mock, patch
 
-from board import Board, HEADER, MAGIC, NAMES, parse_tune
+from board import Board, FIRST_QUIP, HEADER, MAGIC, NAMES, parse_tune
 from chatter import tune_request
 from santa_chat import Chat
 
@@ -143,6 +143,40 @@ class TuneChatTests(unittest.TestCase):
         self.assertEqual(self.board.io.getvalue(), b"")
         self.command("reprise")
         self.assertEqual(self.board.io.getvalue(), b"XP")
+
+    def test_chatter_with_mic_off_never_opens_mic(self):
+        self.chat.board = self.board = connect(b"SANTAMON4 tune=1 score=0 auto_mute=1 id=51")
+        self.chat.auto = False  # Started with --no-chatter.
+        self.chat.ready.clear()
+        self.chat.can_hear = False
+        self.chat.update(receive(self.board, flags=0))
+        self.chat.idle()
+        self.assertEqual(self.board.io.getvalue(), b"")
+        self.command("auto", True)
+        with patch("santa_chat.time.monotonic", return_value=self.chat.auto_at + 2):
+            self.chat.update(receive(self.board, flags=0))
+            self.chat.idle()
+            self.chat.idle()
+        self.assertEqual(self.board.io.getvalue(), b"X" + bytes([128 + FIRST_QUIP]))
+        self.command("auto", False)
+        self.chat.ready.set()
+        self.chat.auto_at = self.chat.resume_at = 0
+        self.chat.update(receive(self.board, flags=0))
+        self.chat.idle()
+        self.assertEqual(self.board.io.getvalue(), b"X" + bytes([128 + FIRST_QUIP]) + b"X")
+        self.assertTrue(self.chat.jobs.empty())
+
+    def test_legacy_mic_off_and_missing_recognition(self):
+        self.chat.can_hear = False
+        self.chat.update(receive(self.board, flags=0))
+        self.chat.auto_at = 0
+        self.chat.idle()
+        self.assertIn("一時停止", self.chat.status)
+        self.assertEqual(self.board.io.getvalue(), b"")
+        self.chat.update(receive(self.board, flags=1))
+        self.chat.auto_at = 0
+        self.chat.idle()
+        self.assertEqual(self.board.io.getvalue(), bytes([128 + FIRST_QUIP]))
 
     def test_pending_and_telemetry_never_reach_speech_or_auto(self):
         self.chat.phrases.feed = Mock(return_value=None)

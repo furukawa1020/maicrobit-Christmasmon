@@ -64,10 +64,11 @@ class _Panel:
         self.auto_button = self.button(chatter, "", lambda: self.set_auto(not self.auto, notify=True))
         self.auto_button.grid(row=0, column=0)
         self.set_auto(True)
-        self.button(chatter, "今は聞いて（8秒）", lambda: self.commands.put(("listen", None)),
-                    GOLD, PINE).grid(row=0, column=1, padx=p(10))
-        self.label(chatter, "自動おしゃべりは本体から流れます\n声で「静かにして」「またしゃべって」",
-                   10).grid(row=0, column=2, sticky="e")
+        self.listen = self.button(chatter, "今は聞いて（8秒）", lambda: self.commands.put(("listen", None)),
+                                  GOLD, PINE)
+        self.listen.grid(row=0, column=1, padx=p(10))
+        self.auto_hint = self.label(chatter, "", 10)
+        self.auto_hint.grid(row=0, column=2, sticky="e")
         self.mic = self.button(controls, "マイク  OFF", self.toggle_mic)
         self.mic.grid(row=1, column=0, sticky="w")
         self.label(controls, "入力音量", 9).grid(row=1, column=1, padx=(p(12), 0))
@@ -262,6 +263,16 @@ class _Panel:
             bar.create_line(w/3, 0, w/3, h, width=self.px(2), fill=PINE)
 
     def update_board(self, data):
+        if not data or not self.board or data["mic"] != self.board["mic"]:
+            if not data:
+                hint = "自動おしゃべりは本体から流れます"
+            elif data["mic"]:
+                hint = "自動おしゃべりは本体から流れます\n声で「静かにして」「またしゃべって」"
+            else:
+                hint = "声で話しかけるには\nマイクをONにしてね"
+            self.auto_hint.configure(text=hint)
+            self.hint.configure(text="「サンタもん、なんか歌って！」と話しかけてみよう"
+                                if data.get("mic") else "下の入力欄に「歌って！」と入れてみよう")
         self.board = data
         self.mimic.configure(state="normal" if data.get("mimic") else "disabled",
                              bg=GOLD if data.get("mimic") else SNOW)
@@ -292,6 +303,11 @@ class _Panel:
                 board = {}
             elif key == "auto":
                 self.set_auto(value)
+            elif key == "speaker":
+                self.choose(value, notify=False)
+            elif key == "capture":
+                self.listen.configure(text="話し終わった" if value else "今は聞いて（8秒）",
+                                      fg=WHITE if value else PINE, bg=RED if value else GOLD)
             elif key in ("user", "santa", "info"):
                 self.message(key, value)
             elif key == "status":

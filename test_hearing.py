@@ -1,0 +1,41 @@
+"""Synthetic 8 kHz inputs for the pre-Whisper audio gate."""
+
+import unittest
+
+import numpy as np
+
+from hearing import _prepare, _ULAW
+
+
+def encode(samples):
+    codes = np.argsort(_ULAW)
+    levels = _ULAW[codes]
+    edges = (levels[1:] + levels[:-1]) / 2
+    return codes[np.searchsorted(edges, samples)].astype(np.uint8).tobytes()
+
+
+class HearingTests(unittest.TestCase):
+    def test_short_call_in_eight_seconds(self):
+        # 300 ms at a time. The noisy case has a mean absolute background
+        # level around 290 and a combined level around 490 during the call.
+        tone = np.sin(2 * np.pi * 220 * np.arange(2400) / 8000)
+        for start, noise, amplitude in ((0, 0, 100), (32000, 365, 650), (61600, 0, 100)):
+            with self.subTest(start=start):
+                samples = np.random.default_rng(123).normal(0, noise, 64000)
+                samples[start:start + len(tone)] += amplitude * tone
+                result = _prepare(encode(samples))
+                self.assertIsNotNone(result)
+                self.assertEqual(result.dtype, np.float32)
+                self.assertLess(len(result), 16000 * 2)
+                self.assertGreater(np.max(np.abs(result)), .5)
+
+    def test_silence_steady_noise_and_clicks(self):
+        self.assertIsNone(_prepare(bytes([255]) * 64000))
+        samples = np.random.default_rng(42).normal(0, 365, 64000)
+        self.assertIsNone(_prepare(encode(samples)))
+        samples[::4000] = 30000
+        self.assertIsNone(_prepare(encode(samples)))
+
+
+if __name__ == "__main__":
+    unittest.main()

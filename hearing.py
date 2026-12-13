@@ -16,6 +16,45 @@ def _expand(code):
 _ULAW = np.array([_expand(i) for i in range(256)], dtype=np.float32)
 
 
+class SpeechDetector:
+    """Stream micro:bit µ-law frames into the local 8 kHz Silero model."""
+
+    def __init__(self):
+        import torch
+        # Importing Silero changes PyTorch's global thread count. Our
+        # detector uses ONNX, so leave Whisper's worker pool intact.
+        threads = torch.get_num_threads()
+        try:
+            from silero_vad import load_silero_vad
+            self.model = load_silero_vad(onnx=True)
+        finally:
+            torch.set_num_threads(threads)
+        self.tensor = torch.from_numpy
+        self.buffer = bytearray()
+        self.score = 0.0
+        self.dirty = False
+
+    def reset(self):
+        if self.dirty:
+            self.model.reset_states()
+            self.buffer.clear()
+            self.score = 0.0
+            self.dirty = False
+
+    def feed(self, audio):
+        # USB frames are 160 samples (20 ms), Silero steps are 256 (32 ms).
+        self.dirty = True
+        self.buffer.extend(audio)
+        while len(self.buffer) >= 256:
+            x = _ULAW[np.frombuffer(self.buffer, dtype=np.uint8, count=256)]
+            del self.buffer[:256]
+            # The board's microphone is quiet. Apply fixed gain to the detector
+            # only, keeping the original speech for transcription.
+            pcm = np.clip(x / 8192.0, -1.0, 1.0)
+            self.score = self.model(self.tensor(pcm), 8000).item()
+        return self.score
+
+
 def _prepare(audio):
     # One 8 kHz mono utterance, capped at 10 seconds. The caller handles VAD.
     if len(audio) < 1600:
@@ -24,10 +63,16 @@ def _prepare(audio):
     x -= x.mean()
     frames = x[:len(x) // 160 * 160].reshape(-1, 160)
     rms = np.sqrt(np.mean(frames * frames, axis=1))
-    floor, peak = np.percentile(rms, [15, 95])
-    # Reject silence, steady background noise and isolated clicks.
-    if peak < 40 or peak < 1.4 * floor or np.count_nonzero(rms > max(28, peak * 0.12)) < 6:
+    # A 300 ms call occupies less than 5% of an 8 s manual capture.
+    # Look for 6 active frames in any 200 ms instead of a global peak.
+    floor = np.percentile(rms, 15)
+    active = rms >= max(40, 1.35 * floor)
+    counts = np.convolve(active, np.ones(10, dtype=np.int32), mode="valid")
+    windows = np.flatnonzero(counts >= 6)
+    if not windows.size:
         return None
+    # Keep half a second of context on either side, including soft syllables.
+    x = x[max(0, windows[0] - 25) * 160:(windows[-1] + 10 + 25) * 160]
     scale = max(128.0, float(np.percentile(np.abs(x), 99.9)))
     x = np.clip(x * (0.86 / scale), -1.0, 1.0)
     return resample_poly(x, 2, 1).astype(np.float32, copy=False)
@@ -47,6 +92,15 @@ def _clean(result):
         return ""
     if re.search(r"(.{2,12})\1{3,}", key):
         return ""
+    # Correct clipped calls only before a direct request, not e.g. サンタも来る.
+    text = re.sub(r"^(?:(?:ねえ|ねぇ|え)[、,?？\s]*)?(?:サンタ|さんた)[もモ][、,\s]*"
+                  r"(?=自己紹介|何回|お名前|歌って|ジングルベル)",
+                  "サンタもん、", text)
+    # The 8 kHz link can drop the final ん and confuse 住む with 積む.
+    # Restrict the correction to an addressed question about Santa's home.
+    if re.fullmatch(r"(?:ねえ|ねぇ|ねー)?(?:サンタ|さんた)[もモ][んン]?(?:どこ|何処)に?[積住す]んで(?:い?る|いますか)(?:の)?", key):
+        text = re.sub(r"(?:サンタ|さんた)[もモ][んン]?", "サンタもん", text, count=1)
+        text = text.replace("積んで", "住んで")
     # Correct the product names only when both parts are present. Whisper
     # often hears ずんだ as すんだ on the 8 kHz link.
     return re.sub(r"(?:すんだ|スンダ|住んだ|ズンダ|ずんだ)(サンタ|さんた|モン|もん|もち|餅)",
@@ -60,20 +114,33 @@ class Hearing:
         import torch
         import whisper
 
-        path = Path.home() / ".cache" / "whisper" / "base.pt"
+        root = Path.home() / ".cache" / "whisper"
+        base, small = root / "base.pt", root / "small.pt"
+        gpu = torch.cuda.is_available()
+        path = small if gpu and small.is_file() else base
         if not path.is_file():
             raise FileNotFoundError(f"Whisperの日本語対応モデルが見つかりません。{path}")
         # Keep CPU capacity available for Ollama and VOICEVOX during setup.
         torch.set_num_threads(min(4, torch.get_num_threads()))
         # Passing a file path keeps Whisper from trying to download weights.
+        self._base = base
         self._model = whisper.load_model(str(path), device="cpu").eval()
+        self.model_name = path.stem
         self.device = "cpu"
-        if torch.cuda.is_available():
+        if gpu:
             try:
                 self._model.to("cuda")
                 self.device = "cuda"
             except RuntimeError:
-                self._model.cpu()
+                self._use_cpu()
+
+    def _use_cpu(self):
+        import whisper
+        self._model.cpu()
+        if self.model_name == "small" and self._base.is_file():
+            self._model = whisper.load_model(str(self._base), device="cpu").eval()
+            self.model_name = "base"
+        self.device = "cpu"
 
     def _decode(self, pcm):
         import torch
@@ -100,6 +167,5 @@ class Hearing:
             # A local language model may temporarily exhaust the GPU memory.
             if self.device == "cpu":
                 raise
-            self._model.cpu()
-            self.device = "cpu"
+            self._use_cpu()
         return self._decode(pcm)

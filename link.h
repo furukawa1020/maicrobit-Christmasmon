@@ -67,7 +67,7 @@ static void send_text(const char *s)
 static void report(void)
 {
     append("SANTAMON4 tune=1 score="); number(tune.count > 0 && !tune_phase);
-    append(" id="); number(sensor_id);
+    append(" auto_mute=1 id="); number(sensor_id);
     append(" mg="); number(x); append(","); number(y); append(","); number(z);
     append(" clip="); number(playing);
     append(" pcm="); number(position);

@@ -200,7 +200,7 @@ static void refill(unsigned half)
             if (position < live_received) value = speaker_duty[live_audio[position++]];
         } else if (position < clips[playing].len) {
             value = speaker_duty[decode_sample()];
-            if (auto_playing) value = make_space(value);
+            if (auto_playing && mic_enabled) value = make_space(value);
             ++position;
         }
         samples[half][i] = 0x8000u | value; // falling edge
@@ -507,9 +507,12 @@ static void chatter(uint32_t now)
     static unsigned next, count, song;
     unsigned request = auto_request;
     auto_request = 0;
-    if (tune_phase || arm_tune || !mic_enabled || playing != IDLE || pending != IDLE || listening ||
+    // With the microphone off, only an explicit USB request can start a clip.
+    // Standalone mode keeps the existing quiet switch (hold A+B).
+    if (!mic_enabled && (!linked || !request)) return;
+    if (tune_phase || arm_tune || playing != IDLE || pending != IDLE || listening ||
         thinking || receiving || mood >= 2 || !due(now, cooldown)) return;
-    if (level > threshold * 2 / 3) {
+    if (mic_enabled && level > threshold * 2 / 3) {
         quiet_until = now + 3000;
         return;
     }
@@ -590,7 +593,8 @@ void _start(void)
             int16_t *data = fresh ? pcm : (int16_t *)0;
             if (speech_frame(data,now) && !action) action = 'l';
             stream_frame(data);
-            if (fresh && !action) chatter(now);
+            // The 20 ms timer also services USB playback when the ADC is off.
+            if (!action) chatter(now);
         }
         if (now - last < 10) continue;
         last = now;
