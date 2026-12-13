@@ -4,6 +4,9 @@ from collections import deque
 from queue import Empty
 import tkinter as tk
 from tkinter import font
+from time import monotonic
+
+from melody_view import MelodyView
 
 
 PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
@@ -61,10 +64,11 @@ class _Panel:
         self.auto_button = self.button(chatter, "", lambda: self.set_auto(not self.auto, notify=True))
         self.auto_button.grid(row=0, column=0)
         self.set_auto(True)
-        self.button(chatter, "今は聞いて（8秒）", lambda: self.commands.put(("listen", None)),
-                    GOLD, PINE).grid(row=0, column=1, padx=p(10))
-        self.label(chatter, "自動おしゃべりは本体から流れます\n声で「静かにして」「またしゃべって」",
-                   10).grid(row=0, column=2, sticky="e")
+        self.listen = self.button(chatter, "今は聞いて（8秒）", lambda: self.commands.put(("listen", None)),
+                                  GOLD, PINE)
+        self.listen.grid(row=0, column=1, padx=p(10))
+        self.auto_hint = self.label(chatter, "", 10)
+        self.auto_hint.grid(row=0, column=2, sticky="e")
         self.mic = self.button(controls, "マイク  OFF", self.toggle_mic)
         self.mic.grid(row=1, column=0, sticky="w")
         self.label(controls, "入力音量", 9).grid(row=1, column=1, padx=(p(12), 0))
@@ -101,10 +105,13 @@ class _Panel:
         line.grid(row=0, column=0, columnspan=2, sticky="ew", padx=p(12),
                   pady=p(2 if compact else 6))
         self.label(line, "おしゃべり", 11, INK, True).pack(side="left")
-        self.clip = self.label(line, "", 10, GREEN)
-        self.clip.pack(side="left", padx=p(10))
         self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
         self.button(line, "♪ 歌って", lambda: self.commands.put(("text", "歌って！"))).pack(side="right")
+        self.melody = MelodyView(self)
+        self.mimic = self.button(line, "鼻歌をまねる", self.melody.show, GOLD)
+        self.mimic.pack(side="right", padx=p(6))
+        self.clip = self.label(line, "", 10, GREEN)
+        self.clip.pack(side="left", padx=p(10))
         self.log = tk.Text(history, bg=WHITE, fg=INK, font=self.face(12),
                            width=1, height=1, relief="flat", padx=p(15), pady=p(3),
                            cursor="arrow", wrap="char", state="disabled", spacing2=p(2),
@@ -134,6 +141,8 @@ class _Panel:
         self.entry.pack(fill="x")
         self.entry.bind("<Return>", self.send)
         self.entry.bind("<KP_Enter>", self.send)
+        self.last_key = 0
+        self.entry.bind("<KeyPress>", self.typing)
         self.entry.bind("<FocusIn>", lambda _: border.configure(highlightbackground=GREEN))
         self.entry.bind("<FocusOut>", lambda _: border.configure(highlightbackground="#c4d6cc"))
         self.button(form, "送信", self.send, RED, WHITE).grid(
@@ -194,6 +203,15 @@ class _Panel:
         if self.board:
             self.commands.put(("mic", not self.board["mic"]))
 
+    def typing(self, event):
+        # Japanese IME composition can leave the entry temporarily empty.
+        self.last_key = monotonic()
+
+    def can_show_melody(self):
+        focus = self.root.focus_get()
+        return (self.root.winfo_viewable() and focus is not None and
+                not (focus == self.entry and (self.entry.get() or monotonic() - self.last_key < 2)))
+
     def send(self, event=None):
         text = self.entry.get().strip()
         if text:
@@ -245,7 +263,20 @@ class _Panel:
             bar.create_line(w/3, 0, w/3, h, width=self.px(2), fill=PINE)
 
     def update_board(self, data):
+        if not data or not self.board or data["mic"] != self.board["mic"]:
+            if not data:
+                hint = "自動おしゃべりは本体から流れます"
+            elif data["mic"]:
+                hint = "自動おしゃべりは本体から流れます\n声で「静かにして」「またしゃべって」"
+            else:
+                hint = "声で話しかけるには\nマイクをONにしてね"
+            self.auto_hint.configure(text=hint)
+            self.hint.configure(text="「サンタもん、なんか歌って！」と話しかけてみよう"
+                                if data.get("mic") else "下の入力欄に「歌って！」と入れてみよう")
         self.board = data
+        self.mimic.configure(state="normal" if data.get("mimic") else "disabled",
+                             bg=GOLD if data.get("mimic") else SNOW)
+        self.melody.update_board(data)
         active = data.get("mic", False)
         self.mic.configure(text="マイク  ON" if active else "マイク  OFF",
                            state="normal" if data else "disabled",
@@ -272,6 +303,11 @@ class _Panel:
                 board = {}
             elif key == "auto":
                 self.set_auto(value)
+            elif key == "speaker":
+                self.choose(value, notify=False)
+            elif key == "capture":
+                self.listen.configure(text="話し終わった" if value else "今は聞いて（8秒）",
+                                      fg=WHITE if value else PINE, bg=RED if value else GOLD)
             elif key in ("user", "santa", "info"):
                 self.message(key, value)
             elif key == "status":

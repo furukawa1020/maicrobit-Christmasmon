@@ -1,0 +1,238 @@
+"""Display the score and playhead reported by the micro:bit, without recording audio."""
+
+from math import log2
+import tkinter as tk
+
+
+PINE, GREEN, MINT = "#10473e", "#18705c", "#abe9cd"
+SNOW, GOLD, WHITE, RED = "#f6f7f1", "#ffd485", "#ffffff", "#ae3940"
+NAMES = ("ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ")
+FPS = 50
+SECONDS = 5
+
+
+def name(midi):
+    return NAMES[midi % 12] + str(midi // 12 - 1)
+
+
+def sung_key(midi, shift):
+    # Same register as sing_hz in melody.h, including clipping very wide phrases.
+    return min(75, max(59, midi + shift))
+
+
+def pitch(tune):
+    """Return the measured pitch while listening, or the transposed note being played."""
+    hz = tune.get("hz", 0)
+    if tune.get("phase") == 1 and hz > 0:
+        return round(69 + 12 * log2(hz / 440)), hz
+    if tune.get("phase") == 2:
+        for start, duration, midi in tune["notes"]:
+            if start <= tune["frame"] < start + duration:
+                key = sung_key(midi, tune["shift"])
+                return key, round(440 * 2 ** ((key - 69) / 12))
+    return None, 0
+
+
+class MelodyView:
+    def __init__(self, panel):
+        self.panel = panel
+        self.window = None
+        self.phase = 0
+        self.notes = ()
+        self.failed = False
+        self.center = None
+
+    def update_board(self, data):
+        tune = data.get("tune") or {}
+        phase = tune.get("phase", 0)
+        started = phase == 1 and self.phase != 1
+        self.phase = phase
+        if started or not data.get("mimic"):
+            self.center = None
+            self.notes = ()
+            self.failed = False
+        if phase in (1, 2):
+            self.notes = tune["notes"]
+            self.failed = False
+        elif phase == 3:
+            self.failed = True
+            self.notes = ()
+        if started and self.window is None and self.panel.can_show_melody():
+            self.show()
+        elif self.window is not None:
+            changed = self.buttons()
+            if changed or phase in (1, 2):
+                self.draw()
+
+    def show(self):
+        if self.window is not None:
+            self.window.deiconify()
+            self.window.lift()
+            return
+        panel = self.panel
+        p = panel.px
+        win = self.window = tk.Toplevel(panel.root, bg=SNOW)
+        win.title("サンタもんの鼻歌まねっこ")
+        w = min(p(960), win.winfo_screenwidth() - p(32))
+        h = min(p(620), win.winfo_screenheight() - p(96))
+        win.geometry(f"{w}x{h}")
+        win.minsize(min(w, p(580)), min(h, p(395)))
+        win.protocol("WM_DELETE_WINDOW", self.close)
+        win.bind("<F11>", self.fullscreen)
+        win.bind("<Escape>", self.escape)
+        footer = tk.Frame(win, bg=SNOW, padx=p(18), pady=p(14))
+        footer.pack(side="bottom", fill="x")
+        self.full = panel.button(footer, "全画面  F11", self.fullscreen, WHITE)
+        self.full.pack(side="right")
+        put = panel.commands.put
+        self.start = panel.button(footer, "", self.begin, GREEN, WHITE)
+        self.stop = panel.button(footer, "停止", lambda: put(("mimic", False)), RED, WHITE)
+        self.replay = panel.button(footer, "もう一度再生", lambda: put(("reprise", True)))
+        for button in (self.start, self.stop, self.replay):
+            button.pack(side="left", padx=(0, p(9)))
+        self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
+        self.sheet.pack(fill="both", expand=True)
+        self.sheet.bind("<Configure>", self.draw)
+        self.controls = None
+        self.buttons()
+
+    def close(self):
+        self.window.destroy()
+        self.window = None
+
+    def escape(self, event):
+        if self.window.attributes("-fullscreen"):
+            self.fullscreen()
+        else:
+            self.close()
+
+    def fullscreen(self, event=None):
+        on = not self.window.attributes("-fullscreen")
+        self.window.attributes("-fullscreen", on)
+        self.full.configure(text="元に戻す  Esc" if on else "全画面  F11")
+
+    def begin(self):
+        # Enabling the microphone is a separate action. Wait for board confirmation.
+        self.panel.commands.put(("mimic" if self.panel.board.get("mic") else "mic", True))
+
+    def buttons(self):
+        board = self.panel.board
+        ready, mic, score = board.get("mimic"), board.get("mic"), board.get("has_score")
+        controls = ready, mic, score, self.phase
+        if self.controls == controls:
+            return False
+        self.controls = controls
+        busy = self.phase in (1, 2)
+        self.start.configure(text="聞き取り開始" if mic or not ready else "マイクをオン")
+        for btn, enabled, color in ((self.start, ready and not busy, GREEN),
+                                    (self.stop, ready and busy, RED),
+                                    (self.replay, ready and score and not busy, "#d9ede3")):
+            btn.configure(state="normal" if enabled else "disabled",
+                          bg=color if enabled else "#e4ebe7", disabledforeground="#677c75")
+        return True
+
+    def caption(self, shift):
+        if not self.panel.board.get("mimic"):
+            return "接続を待っています", "鼻歌に対応した micro:bit をつないでね。"
+        if self.phase == 2:
+            key = f"（移調 {shift:+d} 半音）" if shift else ""
+            return "サンタもんの歌声", "本体のスピーカーで歌っているよ。" + key
+        if self.phase == 1:
+            return "鼻歌を聞いているよ", "最長 5 秒。歌い終わって少し静かにすると、まねするよ。"
+        if not self.panel.board.get("mic"):
+            return "マイクはオフだよ", "聞き取りには本体のマイクをオンにしてね。"
+        if self.failed:
+            return "よく聞こえなかったよ", "本体に近づいて、ひとつずつ長めに歌ってみてね。"
+        return "鼻歌をまねるよ", "「聞き取り開始」を押すか、本体の A を 0.6 秒長押しして離してね。"
+
+    def draw(self, event=None):
+        canvas = self.sheet
+        w, h = canvas.winfo_width(), canvas.winfo_height()
+        if w < 100 or h < 100:
+            return
+        canvas.delete("all")
+        scale = min(w / 920, h / 510)
+        if event:
+            # Use the outer height so a change in footer size cannot feed back.
+            size = max(self.panel.px(14), round(17 * min(w/920, self.window.winfo_height()/620)))
+            for button in (self.start, self.stop, self.replay, self.full):
+                button.configure(font=(self.panel.font, -size, "bold"))
+
+        def label(x, y, text, size, color, anchor="center", bold=False):
+            face = self.panel.font, -max(1, round(size * scale)), "bold" if bold else "normal"
+            canvas.create_text(x, y, text=text, fill=color, anchor=anchor, font=face)
+
+        tune = self.panel.board.get("tune") or {}
+        playing = self.phase == 2
+        shift = tune.get("shift", 0) if playing else 0
+        frame = tune.get("frame", 0)
+        current, hz = pitch(tune)
+        pad = 26 * scale
+        title, detail = self.caption(shift)
+        canvas.create_rectangle(0, 0, w, scale * 146, fill=PINE, outline="")
+        label(pad, scale*27, "♪   サンタもん   ／   micro:bit", 17, GOLD, "w", True)
+        label(pad, scale*72, title, 38, WHITE, "w", True)
+        label(pad, scale*118, detail, 17, MINT, "w")
+        if self.phase in (1, 2):
+            big = name(current) if hz else "—"
+            small = "休符" if playing else "音を待っています"
+            if hz:
+                small = f"約 {hz} Hz" if playing else f"{hz} Hz"
+        else:
+            end = max((a+b for a, b, _ in self.notes), default=0)
+            big = f"{len(self.notes)} 音" if end else "5 秒"
+            small = f"{end/FPS:.1f} 秒" if end else "歌える長さ"
+        label(w-pad, scale*62, big, 43, GOLD, "e", True)
+        label(w-pad, scale*111, small, 21, WHITE, "e", True)
+
+        # Keep the same rows during replay unless a note leaves the singer's range.
+        notes = self.notes
+        if playing:
+            notes = [(a, b, sung_key(m, shift)-shift) for a, b, m in notes]
+        keys = [m for _, _, m in notes]
+        if current is not None:
+            keys.append(current - shift)
+        if self.center is None and keys:
+            self.center = keys[0]
+        center = self.center if self.center is not None else 66
+        low, high = min([center-7] + keys), max([center+7] + keys)
+        top, bottom = 166*scale, h - 38*scale
+        left, right = 82*scale, w - 35*scale
+        row = (bottom - top) / (high - low + 1)
+
+        def x(t):
+            return left + (right-left) * min(t / (FPS*SECONDS), 1)
+
+        def y(m):
+            return top + (high-m+0.5) * row
+
+        for m in range(low, high+1):
+            key = m + shift
+            sharp = "♯" in NAMES[key % 12]
+            canvas.create_rectangle(pad/2, y(m)-row/2, right, y(m)+row/2,
+                                    fill="#e4eee8" if sharp else WHITE, outline="")
+            if not sharp and (row >= 14*scale or key % 12 in (0, 7)):
+                label(left-10*scale, y(m), name(key), 14, PINE, "e", key % 12 == 0)
+        for i in range(SECONDS+1):
+            pos = x(i * FPS)
+            canvas.create_line(pos, top, pos, bottom, fill="#c1d6cb")
+            label(pos, bottom+20*scale, f"{i} 秒", 15, PINE)
+        for start, duration, midi in notes:
+            a, b = x(start), x(start+duration)
+            active = playing and start <= frame < start+duration
+            color = RED if active else GREEN
+            if playing and start > frame:
+                color = "#507e70"
+            radius = max(1, min(row*0.43, (b-a-3)/2))
+            canvas.create_line(a+radius+1, y(midi), b-radius-1, y(midi),
+                               width=2*radius, capstyle="round", fill=color)
+            if row >= 15*scale and b-a > 52*scale:
+                label((a+b)/2, y(midi), NAMES[(midi+shift) % 12], 13, WHITE, bold=True)
+        if self.phase in (1, 2):
+            pos = x(frame)
+            canvas.create_line(pos, top-5*scale, pos, bottom, fill=RED, width=max(1, 2*scale))
+            canvas.create_polygon(pos-7*scale, top-9*scale, pos+7*scale, top-9*scale,
+                                  pos, top+2*scale, fill=RED)
+            if current is not None:
+                cy, r = y(current-shift), 7*scale
+                canvas.create_oval(pos-r, cy-r, pos+r, cy+r, fill=GOLD, outline=RED, width=2)

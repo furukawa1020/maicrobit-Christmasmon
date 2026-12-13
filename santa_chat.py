@@ -13,23 +13,45 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
-from chatter import QUIPS, SONGS, Rotation, mode_request
+from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
 
 
 class Phrases:
-    """A 240 ms lead-in protects the first word. Pause during playback."""
+    """Keep half a second of lead-in, including soft syllables before onset."""
 
-    def __init__(self):
+    def __init__(self, detector=None):
+        self.detector = detector
         self.reset()
 
     def reset(self):
-        self.pre = deque(maxlen=12)
+        self.pre = deque(maxlen=25)
         self.words = bytearray()
-        self.active = self.quiet = 0
+        self.active = self.quiet = self.above_floor = self.strong = 0
+        if self.detector is not None:
+            self.detector.reset()
 
-    def feed(self, frame):
-        loud = frame.level > max(170, frame.threshold * .68)
+    def feed(self, frame, listening=False):
+        # Firmware sends 3 * noise + 70 (min 250). Keep a fallback for
+        # installations without Silero and for deliberate close-up calls.
+        floor = max(60, (frame.threshold - 70) / 3)
+        loud = frame.level > max(105, floor * 1.55)
+        if self.detector is not None:
+            prob = self.detector.feed(frame.audio)
+            onset = .30 if listening else .46
+            if self.words:
+                # On this mic Silero can stay above .9 long after a loud
+                # voice has dropped back to the room's noise floor. Once we
+                # have 100 ms of clear contrast, trust the meter for the end.
+                if frame.level > 2.5 * floor:
+                    self.strong += 1
+                self.above_floor = self.above_floor + 1 if loud else 0
+                if self.quiet >= 5 and self.above_floor < 2:
+                    loud = False  # isolated click in an existing pause
+                if self.strong < 5:
+                    loud = loud or prob >= .20  # keep quiet speech intact
+            else:
+                loud = prob >= onset or (loud and prob >= (.08 if listening else .14))
         if not self.words:
             self.pre.append(frame.audio)
             self.active = self.active + 1 if loud else max(0, self.active - 1)
@@ -42,7 +64,7 @@ class Phrases:
             self.quiet = 0
         else:
             self.quiet += 1
-        if self.quiet >= 32 or len(self.words) >= 80000:
+        if self.quiet >= 45 or len(self.words) >= 80000:
             audio = bytes(self.words) if self.active >= 8 else None
             self.reset()
             return audio
@@ -66,6 +88,11 @@ class Chat:
         self.rotation = Rotation()
         self.auto_at = self.listen_until = 0
         self.last_auto = None
+        self.tune_pending = 0
+        self.interrupt_sent = False
+        self.retry_until = 0
+        self.manual_audio = None
+        self.waiting_audio = None
 
     def emit(self, key, value):
         if key == "status":
@@ -89,6 +116,11 @@ class Chat:
                 return
             try:
                 from hearing import Hearing
+                try:
+                    from hearing import SpeechDetector
+                    self.phrases.detector = SpeechDetector()
+                except Exception as exc:
+                    self.emit("info", f"音量で声を検出します。音声検出モデルを読み込めませんでした。{exc}")
                 hearing = Hearing()
                 self.can_hear = True
             except Exception as exc:
@@ -109,11 +141,18 @@ class Chat:
                 try:
                     if isinstance(source, bytes):
                         text = hearing.transcribe(source) if self.can_hear else ""
-                        if not text or turn != self.turn:
+                        if turn != self.turn:
+                            continue
+                        if not text:
+                            self.retry_until = time.monotonic() + 4
                             continue
                         self.emit("user", text)
                     else:
                         text = source
+                    control = tune_request(text)
+                    if control:
+                        song = control
+                        continue
                     mode = mode_request(text)
                     if mode is not None:
                         self.commands.put(("auto", mode))
@@ -144,6 +183,8 @@ class Chat:
                     if brain.last_error:
                         self.emit("info", "Ollama の応答を確認してください。 " + brain.last_error)
                     self.emit("santa", reply)
+                    self.emit("status", "返事の声を作っているのだ")
+                    self.emit("detail", "文字の返事を先に表示しました。少し待ってね。")
                     try:
                         if not url:
                             raise ConnectionError()
@@ -163,6 +204,8 @@ class Chat:
                     self.answers.put((turn, wav, pcm, song))
 
     def request(self, source):
+        self.retry_until = 0
+        self.listen_until = 0
         if self.board:
             self.board.io.write(b"T")
         self.busy = True
@@ -182,6 +225,10 @@ class Chat:
             self.board.io.write(b"R")
 
     def speak(self, wav, pcm, song=None):
+        if song in ("mimic", "reprise"):
+            self.resume()
+            self.tune_control(song, True)
+            return
         if not wav:
             self.resume()
             return
@@ -219,9 +266,79 @@ class Chat:
             self.board.io.write(b"X")
         self.auto_at = time.monotonic() + seconds
 
+    def end_listen(self, submit=False):
+        """Finish one explicit listening window without retaining the audio."""
+        audio, self.manual_audio = self.manual_audio, None
+        if audio is None:
+            return
+        self.emit("capture", False)
+        self.listen_until = 0
+        self.phrases.reset()
+        if submit:
+            if len(audio) < 1600 or not self.frame or not self.frame.mic:
+                self.emit("info", "少し長めに話してから「話し終わった」を押してね。")
+            elif not self.ready.is_set():
+                # Keep a single explicit request in RAM while the models load.
+                # Do not put the board into thinking mode during a cold start.
+                self.waiting_audio = bytes(audio)
+            elif self.can_hear:
+                self.request(bytes(audio))
+            else:
+                self.emit("info", "音声認識を起動できませんでした。文字で話しかけてね。")
+
+    def start_listen(self):
+        if self.manual_audio is not None:
+            self.end_listen(submit=True)
+            return
+        self.make_room(8)
+        self.listen_until = self.auto_at
+        f = self.frame
+        if not self.board or not f or not f.mic:
+            self.emit("info", "本体をつないで、マイクをONにしてね。")
+        elif self.ready.is_set() and not self.can_hear:
+            self.emit("info", "音声認識を起動できませんでした。文字で話しかけてね。")
+        elif self.waiting_audio is not None:
+            self.emit("info", "さっきの声を受け付けました。準備が終わったら聞き取ります。")
+        elif self.busy or self.pending or self.tune_pending or f.tune or (f.playing and not f.automatic):
+            self.emit("info", "今の動作が終わったら、もう一度押してね。")
+        else:
+            self.retry_until = 0
+            self.phrases.reset()
+            self.manual_audio = bytearray()
+            self.emit("capture", True)
+
+    def tune_control(self, key, enable):
+        f = self.frame
+        if not self.board or not f or not f.mimic:
+            self.emit("info", "鼻歌対応のサンタもんをUSBでつないでね。")
+            return
+        if not enable:
+            if f.tune or self.tune_pending:
+                self.board.io.write(b"C")
+                self.tune_pending = 0
+            return
+        if key == "mimic" and not f.mic:
+            self.emit("info", "鼻歌を聴くにはマイクをオンにしてね。")
+            return
+        if key == "reprise" and not f.has_score:
+            self.emit("info", "先に鼻歌を聴かせてね。")
+            return
+        if self.busy or f.tune or self.tune_pending or (f.playing and not f.automatic):
+            self.emit("info", "今の音が終わってから、もう一度試してね。")
+            return
+        self.make_room(5)
+        self.last_auto = None
+        self.phrases.reset()
+        self.board.io.write(b"P" if key == "reprise" else b"Y")
+        self.tune_pending = time.monotonic() + .85
+
     def controls(self):
         while not self.commands.empty():
             key, value = self.commands.get_nowait()
+            if key in ("clear", "mic", "text", "auto", "mimic", "reprise", "stop"):
+                self.end_listen()
+            if key in ("clear", "mic", "stop"):
+                self.waiting_audio = None
             if key == "stop":
                 self.stop.set()
                 return
@@ -238,10 +355,11 @@ class Chat:
                 self.listen_until = 0
                 self.make_room(1.1)
             if key == "listen":
-                self.make_room(8)
-                self.listen_until = self.auto_at
+                self.start_listen()
             if key == "speaker":
                 self.speaker = value
+            if key in ("mimic", "reprise"):
+                self.tune_control(key, value)
             if key == "mic" and self.board:
                 self.make_room(1.5)
                 self.board.io.write(b"U" if value else b"M")
@@ -256,17 +374,50 @@ class Chat:
         prev = self.frame
         self.frame = frame
         self.last_seen = now
+        if not frame.mic:
+            self.waiting_audio = None
+        if not frame.mic or frame.tune or self.tune_pending or (frame.playing and not frame.automatic):
+            self.end_listen()
         if now - self.last_ui > .075:
             self.emit("board", frame.panel(self.board.port))
             self.last_ui = now
+        if frame.tune or self.tune_pending:
+            if frame.tune:
+                self.tune_pending = 0
+                phase = frame.tune["phase"]
+                if not prev or not prev.tune or prev.tune["phase"] != phase:
+                    title, detail = {
+                        1: ("鼻歌を聴いているのだ", "5秒まで歌ってね。少し黙ると歌い返します。"),
+                        2: ("♪ まねして歌うのだ！", "音程とリズムを本体で解析して歌っています。"),
+                        3: ("もう一度、聴かせてね", "マイクをオンにして、音を少し長めに伸ばしてみてね。"),
+                    }[phase]
+                    self.emit("status", title)
+                    self.emit("detail", detail)
+            elif now > self.tune_pending:
+                self.tune_pending = 0
+                self.emit("info", "本体の準備ができてから、もう一度試してね。")
+            self.phrases.reset()
+            self.last_auto = None
+            self.auto_at = now + 5
+            self.resume_at = now + .5
+            return
         if frame.automatic:
             if not prev or not prev.automatic or prev.clip != frame.clip:
+                self.interrupt_sent = False
                 self.last_auto = frame.clip
                 song = SONGS.get(frame.clip)
                 if song:
                     self.emit("santa", f"♪ {song.title}\n{song.lyrics}")
                 elif frame.clip in QUIPS:
                     self.emit("santa", QUIPS[frame.clip])
+            # There is no voice PCM during playback. The board reports a
+            # residual level in the speaker gaps, held for 12 USB frames.
+            # Stop once per clip so the next real microphone samples arrive.
+            if (not self.interrupt_sent and frame.mic and self.can_hear and
+                    self.ready.is_set() and not self.busy and self.auto and
+                    frame.level > max(145, frame.threshold * .45)):
+                self.interrupt_sent = True
+                self.make_room(4)
         elif frame.playing:
             self.resume_at = now + .48
             self.auto_at = max(self.auto_at, now + 5)
@@ -279,8 +430,15 @@ class Chat:
                 self.auto_at = max(self.auto_at, now + 4)
                 self.listen_until = max(self.listen_until, now + 4)
             else:
-                question = "？" in QUIPS.get(prev.clip, "")
-                self.auto_at = max(self.auto_at, now + (2.4 if question else random.uniform(.85, 1.5)))
+                line = QUIPS.get(prev.clip, "")
+                question = "？" in line or "言ってね" in line
+                if frame.mic and self.can_hear:
+                    pause = 4 if question else 2.5
+                    # A reply just after our question can be only a word.
+                    self.listen_until = max(self.listen_until, now + pause)
+                else:
+                    pause = 2.4 if question else random.uniform(.85, 1.5)
+                self.auto_at = max(self.auto_at, now + pause)
         if prev and prev.mic != frame.mic:
             self.auto_at = max(self.auto_at, now + 1.5)
         if self.live:
@@ -288,51 +446,114 @@ class Chat:
                 self.started_live = True
             elif self.started_live or now > self.live_until:
                 self.resume()
-        if (not self.ready.is_set() or not self.can_hear or self.busy or
-                not frame.mic or frame.playing or now < self.resume_at):
+        if self.busy or not frame.mic or frame.playing or now < self.resume_at:
             self.phrases.reset()
             return
-        audio = self.phrases.feed(frame)
+        # Only the explicit button bypasses the automatic speech detector.
+        # Never send placeholder audio from playback or board processing.
+        if self.manual_audio is not None:
+            if not frame.flags & 8:
+                self.manual_audio.extend(frame.audio)
+            if now >= self.listen_until or len(self.manual_audio) >= 8 * 8000:
+                self.end_listen(submit=True)
+            return
+        if not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None:
+            return
+        try:
+            audio = self.phrases.feed(frame, now < max(self.listen_until, self.retry_until))
+        except Exception as exc:
+            if self.phrases.detector is None:
+                raise
+            self.phrases = Phrases()
+            self.emit("info", f"音量での声の検出に切り替えました。{exc}")
+            return
         if audio:
             self.request(audio)
 
     def idle(self):
-        if not self.ready.is_set() or self.busy:
+        if self.busy or self.tune_pending or (self.frame and self.frame.tune):
+            return
+        # The board already has the quips and songs. Only a conversation
+        # needs the PC's speech engines, which can take a while to load.
+        ready = self.ready.is_set()
+        if self.waiting_audio is not None:
+            if not ready:
+                self.emit("status", "声を受け付けたのだ")
+                self.emit("detail", "音声認識の準備が終わったら、自動で聞き取ります。")
+                return
+            audio, self.waiting_audio = self.waiting_audio, None
+            if self.can_hear and self.board and self.frame and self.frame.mic:
+                self.request(audio)
+            else:
+                self.emit("info", "聞き取れませんでした。マイクと音声認識の状態を確認してね。")
             return
         if self.pending:
-            self.request(self.pending.popleft())
+            if ready:
+                self.request(self.pending.popleft())
             return
+        now = time.monotonic()
+        can_listen = bool(self.frame and self.frame.mic and ready and self.can_hear)
         if not self.board or not self.frame:
             title, detail = "本体を待っているのだ", "USB で接続すると自動でつながります。文字入力も使えます。"
         elif self.frame.automatic:
             title = "♪ 勝手に歌っちゃうのだ" if self.frame.clip in SONGS else "ねえねえ、かまってほしいのだ！"
-            detail = "話しかけると途中で止まって聞きます。画面の「今は聞いて」でも止められます。"
+            if not ready and self.frame.mic:
+                detail = "準備中も「今は聞いて」を押すと、8秒まで話せます。"
+            elif can_listen:
+                detail = "話しかけると途中で止まって聞きます。画面の「今は聞いて」でも止められます。"
+            elif not self.frame.mic:
+                detail = "マイクはOFFです。独り言と歌を止めるには「自動おしゃべり」をOFFにしてね。"
+            else:
+                detail = "音声認識はお休み中です。「今は聞いて」で8秒間止められます。"
         elif self.frame.playing:
             title, detail = "おしゃべり中", "声が止まってから、話しかけてね。"
-        elif not self.frame.mic or not self.can_hear:
-            title, detail = "文字でお話ししよう", "音声認識はお休み中です。下の入力欄からどうぞ。"
+        elif self.manual_audio is not None:
+            title, detail = "今、聞いているのだ！", "本体に話して「話し終わった」を押してね。8秒たつと自動で認識します。"
         elif self.phrases.words:
             title, detail = "聞いているのだ", "話し終わったら、ひと呼吸おいてね。"
-        elif time.monotonic() < self.listen_until:
-            title, detail = "なになに？ 聞いてるのだ！", "本体のマイクに向かって話しかけてね。"
+        elif can_listen and now < self.retry_until:
+            title, detail = "もう一度言ってほしいのだ", "音は届きました。本体に少し近づいて、もう一度話してね。"
+        elif now < self.listen_until:
+            if can_listen:
+                title, detail = "なになに？ 聞いてるのだ！", "本体のマイクに向かって話しかけてね。"
+            else:
+                title, detail = "自動おしゃべりを一時停止中", "声の聞き取りはお休み中です。文字で話しかけてね。"
+        elif self.auto and not self.board.chatter:
+            title, detail = "本体の更新が必要です", "自動おしゃべりには最新版の zunda-santa-v2.hex を使ってね。"
+        elif self.auto and not self.frame.mic and not self.board.auto_muted:
+            title, detail = "自動おしゃべりを一時停止中", "この本体でマイクOFFのまま話すには、最新版のHEXに更新してね。"
         elif self.auto and self.board.chatter:
-            title, detail = "かまってくれるのだ？", "何も言わないと、また勝手にしゃべり出します。"
-            now = time.monotonic()
+            if not self.frame.mic:
+                title, detail = "次は何を話そうかな？", "マイクOFFのまま、独り言と歌を続けます。"
+            elif not ready:
+                title, detail = "音声認識を準備中", "準備中も「今は聞いて」を押すと、8秒まで話せます。"
+            elif not can_listen:
+                title, detail = "自動おしゃべり中", "声の聞き取りがお休みの間も、独り言と歌を続けます。"
+            else:
+                title, detail = "話しかけてみてね", "本体のマイクから10〜20cmで、「ねえ、サンタもん」と呼んでみてね。"
             if (now >= max(self.resume_at, self.auto_at) and self.frame.mood < 2 and
                     not self.phrases.active and not self.frame.flags & (8 | 16) and
                     now - self.last_seen < .15):
                 self.board.start_auto(self.rotation.next_clip())
                 self.auto_at = now + .7
+        elif not ready:
+            title, detail = "音声認識を準備中", "準備中も「今は聞いて」を押すと、8秒まで話せます。"
+        elif not can_listen:
+            title, detail = "文字でお話ししよう", "音声認識はお休み中です。下の入力欄からどうぞ。"
         else:
             title, detail = "話しかけてみてね", "本体のマイクで聞きます。音声はこのPC内で処理し、保存しません。"
-        if title != self.status:
+        if title != self.status or detail != getattr(self, "_idle_detail", None):
+            self._idle_detail = detail
             self.emit("status", title)
             self.emit("detail", detail)
 
     def disconnect(self):
+        self.end_listen()
+        self.waiting_audio = None
         if self.board:
             self.board.close()
         self.board = self.frame = None
+        self.tune_pending = 0
         self.last_auto = None
         self.next_connect = time.monotonic() + 1.6
         self.phrases.reset()
@@ -389,6 +610,7 @@ class Chat:
 
 def main():
     import ctypes
+    import sys
     import tkinter.messagebox as messagebox
     from panel import run_panel
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -399,6 +621,12 @@ def main():
         return
     os.chdir(Path(__file__).resolve().parent)
     chat = Chat()
+    if "--pc-speaker" in sys.argv:
+        chat.speaker = "pc"
+        chat.emit("speaker", chat.speaker)
+    if "--no-chatter" in sys.argv:
+        chat.auto = False
+        chat.emit("auto", False)
     thread = Thread(target=chat.run, daemon=True)
     thread.start()
     try:

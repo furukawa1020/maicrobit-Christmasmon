@@ -66,7 +66,8 @@ static void send_text(const char *s)
 
 static void report(void)
 {
-    append("SANTAMON4 id="); number(sensor_id);
+    append("SANTAMON4 tune=1 score="); number(tune.count > 0 && !tune_phase);
+    append(" auto_mute=1 id="); number(sensor_id);
     append(" mg="); number(x); append(","); number(y); append(","); number(z);
     append(" clip="); number(playing);
     append(" pcm="); number(position);
@@ -81,6 +82,22 @@ static void report(void)
     append(" light="); number(light);
     append(" temp="); number(temp_c);
     append(" mag="); number(mag_x); append(","); number(mag_y); append(","); number(mag_z);
+    send_text("\r\n");
+}
+
+static void tune_report(void)
+{
+    append("MELODY phase="); number(tune_phase);
+    append(" test="); number(tune_test_result);
+    append(" max_us="); number(tune_peak_us);
+    append(" render_us="); number(tune_render_us);
+    append(" hash="); number(tune_crc & 0x7fffffffu);
+    append(" shift="); number(tune.shift);
+    append(" notes=");
+    for (int i = 0; i < tune.count; ++i) {
+        if (i) append(",");
+        number(tune.notes[i].key);
+    }
     send_text("\r\n");
 }
 
@@ -120,9 +137,10 @@ static void stream_frame(int16_t *pcm)
     f.mood = mood; f.shakes = shakes;
     f.axes[0] = x; f.axes[1] = y; f.axes[2] = z;
     f.axes[3] = mag_x; f.axes[4] = mag_y; f.axes[5] = mag_z;
-    f.level = auto_playing ? probe_level : level;
+    f.level = tune_phase ? 0 : auto_playing ? probe_level : level;
     f.done = finished; f.threshold = threshold;
-    for (int i = 0; i < 160; ++i)
+    if (tune_phase) tune_packet(f.audio, milliseconds-started);
+    else for (int i = 0; i < 160; ++i)
         f.audio[i] = pcm && playing == IDLE && !thinking ? compress_sample(pcm[i]) : 255;
     f.checksum = 0;
     for (unsigned i = 0; i < sizeof(f); ++i) {
@@ -180,7 +198,7 @@ static int serial_command(uint32_t now)
         return 0;
     }
     int cmd = rx[0];
-    if (cmd == 'V' && linked && playing == IDLE) {
+    if (cmd == 'V' && linked && playing == IDLE && !tune_phase && !arm_tune) {
         receiving = 1;
         receiving_since = now;
         receive(rx, 4);
@@ -191,7 +209,7 @@ static int serial_command(uint32_t now)
     if (cmd == '+') { hosted = linked = 1; lease = now; }
     if (cmd == '-') { stop_auto(); linked = thinking = 0; }
     if (cmd == 'X') stop_auto();
-    if (cmd == 'T' && linked) { stop_auto(); thinking = 1; }
+    if (cmd == 'T' && linked && !tune_phase && !arm_tune) { stop_auto(); thinking = 1; }
     if (cmd >= 128 && linked) {
         unsigned clip = cmd - 128;
         if (clip == B || clip == SPARK || (clip >= FIRST_QUIP && clip < LIVE))
@@ -199,5 +217,6 @@ static int serial_command(uint32_t now)
     }
     if (cmd == 'R') thinking = 0;
     if (cmd == '?' && tx_ready()) report();
+    if (cmd == 'i' && tx_ready()) tune_report();
     return cmd;
 }

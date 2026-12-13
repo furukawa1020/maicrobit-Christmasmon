@@ -1,0 +1,109 @@
+"""Synthetic board telemetry only. All Tk windows stay withdrawn."""
+
+from queue import Queue
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+
+from melody_view import name, pitch
+from panel import _Panel
+
+
+class PitchTests(unittest.TestCase):
+    def test_input_and_playback(self):
+        self.assertEqual(name(60), "ド4")
+        self.assertEqual(pitch(dict(phase=1, hz=441)), (69, 441))
+        self.assertEqual(pitch(dict(phase=1, hz=0)), (None, 0))
+        song = dict(phase=2, shift=12, notes=[(0, 5, 57), (8, 6, 68)])
+        self.assertEqual(pitch(dict(song, frame=4)), (69, 440))
+        self.assertEqual(pitch(dict(song, frame=5)), (None, 0))
+        self.assertEqual(pitch(dict(song, frame=8)), (75, 622))
+
+
+class ViewerTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(str(error))
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        self.commands = Queue()
+        with patch.object(_Panel, "poll"):
+            self.panel = _Panel(root, Queue(), self.commands)
+        self.view = self.panel.melody
+        self.data = dict(port="TEST", mimic=True, mic=False, has_score=False)
+        original = tk.Toplevel
+
+        def hidden(*args, **kwargs):
+            window = original(*args, **kwargs)
+            window.withdraw()
+            return window
+
+        windows = patch.object(tk, "Toplevel", hidden)
+        windows.start()
+        self.addCleanup(windows.stop)
+
+    def test_controls_and_score(self):
+        self.panel.update_board(dict(self.data, mimic=False))
+        self.panel.mimic.invoke()
+        self.assertIsNone(self.view.window)
+        self.panel.update_board(self.data)
+        self.panel.mimic.invoke()
+        self.view.replay.invoke()
+        self.assertTrue(self.commands.empty())
+        self.view.start.invoke()
+        self.assertEqual(self.commands.get_nowait(), ("mic", True))
+        self.data.update(mic=True)
+        self.panel.update_board(self.data)
+        self.assertTrue(self.commands.empty())
+        self.view.start.invoke()
+        self.assertEqual(self.commands.get_nowait(), ("mimic", True))
+
+        notes = [(0, 12, 57), (14, 7, 61)]
+        tune = dict(phase=1, hz=220, notes=notes, shift=12, frame=20)
+        self.view.sheet.winfo_width = lambda: 940
+        self.view.sheet.winfo_height = lambda: 520
+        self.panel.update_board(dict(self.data, tune=tune))
+        self.view.start.invoke()
+        self.view.stop.invoke()
+        self.assertEqual(self.commands.get_nowait(), ("mimic", False))
+        self.panel.update_board(dict(self.data, tune=dict(tune, phase=2, frame=3)))
+        self.panel.update_board(dict(self.data, tune=None, has_score=True))
+        self.assertEqual(self.view.notes, notes)
+        self.view.replay.invoke()
+        self.assertEqual(self.commands.get_nowait(), ("reprise", True))
+        self.panel.update_board({})
+        self.view.replay.invoke()
+        self.view.start.invoke()
+        self.assertTrue(self.commands.empty())
+
+    def test_open_once_per_attempt(self):
+        data = dict(self.data, mic=True, tune=dict(phase=1, hz=0, frame=0, notes=[]))
+        self.panel.update_board(data)
+        self.assertIsNone(self.view.window)  # Main panel is hidden.
+        self.panel.update_board(self.data)
+        with patch.object(self.panel, "can_show_melody", return_value=True):
+            self.panel.update_board(data)
+            self.view.close()
+            self.panel.update_board(data)
+            self.assertIsNone(self.view.window)
+        self.panel.update_board(dict(self.data, tune=dict(phase=3)))
+        self.panel.update_board(self.data)
+        self.assertTrue(self.view.failed)
+        self.assertTrue(self.commands.empty())
+
+    def test_preserve_text_focus(self):
+        panel = self.panel
+        with patch.object(panel.root, "winfo_viewable", return_value=True), \
+             patch.object(panel.root, "focus_get", return_value=panel.entry):
+            self.assertTrue(panel.can_show_melody())
+            panel.entry.insert(0, "歌って")
+            self.assertFalse(panel.can_show_melody())
+            panel.entry.delete(0, "end")
+            panel.typing(None)
+            self.assertFalse(panel.can_show_melody())
+
+
+if __name__ == "__main__":
+    unittest.main()

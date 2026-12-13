@@ -22,6 +22,22 @@ NAMES += ["ひとりごと"] * len(LINES) + ["おしゃべり", ""]
 MOODS = ["ごきげん", "びっくり", "目が回る", "おこっている", "うとうと"]
 
 
+def parse_tune(data):
+    if len(data) != 160 or not data.startswith(b"TUN5"):
+        return None
+    phase, frame, count, shift, hz, us = struct.unpack_from("<BBBbHH", data, 4)
+    if phase not in (1, 2, 3) or frame > 250 or count > 36 or (phase == 2 and not count):
+        return None
+    notes = list(struct.iter_unpack("BBB", data[16:16+3*count]))
+    end = 0
+    for start, duration, key in notes:
+        if start < end or not duration or start+duration > 250 or not 40 <= key <= 84:
+            return None
+        end = start+duration
+    return dict(phase=phase, frame=frame, notes=notes, shift=shift, hz=hz, us=us,
+                diagnostic=bool(data[12]))
+
+
 @dataclass
 class Frame:
     seq: int
@@ -41,6 +57,9 @@ class Frame:
     done: int
     threshold: int
     audio: bytes
+    mimic: bool = False
+    has_score: bool = False
+    tune: dict | None = None
 
     @property
     def mic(self):
@@ -66,7 +85,8 @@ class Frame:
     def panel(self, port):
         return dict(port=port, mic=self.mic, level=self.level, threshold=self.threshold,
                     temp=self.temp, light=self.light, mag=self.mag, mood=MOODS[self.mood],
-                    clip=NAMES[self.clip], shakes=self.shakes)
+                    clip=NAMES[self.clip] if not self.tune else "鼻歌まねっこ", shakes=self.shakes,
+                    mimic=self.mimic, has_score=self.has_score, tune=self.tune)
 
 
 def convert_voice(wav):
@@ -108,6 +128,9 @@ class Board:
             self.io.timeout = .4
             identity = self.io.readline()
             self.chatter = identity.startswith(b"SANTAMON4 ")
+            self.auto_muted = self.chatter and b"auto_mute=1" in identity.split()
+            self.mimic = self.chatter and b" tune=1 " in identity
+            self.has_score = self.mimic and b" score=1 " in identity
             self.songs = self.chatter or identity.startswith(b"SANTAMON3 ")
             if not self.songs and not identity.startswith(b"ZUNDA2 "):
                 raise OSError("サンタもんの新版HEXを確認してください")
@@ -140,6 +163,14 @@ class Board:
             del b[:4]
             return
         result = Frame(*fields[1:-1], bytes(b[32:SIZE]))
+        if getattr(self, "mimic", False):
+            result.mimic = True
+            if result.audio.startswith(b"TUN5"):
+                result.tune = parse_tune(result.audio)
+                result.audio = bytes([255])*160
+                if result.tune:
+                    self.has_score = result.tune["phase"] == 2
+            result.has_score = self.has_score
         if not getattr(self, "chatter", False):
             if not self.songs and result.clip >= 14:
                 result.clip += 1
