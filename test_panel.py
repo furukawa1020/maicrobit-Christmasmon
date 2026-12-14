@@ -56,6 +56,27 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(p.latest.place_info())
         self.assertEqual(p.unread, 0)
 
+    def test_help_reuses_window_and_only_fills_empty_draft(self):
+        p = self.panel
+        self.assertTrue(p.root.bind("<F1>"))
+        p.draft.set("書きかけ")
+        p.guide.show()
+        win = p.guide.win
+        win.withdraw()
+        p.guide.show()
+        self.assertIs(p.guide.win, win)
+        self.assertFalse(p.can_show_melody())
+        p.guide.choose()
+        self.assertEqual(p.draft.get(), "書きかけ")
+        self.assertIn("下書き", p.guide.note["text"])
+        p.draft.set("")
+        p.guide.choices.selection_clear(0, "end")
+        p.guide.choices.selection_set(1)
+        p.guide.choose()
+        self.assertIsNone(p.guide.win)
+        self.assertEqual(p.draft.get(), "数当てゲーム")
+        self.assertTrue(self.commands.empty())
+
     def test_too_long_draft_is_kept_until_edited(self):
         p = self.panel
         p.entry.insert(0, "声" * 221)
