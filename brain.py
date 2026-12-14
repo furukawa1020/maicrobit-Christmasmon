@@ -9,6 +9,8 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
+from sensor_talk import pair_reply
+
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
 SEASON = "クリスマスの時だけ、スパークガレージに現れるのだ！"
@@ -51,6 +53,9 @@ def _sensor_reply(key, context):
     # Read the actual numbers for direct questions. Never guess a missing reading.
     key = re.sub(r"^(?:(?:いま|今|君|きみ|あなた|周り|本体|マイクロビット)[はの]?)+", "", key)
     key = re.sub(r"(?:を?教えて(?:ください)?|なの|かな|ですか|でしょうか|だよね|だっけ|だい)$", "", key)
+    pair = pair_reply(key, context)
+    if pair:
+        return pair
     if re.fullmatch(r"(?:ご?機嫌|どんな気分|気分|調子|元気|大丈夫|怒ってる|おこってる)(?:は?どう|は)?", key):
         mood = re.search(r"機嫌は([^。]+)", context)
         if mood:

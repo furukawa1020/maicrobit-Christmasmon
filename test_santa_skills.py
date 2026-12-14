@@ -29,3 +29,17 @@ class SantaSkillsTests(unittest.TestCase):
                 self.assertIn(expected, self.bot.reply(phrase))
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("クリスマスまでに何を作ろう？"), "雑談なのだ。")
+
+    def test_sensor_pairs_follow_question_order_and_keep_unknowns(self):
+        context = "チップ温度は-3度。明るさは0/255。磁場は50マイクロテスラ。振られた回数は6回。"
+        for phrase, expected in [
+            ("温度と明るさは？", "チップ温度は-3度。明るさは0。"),
+            ("いまの磁場と振った回数を教えて", "磁場は50マイクロテスラ。振られた回数は6回。"),
+            ("今、明るさとチップの温度はどう？", "明るさは0。チップ温度は-3度。"),
+        ]:
+            self.assertEqual(self.bot.reply(phrase, context), expected)
+        self.assertEqual(self.bot.reply("温度と磁力は？", "チップ温度は21度。"),
+                         "チップ温度は21度。磁場は測れない。")
+        self.assertEqual(self.bot.reply("温度と明るさは？"), "チップ温度は測れない。明るさは測れない。")
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("温度と明るさの関係は？", context), "雑談なのだ。")
