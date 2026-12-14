@@ -60,8 +60,9 @@ def _prepare(audio):
     if len(audio) < 1600:
         return None
     x = _ULAW[np.frombuffer(audio[:80000], dtype=np.uint8)]
-    x -= x.mean()
     frames = x[:len(x) // 160 * 160].reshape(-1, 160)
+    # A bump may pull the global mean far away from the mic's DC offset.
+    x -= np.median(frames.mean(axis=1))
     rms = np.sqrt(np.mean(frames * frames, axis=1))
     # A 300 ms call occupies less than 5% of an 8 s manual capture.
     # Look for 6 active frames in any 200 ms instead of a global peak.
@@ -72,8 +73,14 @@ def _prepare(audio):
     if not windows.size:
         return None
     # Keep half a second of context on either side, including soft syllables.
-    x = x[max(0, windows[0] - 25) * 160:(windows[-1] + 10 + 25) * 160]
-    scale = max(128.0, float(np.percentile(np.abs(x), 99.9)))
+    start, end = max(0, windows[0] - 25), windows[-1] + 10 + 25
+    x = x[start * 160:end * 160]
+    # A short tap can straddle two frames. Exclude only extreme outliers
+    # from the gain estimate, preserving all samples and their timing.
+    levels = rms[start:end]
+    third_loudest = np.partition(levels, -3)[-3]
+    reference = frames[start:end][levels <= 4 * third_loudest]
+    scale = max(128.0, float(np.percentile(np.abs(reference), 99.9)))
     x = np.clip(x * (0.86 / scale), -1.0, 1.0)
     return resample_poly(x, 2, 1).astype(np.float32, copy=False)
 

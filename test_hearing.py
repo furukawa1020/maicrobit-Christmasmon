@@ -77,6 +77,22 @@ class HearingTests(unittest.TestCase):
                 self.assertLess(len(result), 16000 * 2)
                 self.assertGreater(np.max(np.abs(result)), .5)
 
+    def test_a_brief_bump_does_not_swallow_a_quiet_voice(self):
+        quiet = np.zeros(8000)
+        quiet[2400:4800] = 140 * np.sin(2 * np.pi * 220 * np.arange(2400) / 8000)
+        original = _prepare(encode(quiet))
+        # 4 ms at full scale, crossing a 20 ms frame boundary.
+        bump = np.zeros_like(quiet)
+        bump[3184:3216] = 30000
+        self.assertIsNone(_prepare(encode(bump)))
+        mixed = _prepare(encode(quiet + bump))
+        self.assertEqual(len(mixed), len(original))
+        # Compare the rest of the utterance, excluding the impact and the
+        # resampling filter's transient.
+        tail = slice(2 * 3360, 2 * 4800)
+        np.testing.assert_allclose(mixed[tail], original[tail], atol=.02)
+        self.assertGreater(np.max(np.abs(mixed[tail])), .5)
+
     def test_silence_steady_noise_and_clicks(self):
         self.assertIsNone(_prepare(bytes([255]) * 64000))
         samples = np.random.default_rng(42).normal(0, 365, 64000)
