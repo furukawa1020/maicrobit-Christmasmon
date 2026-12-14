@@ -12,6 +12,7 @@ from melody_view import MelodyView
 PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
 INK, DIM, SNOW = "#193c36", "#536b64", "#f6f7f1"
 RED, GOLD, WHITE = "#ae3940", "#ffd485", "#ffffff"
+TEXT_LIMIT = 220
 
 
 class _Panel:
@@ -64,9 +65,13 @@ class _Panel:
         self.auto_button = self.button(chatter, "", lambda: self.set_auto(not self.auto, notify=True))
         self.auto_button.grid(row=0, column=0)
         self.set_auto(True)
-        self.listen = self.button(chatter, "今は聞いて（8秒）", lambda: self.commands.put(("listen", None)),
+        self.listen = self.button(chatter, "今は聞いて（8秒） F8", lambda: self.commands.put(("listen", None)),
                                   GOLD, PINE)
         self.listen.grid(row=0, column=1, padx=p(10))
+        self.listen_held = False
+        root.bind("<KeyPress-F8>", self.listen_press)
+        root.bind("<KeyRelease-F8>", self.listen_release)
+        root.bind("<FocusOut>", self.listen_release, add="+")
         self.auto_hint = self.label(chatter, "", 10)
         self.auto_hint.grid(row=0, column=2, sticky="e")
         self.mic = self.button(controls, "マイク  OFF", self.toggle_mic)
@@ -132,11 +137,14 @@ class _Panel:
         form = tk.Frame(root, bg=SNOW, padx=p(16), pady=p(4 if compact else 10))
         form.grid(row=4, column=0, sticky="ew")
         form.columnconfigure(0, weight=1)
-        self.label(form, "文字で話しかける", 10, DIM).grid(row=0, column=0, sticky="w")
+        self.entry_label = self.label(form, "文字で話しかける", 10, DIM)
+        self.entry_label.grid(row=0, column=0, sticky="w")
         border = tk.Frame(form, bg=WHITE, padx=p(10), pady=p(7),
                           highlightbackground="#c4d6cc", highlightthickness=1)
         border.grid(row=1, column=0, sticky="ew", pady=(p(4), 0))
-        self.entry = tk.Entry(border, font=self.face(12), fg=INK, bg=WHITE,
+        self.draft = tk.StringVar(master=root)
+        self.draft.trace_add("write", self.check_length)
+        self.entry = tk.Entry(border, textvariable=self.draft, font=self.face(12), fg=INK, bg=WHITE,
                               relief="flat", insertbackground=GREEN)
         self.entry.pack(fill="x")
         self.entry.bind("<Return>", self.send)
@@ -203,6 +211,16 @@ class _Panel:
         if self.board:
             self.commands.put(("mic", not self.board["mic"]))
 
+    def listen_press(self, event):
+        # Holding F8 on Windows sends repeated key-down events.
+        if not self.listen_held:
+            self.listen_held = True
+            self.listen.invoke()  # Tk ignores invocations of a disabled button.
+        return "break"
+
+    def listen_release(self, event):
+        self.listen_held = False
+
     def typing(self, event):
         # Japanese IME composition can leave the entry temporarily empty.
         self.last_key = monotonic()
@@ -212,9 +230,16 @@ class _Panel:
         return (self.root.winfo_viewable() and focus is not None and
                 not (focus == self.entry and (self.entry.get() or monotonic() - self.last_key < 2)))
 
+    def check_length(self, *_):
+        size = len(self.draft.get().strip())
+        if size > TEXT_LIMIT:
+            self.entry_label.configure(text=f"{TEXT_LIMIT}文字以内にしてね（現在{size}文字）", fg=RED)
+        else:
+            self.entry_label.configure(text="文字で話しかける", fg=DIM)
+
     def send(self, event=None):
         text = self.entry.get().strip()
-        if text:
+        if text and len(text) <= TEXT_LIMIT:
             self.commands.put(("text", text))
             self.entry.delete(0, "end")
         self.entry.focus_set()
@@ -229,6 +254,8 @@ class _Panel:
         self.commands.put(("clear", None))
 
     def message(self, role, text):
+        # Tk preserves the visible text even when earlier lines expire.
+        follow = not self.message_lines or self.log.yview()[1] >= 1.0
         self.hint.place_forget()
         self.log.configure(state="normal")
         text = str(text).strip() + "\n"
@@ -241,7 +268,8 @@ class _Panel:
             self.log.insert("end", name + "\n", (role, role + "_name"))
         self.log.insert("end", text, (role, "message"))
         self.log.configure(state="disabled")
-        self.log.see("end")
+        if follow:
+            self.log.yview_moveto(1.0)
 
     def draw_meter(self):
         bar = self.meter
@@ -278,6 +306,7 @@ class _Panel:
                              bg=GOLD if data.get("mimic") else SNOW)
         self.melody.update_board(data)
         active = data.get("mic", False)
+        self.listen.configure(state="normal" if active else "disabled")
         self.mic.configure(text="マイク  ON" if active else "マイク  OFF",
                            state="normal" if data else "disabled",
                            bg=GREEN if active else MINT, fg=WHITE if active else PINE)
@@ -306,7 +335,7 @@ class _Panel:
             elif key == "speaker":
                 self.choose(value, notify=False)
             elif key == "capture":
-                self.listen.configure(text="話し終わった" if value else "今は聞いて（8秒）",
+                self.listen.configure(text="話し終わった F8" if value else "今は聞いて（8秒） F8",
                                       fg=WHITE if value else PINE, bg=RED if value else GOLD)
             elif key in ("user", "santa", "info"):
                 self.message(key, value)

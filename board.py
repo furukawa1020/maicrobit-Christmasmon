@@ -84,7 +84,8 @@ class Frame:
 
     def panel(self, port):
         return dict(port=port, mic=self.mic, level=self.level, threshold=self.threshold,
-                    temp=self.temp, light=self.light, mag=self.mag, mood=MOODS[self.mood],
+                    temp=self.temp, light=self.light, mag=self.mag if self.flags & 32 else None,
+                    mood=MOODS[self.mood],
                     clip=NAMES[self.clip] if not self.tune else "鼻歌まねっこ", shakes=self.shakes,
                     mimic=self.mimic, has_score=self.has_score, tune=self.tune)
 
