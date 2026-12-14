@@ -115,6 +115,38 @@ class PanelTests(unittest.TestCase):
             self.panel.update_board(f.panel("TEST"))
             self.assertEqual(self.panel.values["mag"]["text"], expected)
 
+    def test_recall_preserves_draft_until_back_at_latest(self):
+        p = self.panel
+        for text in ("一問目", "二問目", "二問目"):
+            p.draft.set(text)
+            p.send()
+            self.assertEqual(self.commands.get_nowait(), ("text", text))
+        p.draft.set(" 下書き　")
+        self.assertTrue(p.entry.bind("<Control-Up>"))
+        self.assertTrue(p.entry.bind("<Control-Down>"))
+        for step, expected in [(-1, "二問目"), (-1, "一問目"), (-1, "一問目"),
+                               (1, "二問目"), (1, " 下書き　"), (1, " 下書き　")]:
+            self.assertEqual(p.recall(step), "break")
+            self.assertEqual(p.draft.get(), expected)
+        self.assertTrue(self.commands.empty())
+
+    def test_recall_is_limited_to_valid_typed_messages_and_erased_on_clear(self):
+        p = self.panel
+        for i in range(24):
+            p.draft.set(str(i))
+            p.send()
+        p.message("user", "話しかけた内容")
+        p.draft.set("字" * 221)
+        p.send()
+        self.assertEqual(list(p.sent_texts), list(map(str, range(4, 24))))
+        p.recall(-1)
+        self.assertEqual(p.draft.get(), "23")
+        p.clear()
+        p.recall(-1)
+        self.assertEqual(p.draft.get(), "字" * 221)
+        self.assertFalse(p.sent_texts)
+        self.assertFalse(p.saved_draft)
+
 
 if __name__ == "__main__":
     unittest.main()
