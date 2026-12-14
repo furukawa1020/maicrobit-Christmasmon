@@ -80,6 +80,27 @@ class ViewerTests(unittest.TestCase):
         self.assertIsNone(view.selected)
         self.assertTrue(self.commands.empty())
 
+    def test_midi_save_requires_an_idle_score_and_a_path(self):
+        data = self.finish_song([(0, 10, 60)])
+        view = self.view
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="") as dialog, \
+             patch("melody_view.Path.write_bytes") as write:
+            view.save.invoke()
+            write.assert_not_called()
+            dialog.return_value = "test.mid"
+            view.save.invoke()
+            self.assertTrue(write.call_args.args[0].startswith(b"MThd"))
+            write.side_effect = OSError("test")
+            with patch("melody_view.messagebox.showerror") as error:
+                view.save.invoke()
+                error.assert_called_once()
+            dialog.reset_mock()
+            self.panel.update_board(dict(data, tune=dict(phase=2, notes=view.notes, frame=0, shift=0)))
+            view.save.invoke()
+            self.panel.update_board({})
+            view.save.invoke()
+            dialog.assert_not_called()
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

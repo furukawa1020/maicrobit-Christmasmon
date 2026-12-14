@@ -1,0 +1,59 @@
+"""Convert the board's score to standard MIDI without retaining microphone audio."""
+
+import struct
+from typing import NamedTuple
+
+
+FPS = 50
+PPQ = 500  # At 120 BPM one MIDI tick represents one millisecond.
+TEMPO = 500_000  # microseconds per quarter note
+
+
+class Note(NamedTuple):
+    start: int
+    end: int
+    key: int
+    source: int
+
+
+def original(notes):
+    ticks = 1000 // FPS
+    return [Note(a*ticks, (a+d)*ticks, key, i) for i, (a, d, key) in enumerate(notes)]
+
+
+class Event(NamedTuple):
+    tick: int
+    on: bool
+    key: int
+    source: int
+
+    def message(self):
+        return bytes((0x90 if self.on else 0x80, self.key, 80 if self.on else 0))
+
+
+def events(notes):
+    # At a shared boundary switch off the old note before starting the next.
+    return sorted(Event(tick, on, n.key, n.source) for n in notes
+                  for tick, on in ((n.start, True), (n.end, False)))
+
+
+def delta(ticks):
+    """Encode a non-negative time difference as a MIDI variable-length quantity."""
+    parts = [ticks & 127]
+    while ticks >= 128:
+        ticks >>= 7
+        parts.append((ticks & 127) | 128)
+    return bytes(reversed(parts))
+
+
+def midi_file(notes):
+    """Return one format-0 track, including the leading and intermediate rests."""
+    track = bytearray(b"\x00\xff\x51\x03" + TEMPO.to_bytes(3, "big"))
+    previous = 0
+    for event in events(notes):
+        track.extend(delta(event.tick - previous))
+        track.extend(event.message())
+        previous = event.tick
+    track.extend(b"\x00\xff\x2f\x00")
+    header = struct.pack(">4sIHHH4sI", b"MThd", 6, 0, 1, PPQ, b"MTrk", len(track))
+    return header + track
