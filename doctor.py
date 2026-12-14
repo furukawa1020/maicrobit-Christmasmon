@@ -1,0 +1,81 @@
+"""実演前の読み取り専用チェック。録音、モデルのロード、外部通信はしない。"""
+
+from http.client import HTTPConnection, HTTPException
+from importlib.util import find_spec
+import json
+import os
+from pathlib import Path
+
+from brain import Brain
+
+
+def usb():
+    try:
+        from board import microbit_ports
+        ports = microbit_ports()
+    except ImportError:
+        return False, "pyserial が必要です。requirements.txt を確認してください。"
+    except OSError:
+        return False, "ポートを列挙できません。USB接続を確認してください。"
+    if len(ports) != 1:
+        return False, f"micro:bit V2 の候補は{len(ports)}台です。データ通信対応のUSBで1台つないでください。"
+    return True, f"micro:bit V2 の候補を検出しました（{ports[0]}）。"
+
+
+def recognition():
+    missing = [m for m in ("numpy", "scipy", "torch", "whisper") if find_spec(m) is None]
+    if missing:
+        return False, "requirements.txt を導入してください。不足モジュール " + ", ".join(missing)
+    cache = Path.home() / ".cache" / "whisper"
+    if not (cache / "base.pt").is_file():
+        return False, "CPU用の base.pt がありません。READMEのモデル準備手順を確認してください。"
+    small = "、small" if (cache / "small.pt").is_file() else ""
+    vad = all(find_spec(m) is not None for m in ("silero_vad", "onnxruntime", "torchaudio"))
+    return True, f"モデルファイルを検出（base{small}）。" + (
+        "Silero VAD の依存あり。" if vad else "音声検出は音量判定に切り替わる場合があります。")
+
+
+def voice():
+    default = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/VOICEVOX/vv-engine/run.exe"
+    if Path(os.environ.get("VOICEVOX_ENGINE_EXE", default)).is_file():
+        return True, "音声合成エンジンが見つかりました。"
+    return False, "VOICEVOX の導入先か VOICEVOX_ENGINE_EXE を確認してください。"
+
+
+def ollama():
+    conn = HTTPConnection("127.0.0.1", 11434, timeout=3)
+    try:
+        conn.request("GET", "/api/tags")
+        response = conn.getresponse()
+        if response.status != 200:
+            return False, f"HTTP {response.status}。Ollama の起動状態を確認してください。"
+        data = json.loads(response.read(1024 * 1024))
+        models = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(models, list) or not all(
+                isinstance(m, dict) and isinstance(m.get("name"), str) for m in models):
+            raise ValueError("invalid model list")
+    except TimeoutError:
+        return False, "応答待ちです。Ollama の起動が終わってから再確認してください。"
+    except OSError:
+        return False, "PCのOllamaに接続できません。起動して再確認してください。"
+    except (ValueError, HTTPException):
+        return False, "モデル一覧を読み取れません。ollama list で確認してください。"
+    finally:
+        conn.close()
+    if not any(m["name"] == Brain.model for m in models):
+        return False, f"モデルがありません。ollama pull {Brain.model} で導入してください。"
+    return True, f"{Brain.model} を一覧で確認しました。"
+
+
+def main():
+    print("実演前チェック（マイク・スピーカー・モデルの実動作は対象外）")
+    passed = True
+    for title, check in (("USB", usb), ("Whisper", recognition), ("VOICEVOX", voice), ("Ollama", ollama)):
+        ok, detail = check()
+        print(f"[{'OK' if ok else '要確認'}] {title}  {detail}")
+        passed &= ok
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
