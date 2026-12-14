@@ -215,6 +215,8 @@ class Board:
         blocks = len(data) // 1024
         if not 1 <= blocks <= 96 or len(data) % 1024:
             raise ValueError("音声の長さが本体の上限を超えました")
+        if stopping():
+            raise InterruptedError()
         self.buffer.clear()
         self.io.reset_input_buffer()
         self._write(b"V", "音声転送の要求")
@@ -223,6 +225,8 @@ class Board:
         try:
             if not self.io.read_until(b"\nVOICE\n", size=1024).endswith(b"\nVOICE\n"):
                 raise OSError("本体が応答しません")
+            if stopping():
+                raise InterruptedError()
             self._write(b"ZV" + bytes((blocks, 255-blocks)), "音声ヘッダー")
             if self.io.read(1) != b">":
                 raise OSError("音声の準備に失敗しました")
