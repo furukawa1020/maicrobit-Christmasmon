@@ -99,3 +99,29 @@ class SantaSkillsTests(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(say("雪が欲しい"), "雑談なのだ。")
         self.assertEqual(say("欲しいものリストに絵本を追加してもいい？"), "雑談なのだ。")
+
+    def test_story_supports_interruptions_and_four_distinct_endings(self):
+        say = self.bot.reply
+        endings = set()
+        for path, decision, expected in [
+            ("森に行く", "鈴を鳴らす", "帽子"), ("もり", "二番", "ハモった"),
+            ("屋根を探す", "ソリで", "天の川"), ("２番", "はしごを使う", "ツリー"),
+        ]:
+            opening = say("サンタもん、クリスマスの物語を聞かせて")
+            self.assertIn("スパークガレージ", opening)
+            choices = say(path)
+            self.assertIn("ごきげん", say("元気？", "機嫌はごきげん。"))
+            self.assertEqual(say("お話の続き"), choices)
+            ending = say(decision)
+            self.assertIn(expected, ending)
+            self.assertLessEqual(max(map(len, (opening, choices, ending))), 40)
+            endings.add(ending)
+        self.assertEqual(len(endings), 4)
+        self.request.assert_not_called()
+        self.assertEqual(say("はしご"), "雑談なのだ。")
+        say("選べるお話を始めて")
+        self.assertIn("ここまで", say("お話をやめて"))
+        self.assertEqual(say("森"), "雑談なのだ。")
+        say("クリスマスのお話して")
+        self.bot.clear()
+        self.assertEqual(say("屋根"), "雑談なのだ。")
