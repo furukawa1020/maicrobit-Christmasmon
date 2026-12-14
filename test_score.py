@@ -1,8 +1,10 @@
 """Music transformations and MIDI encoding, without audio or a physical board."""
 
 import unittest
+from unittest.mock import Mock, patch
 
 from score import delta, midi_file, original, phrase
+from score_player import MidiPort, Preview
 
 
 class FileTests(unittest.TestCase):
@@ -27,6 +29,50 @@ class PhraseTests(unittest.TestCase):
         self.assertEqual(phrase(song), original(song))
         self.assertEqual(phrase(song, (1, 2)), [(0, 40, 59, 1), (180, 240, 72, 2)])
         self.assertEqual(phrase(song, (2, 2)), [(0, 60, 72, 2)])
+
+
+class PlaybackTests(unittest.TestCase):
+    @patch("score_player.sys.platform", "win32")
+    @patch("score_player.ctypes.WinDLL", create=True)
+    def test_windows_message_format_and_reset(self, dll):
+        api = dll.return_value
+        api.midiOutOpen.return_value = api.midiOutShortMsg.return_value = 0
+        port = MidiPort()
+        port.send(b"\x90\x3c\x50")
+        api.midiOutShortMsg.assert_called_with(port.handle, 0x503c90)
+        port.close()
+        api.midiOutReset.assert_called_once_with(port.handle)
+        api.midiOutClose.assert_called_once_with(port.handle)
+
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_schedule_against_elapsed_time(self, clock, port):
+        root, changed, failed = Mock(), Mock(), Mock()
+        player = Preview(root, changed, failed)
+        clock.return_value = 0
+        player.play(original([(0, 5, 60), (5, 10, 62)]))
+        self.assertEqual(root.after.call_args.args[0], 100)
+        self.assertEqual(player.active, {0})
+        clock.return_value = .125  # Tk delivered this callback late
+        root.after.call_args.args[1]()
+        self.assertEqual(root.after.call_args.args[0], 175)
+        self.assertEqual(player.active, {1})
+        clock.return_value = .3
+        root.after.call_args.args[1]()
+        self.assertFalse(player.playing)
+        port.return_value.close.assert_called_once()
+        failed.assert_not_called()
+
+    @patch("score_player.MidiPort")
+    def test_stop_after_output_error(self, port):
+        port.return_value.send.side_effect = OSError
+        root, changed, failed = Mock(), Mock(), Mock()
+        player = Preview(root, changed, failed)
+        player.play(original([(0, 5, 60)]))
+        self.assertFalse(player.playing)
+        port.return_value.close.assert_called_once()
+        failed.assert_called_once()
+        root.after.assert_not_called()
 
 
 if __name__ == "__main__":

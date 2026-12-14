@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from score import FPS, midi_file, phrase
+from score_player import Preview
 
 
 PINE, GREEN, MINT = "#10473e", "#18705c", "#abe9cd"
@@ -45,6 +46,7 @@ class MelodyView:
         self.failed = False
         self.center = None
         self.selected = self.end_note = None
+        self.player = Preview(panel.root, self.preview_changed, self.preview_error)
 
     def update_board(self, data):
         tune = data.get("tune") or {}
@@ -63,6 +65,7 @@ class MelodyView:
             self.notes = ()
         if not self.editable():
             self.selected = self.end_note = None
+            self.player.stop()
         if started and self.window is None and self.panel.can_show_melody():
             self.show()
         elif self.window is not None:
@@ -86,14 +89,14 @@ class MelodyView:
         win.protocol("WM_DELETE_WINDOW", self.close)
         win.bind("<F11>", self.fullscreen)
         win.bind("<Escape>", self.escape)
+        win.bind("<Destroy>", self.destroyed)
         footer = tk.Frame(win, bg=SNOW, padx=p(18), pady=p(14))
         footer.pack(side="bottom", fill="x")
         self.full = panel.button(footer, "全画面  F11", self.fullscreen, WHITE)
         self.full.pack(side="right")
-        put = panel.commands.put
         self.start = panel.button(footer, "", self.begin, GREEN, WHITE)
-        self.stop = panel.button(footer, "停止", lambda: put(("mimic", False)), RED, WHITE)
-        self.replay = panel.button(footer, "もう一度再生", lambda: put(("reprise", True)))
+        self.stop = panel.button(footer, "停止", self.stop_playback, RED, WHITE)
+        self.replay = panel.button(footer, "もう一度再生", self.reprise)
         for button in (self.start, self.stop, self.replay):
             button.pack(side="left", padx=(0, p(9)))
         self.held_keys = set()
@@ -106,9 +109,11 @@ class MelodyView:
         win.bind("<FocusOut>", lambda event: self.held_keys.clear())
         self.tools = tk.Frame(win, bg=SNOW, padx=p(18))
         self.tools.pack(side="bottom", fill="x")
+        self.preview = panel.button(self.tools, "PC 試聴", self.toggle_preview)
         self.save = panel.button(self.tools, "MIDI 保存", self.save_score)
-        self.save.pack(side="left")
-        self.save.bind("<KeyPress-space>", self.shortcut)
+        for button in (self.preview, self.save):
+            button.pack(side="left", padx=(0, p(9)))
+            button.bind("<KeyPress-space>", self.shortcut)
         self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
         self.sheet.pack(fill="both", expand=True)
         self.sheet.bind("<Configure>", self.draw)
@@ -124,6 +129,22 @@ class MelodyView:
     def selection(self):
         if self.selected is not None:
             return tuple(sorted((self.selected, self.end_note)))
+
+    def toggle_preview(self):
+        if self.player.playing:
+            self.player.stop()
+        elif self.editable():
+            self.player.play(phrase(self.notes, self.selection()))
+
+    def preview_changed(self):
+        if self.window is not None:
+            self.buttons()
+            self.preview.configure(text="試聴停止" if self.player.playing else "PC 試聴")
+            self.draw()
+
+    def preview_error(self):
+        messagebox.showerror("PC 試聴", "WindowsのMIDI音源を利用できません。MIDI保存は使えます。",
+                             parent=self.window)
 
     def save_score(self):
         if not self.editable():
@@ -142,6 +163,7 @@ class MelodyView:
     def select_note(self, event, extend=False):
         if not self.editable():
             return
+        self.player.stop()
         x, y = event.x, event.y
         # The text label can cover an entire short note. Hit-test the line below it.
         items = self.sheet.find_overlapping(x-2, y-2, x+2, y+2)
@@ -157,7 +179,7 @@ class MelodyView:
             self.held_keys.add(key)
             if key == "r":
                 self.replay.invoke()
-            elif self.phase in (1, 2):
+            elif self.player.playing or self.phase in (1, 2):
                 self.stop.invoke()
             elif self.panel.board.get("mic"):
                 # Only the explicit button may turn on a muted microphone.
@@ -170,7 +192,11 @@ class MelodyView:
 
     def close(self):
         self.window.destroy()
-        self.window = None
+
+    def destroyed(self, event):
+        if event.widget is self.window:
+            self.window = None
+            self.player.stop()
 
     def escape(self, event):
         if self.window.attributes("-fullscreen"):
@@ -183,22 +209,34 @@ class MelodyView:
         self.window.attributes("-fullscreen", on)
         self.full.configure(text="元に戻す  Esc" if on else "全画面  F11")
 
+    def stop_playback(self):
+        if self.player.playing:
+            self.player.stop()
+        else:
+            self.panel.commands.put(("mimic", False))
+
+    def reprise(self):
+        self.player.stop()
+        self.panel.commands.put(("reprise", True))
+
     def begin(self):
+        self.player.stop()
         # Enabling the microphone is a separate action. Wait for board confirmation.
         self.panel.commands.put(("mimic" if self.panel.board.get("mic") else "mic", True))
 
     def buttons(self):
         board = self.panel.board
         ready, mic, score = board.get("mimic"), board.get("mic"), board.get("has_score")
-        controls = ready, mic, score, self.phase
+        controls = ready, mic, score, self.phase, self.player.playing
         if self.controls == controls:
             return False
         self.controls = controls
-        self.save.configure(state="normal" if self.editable() else "disabled")
+        for button in (self.save, self.preview):
+            button.configure(state="normal" if self.editable() else "disabled")
         busy = self.phase in (1, 2)
         self.start.configure(text="聞き取り開始" if mic or not ready else "マイクをオン")
         for btn, enabled, color in ((self.start, ready and not busy, GREEN),
-                                    (self.stop, ready and busy, RED),
+                                    (self.stop, ready and (busy or self.player.playing), RED),
                                     (self.replay, ready and score and not busy, "#d9ede3")):
             btn.configure(state="normal" if enabled else "disabled",
                           bg=color if enabled else "#e4ebe7", disabledforeground="#677c75")
@@ -220,7 +258,7 @@ class MelodyView:
                 first, last = self.selection()
                 if first != last:
                     return (f"{first+1} 〜 {last+1} 音目を選択",
-                            "選んだ区間だけを保存。空白をクリックで全体に戻る。")
+                            "選んだ区間だけを試聴・保存。空白をクリックで全体に戻る。")
                 start, duration, key = self.notes[self.selected]
                 return (f"{self.selected+1} 音目　{name(key)}",
                         f"開始 {start/FPS:.2f} 秒　長さ {duration/FPS:.2f} 秒　Shift＋クリックで範囲選択。空白で解除。")
@@ -319,6 +357,8 @@ class MelodyView:
             active = playing and start <= frame < start+duration
             chosen = selected and selected[0] <= index <= selected[1]
             color = RED if active or chosen else GREEN
+            if self.player.playing:
+                color = RED if index in self.player.active else GREEN
             if playing and start > frame:
                 color = "#507e70"
             radius = max(1, min(row*0.43, (b-a-3)/2))
