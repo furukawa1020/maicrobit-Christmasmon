@@ -111,6 +111,22 @@ class ListenTests(unittest.TestCase):
         self.assertEqual(c.jobs.get_nowait()[1], self.voice.audio*12)
         self.assertTrue(c.jobs.empty())
 
+    def test_f8_after_reply_captures_first_clean_frame_even_during_guard(self):
+        c = self.chat
+        c.update(self.quiet)
+        c.resume()
+        c.update(self.voice)
+        self.assertFalse(c.phrases.pre)
+        self.command("listen")
+        placeholder = receive(wire())
+        placeholder.flags |= 8
+        c.update(placeholder)
+        for _ in range(12):
+            c.update(self.voice)
+        self.command("listen")
+        self.assertEqual(c.jobs.get_nowait()[1], self.voice.audio * 12)
+        self.assertTrue(c.jobs.empty())
+
     def test_countdown_refreshes_once_per_second_and_ends_when_muted(self):
         c = self.chat
         c.update(self.quiet)
