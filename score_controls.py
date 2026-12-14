@@ -33,6 +33,7 @@ class ArrangementMenu(tk.Menubutton):
                                            command=self.update_summary)
         self.menu.add_cascade(label="拍にそろえる", menu=self.grid_menu)
         self.reverse = self.option("逆行（終わりから）")
+        self.canon = self.option("輪唱（2拍遅れ）")
         self.refresh()
 
     def option(self, label):
@@ -42,7 +43,7 @@ class ArrangementMenu(tk.Menubutton):
 
     def apply(self, notes):
         return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get(),
-                       grid=self.grid.get())
+                       grid=self.grid.get(), canon=self.canon.get())
 
     def refresh(self):
         settings = [f"{self.speed.get()}%"]
@@ -52,7 +53,9 @@ class ArrangementMenu(tk.Menubutton):
             settings.append(f"{4*PPQ//self.grid.get()}分")
         if self.reverse.get():
             settings.append("逆行")
-        self.summary.set("　".join(settings))
+        if self.canon.get():
+            settings.append("輪唱")
+        self.summary.set("  ".join(settings))
 
     def update_summary(self):
         self.refresh()

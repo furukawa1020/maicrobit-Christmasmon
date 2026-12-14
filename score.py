@@ -14,6 +14,7 @@ class Note(NamedTuple):
     end: int
     key: int
     source: int
+    channel: int = 0
 
 
 def original(notes):
@@ -53,7 +54,7 @@ def quantize(score, step):
             for i, note in enumerate(score)]
 
 
-def arrange(notes, semitones=0, reverse=False, grid=0):
+def arrange(notes, semitones=0, reverse=False, grid=0, canon=False):
     # The board reports MIDI keys 40-84, so ±1 octave stays well inside 0-127.
     score = [n._replace(key=n.key + semitones) for n in notes]
     if grid:
@@ -62,6 +63,9 @@ def arrange(notes, semitones=0, reverse=False, grid=0):
         # Reflect the sounding phrase, keeping the count-in at the front.
         axis = score[0].start + score[-1].end
         score = [n._replace(start=axis-n.end, end=axis-n.start) for n in reversed(score)]
+    if canon:
+        delay = 2 * PPQ
+        score += [n._replace(start=n.start+delay, end=n.end+delay, channel=1) for n in score]
     return score
 
 
@@ -70,14 +74,17 @@ class Event(NamedTuple):
     on: bool
     key: int
     source: int
+    channel: int
 
     def message(self):
-        return bytes((0x90 if self.on else 0x80, self.key, 80 if self.on else 0))
+        status = (0x90 if self.on else 0x80) | self.channel
+        velocity = 80 if self.channel == 0 else 64
+        return bytes((status, self.key, velocity if self.on else 0))
 
 
 def events(notes):
     # At a shared boundary switch off the old note before starting the next.
-    return sorted(Event(tick, on, n.key, n.source) for n in notes
+    return sorted(Event(tick, on, n.key, n.source, n.channel) for n in notes
                   for tick, on in ((n.start, True), (n.end, False)))
 
 

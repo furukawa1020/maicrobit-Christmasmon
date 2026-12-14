@@ -34,7 +34,11 @@ class Preview:
         self.changed = changed
         self.failed = failed
         self.port = self.timer = None
-        self.active = set()
+        self.sounding = set()
+
+    @property
+    def active(self):
+        return {source for _, _, source in self.sounding}
 
     @property
     def playing(self):
@@ -68,10 +72,11 @@ class Preview:
                 self.stop()
                 self.failed()
                 return
+            voice = event.channel, event.key, event.source
             if event.on:
-                self.active.add(event.source)
+                self.sounding.add(voice)
             else:
-                self.active.discard(event.source)
+                self.sounding.discard(voice)
         self.stop()
 
     def stop(self):
@@ -82,5 +87,5 @@ class Preview:
             self.timer = None
         self.port.close()
         self.port = None
-        self.active.clear()
+        self.sounding.clear()
         self.changed()
