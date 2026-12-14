@@ -16,7 +16,8 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
-from play_requests import LightGame, TimedPause, janken_reply, light_request, pause_seconds
+from play_requests import (LightGame, TimedPause, asks_chatter_status,
+                           janken_reply, light_request, pause_seconds)
 
 
 class Phrases:
@@ -119,6 +120,13 @@ class Chat:
             self.status = value
         self.events.put((key, value))
 
+    def chatter_status(self):
+        remaining = ceil(self.pause_until - time.monotonic())
+        if remaining > 0:
+            return f"自動おしゃべりはあと{remaining}秒お休みなのだ。"
+        state = "オン" if self.auto or self.pause_until else "オフ"
+        return f"自動おしゃべりは{state}なのだ。"
+
     def think(self):
         brain = Brain()
         songs = Repertoire()
@@ -182,7 +190,8 @@ class Chat:
                         # the next queued question can advance the turn.
                         song = TimedPause(pause)
                         continue
-                    mode = mode_request(text)
+                    status_question = asks_chatter_status(text)
+                    mode = None if status_question else mode_request(text)
                     if mode is not None:
                         self.commands.put(("auto", mode))
                         self.emit("info", "自動おしゃべりを再開します。" if mode else
@@ -208,7 +217,7 @@ class Chat:
                         continue
                     self.emit("status", "考えているのだ…")
                     self.emit("detail", "返事が終わるまで少し待ってね。")
-                    reply = janken_reply(text)
+                    reply = self.chatter_status() if status_question else janken_reply(text)
                     if reply is not None:
                         brain.remember(text, reply)
                     else:

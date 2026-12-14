@@ -1,9 +1,11 @@
 """PC controls tested without a physical board or audio playback."""
 
+from contextlib import nullcontext
 import unittest
 from unittest.mock import Mock, patch
 
 from santa_chat import Chat
+from play_requests import asks_chatter_status
 from test_chat import receive, wire
 
 
@@ -19,6 +21,30 @@ class DemoTests(unittest.TestCase):
     def command(self, name, arg=None):
         self.chat.commands.put((name, arg))
         self.chat.controls()
+
+    def test_status_is_spoken_from_live_settings_without_changing_mode(self):
+        for text in ("自動おしゃべりはオン？", "今自動おしゃべりはOFFですか", "自動おしゃべりあと何秒？"):
+            self.assertTrue(asks_chatter_status(text), text)
+        for text in ("自動おしゃべりオン", "自動おしゃべりをオフにして", "今何時？"):
+            self.assertFalse(asks_chatter_status(text), text)
+        c = self.chat
+        self.assertIn("オン", c.chatter_status())
+        c.auto = False
+        self.assertIn("オフ", c.chatter_status())
+        c.pause_until = 103.2
+        c.request("自動おしゃべりオン？")
+        with (patch("santa_chat.time.monotonic", return_value=100),
+              patch("santa_chat.Brain") as brain, patch("santa_chat.Thread"),
+              patch("santa_chat.engine", return_value=nullcontext("test")),
+              patch("hearing.SpeechDetector"), patch("hearing.Hearing"),
+              patch("santa_chat.synthesize", return_value=b"wav") as synth,
+              patch("santa_chat.convert_voice", return_value=b"pcm"),
+              patch.object(c.answers, "put", side_effect=lambda item: c.stop.set())):
+            c.think()
+            self.assertIn("あと4秒", synth.call_args.args[2])
+            brain.return_value.reply.assert_not_called()
+            self.assertTrue(c.commands.empty())
+            self.assertFalse(c.auto)
 
     def test_text_survives_disconnect_on_stop_or_thinking_cue(self):
         c = self.chat

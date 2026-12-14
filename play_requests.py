@@ -16,6 +16,15 @@ def request_key(text):
     return re.sub(r"^(?:ねえ|ねぇ)?(?:(?:サンタ|さんた)(?:もん|モン|さん))?", "", key)
 
 
+def asks_chatter_status(text):
+    key = request_key(text).lower()
+    return bool(re.fullmatch(
+        r"(?:今|いま)?自動おしゃべり(?:は|って)?"
+        r"(?:今|いま)?(?:(?:オン|オフ|on|off|有効|無効)(?:なの|ですか|かな|になってる|になってますか)?"
+        r"|どうなってる|の状態(?:を教えて)?|休止中|あと何秒)\??", key)
+        and not re.fullmatch(r"(?:今|いま)?自動おしゃべり(?:オン|オフ|on|off)", key))
+
+
 def light_request(text):
     return bool(re.fullmatch(r"(?:明るさ|あかるさ|光|ひかり)ゲーム"
                              r"(?:(?:を)?(?:開始|スタート|始めて|しよう|やろう))?", request_key(text)))
