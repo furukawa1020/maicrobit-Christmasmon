@@ -62,6 +62,14 @@ class CommandTests(unittest.TestCase):
                 self.assertIsNone(songs.choose(phrase))
                 self.assertIs(songs.last, BELLS)
 
+    def test_start_listening_by_ear(self):
+        for phrase in ("鼻歌モード開始", "はなうたモードをスタートして", "サンタもん、耳コピして！",
+                       "今から歌うから耳コピして", "これからうたうからみみこぴしてみてください"):
+            self.assertEqual(tune_request(phrase), "mimic")
+        for phrase in ("耳コピって何？", "耳コピしないで", "鼻歌モードは開始した？",
+                       "鼻歌モードを開始しないで", "録音開始"):
+            self.assertIsNone(tune_request(phrase))
+
     def test_replay_hummed_melody_before_matching_carols(self):
         for phrase in ("さっきの鼻歌をもう一回歌って", "今のメロディーをもう一度聞かせて",
                        "ねえ、サンタもん、はなうたをもういっかい再生してください"):
