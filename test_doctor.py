@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import DEFAULT, patch
+from unittest.mock import DEFAULT, Mock, patch
 import wave
 from zipfile import ZipFile
 
@@ -97,6 +97,32 @@ class TorchPairTests(unittest.TestCase):
         with redirect_stdout(output):
             self.assertEqual(doctor.main(["--only", "torch"]), 0)
         self.assertIn("版と種類が一致", output.getvalue())
+
+
+class GuiTests(unittest.TestCase):
+    def test_missing_tk_reports_installation_step(self):
+        with patch.dict("sys.modules", {"tkinter": None}):
+            ok, detail = doctor.gui()
+        self.assertFalse(ok)
+        self.assertIn("インストーラー", detail)
+
+    def test_tcl_initialization_error_is_distinct(self):
+        tk = Mock(TclError=RuntimeError)
+        tk.Tcl.side_effect = RuntimeError("bad init.tcl")
+        with patch.dict("sys.modules", {"tkinter": tk}):
+            ok, detail = doctor.gui()
+        self.assertFalse(ok)
+        self.assertIn("TCL_LIBRARY", detail)
+        tk.Tk.assert_not_called()
+
+    def test_gui_cli_checks_without_creating_a_window(self):
+        output = io.StringIO()
+        tk = Mock(TkVersion=8.6, ttk=SimpleNamespace(__name__="tkinter.ttk"))
+        tk.Tcl.return_value.eval.return_value = "8.6.12"
+        with patch.dict("sys.modules", {"tkinter": tk}), redirect_stdout(output):
+            self.assertEqual(doctor.main(["--only", "gui"]), 0)
+        self.assertIn("8.6.12", output.getvalue())
+        tk.Tk.assert_not_called()
 
 
 class SongTests(unittest.TestCase):

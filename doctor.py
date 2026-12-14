@@ -97,6 +97,21 @@ def torch_pair():
     return True, summary + "配布情報の版と種類が一致しました。"
 
 
+def gui():
+    try:
+        import tkinter
+        from tkinter import ttk
+    except (ImportError, OSError):
+        return False, "Tkを読み込めません。PythonのインストーラーでTcl/Tkを追加してください。"
+    try:
+        # Tcl() does not initialize Tk or create a root window.
+        interpreter = tkinter.Tcl()
+        patchlevel = interpreter.eval("info patchlevel")
+    except (tkinter.TclError, OSError, RuntimeError):
+        return False, "Tclを初期化できません。Tcl/Tkの導入先とTCL_LIBRARYの設定を確認してください。"
+    return True, f"Tk {tkinter.TkVersion} と {ttk.__name__} を読み込み、Tcl {patchlevel} を初期化しました。"
+
+
 def voice():
     default = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/VOICEVOX/vv-engine/run.exe"
     if Path(os.environ.get("VOICEVOX_ENGINE_EXE", default)).is_file():
@@ -210,6 +225,7 @@ def main(argv=None):
     checks["firmware"] = ("配布用HEX", firmware)
     checks["clips"] = ("収録セリフ", clips)
     checks["torch"] = ("Torchの組み合わせ", torch_pair)
+    checks["gui"] = ("会話画面", gui)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--only", action="append", choices=checks,
                         help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")
