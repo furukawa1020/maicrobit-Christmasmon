@@ -129,7 +129,9 @@ class _Panel:
                            cursor="arrow", wrap="char", state="disabled", spacing2=p(2),
                            selectbackground=MINT, selectforeground=INK)
         scroll = tk.Scrollbar(history, command=self.log.yview, width=p(13))
-        self.log.configure(yscrollcommand=scroll.set)
+        self.unread = 0
+        self.latest = self.button(self.log, "", self.jump_latest, GOLD)
+        self.log.configure(yscrollcommand=lambda first, last: self.on_scroll(scroll, first, last))
         self.log.grid(row=1, column=0, sticky="nsew")
         scroll.grid(row=1, column=1, sticky="ns")
         self.log.tag_configure("user", justify="right", lmargin1=p(38), lmargin2=p(38))
@@ -278,6 +280,7 @@ class _Panel:
         return "break"
 
     def clear(self):
+        self.reset_unread()
         if self.recall_index is not None and self.draft.get() == self.sent_texts[self.recall_index]:
             self.draft.set(self.saved_draft)
         self.recall_index = None
@@ -292,6 +295,19 @@ class _Panel:
         # acknowledgement are being drained. Two clicks need two replies.
         self.clear_requests += 1
         self.commands.put(("clear", None))
+
+    def reset_unread(self):
+        self.unread = 0
+        self.latest.place_forget()
+
+    def on_scroll(self, scrollbar, first, last):
+        scrollbar.set(first, last)
+        if self.unread and float(last) >= 1.0:
+            self.reset_unread()
+
+    def jump_latest(self):
+        self.log.yview_moveto(1.0)
+        self.reset_unread()
 
     def message(self, role, text):
         # Tk preserves the visible text even when earlier lines expire.
@@ -309,7 +325,11 @@ class _Panel:
         self.log.insert("end", text, (role, "message"))
         self.log.configure(state="disabled")
         if follow:
-            self.log.yview_moveto(1.0)
+            self.jump_latest()
+        else:
+            self.unread = min(self.unread + 1, len(self.message_lines))
+            self.latest.configure(text=f"新着 {self.unread}件 ↓")
+            self.latest.place(relx=.5, rely=1, anchor="s", y=-self.px(6))
 
     def draw_meter(self):
         bar = self.meter

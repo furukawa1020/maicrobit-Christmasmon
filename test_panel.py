@@ -37,6 +37,25 @@ class PanelTests(unittest.TestCase):
         p.message("user", "こんにちは")
         self.assertEqual(p.log.yview()[1], 1.0)
 
+    def test_jump_to_unread_replies_and_clear_count(self):
+        p = self.panel
+        for i in range(12):
+            p.message("user", str(i))
+        p.log.yview_moveto(0)
+        p.message("santa", "一つ目")
+        p.message("santa", "歌\n歌詞")
+        self.assertEqual(p.unread, 2)
+        self.assertIn("2件", p.latest["text"])
+        p.latest.invoke()
+        self.assertEqual(p.log.yview()[1], 1.0)
+        self.assertEqual(p.unread, 0)
+        p.log.yview_moveto(0)
+        p.message("info", "新しいお知らせ")
+        self.assertEqual(p.unread, 1)
+        p.clear()
+        self.assertFalse(p.latest.place_info())
+        self.assertEqual(p.unread, 0)
+
     def test_too_long_draft_is_kept_until_edited(self):
         p = self.panel
         p.entry.insert(0, "声" * 221)
