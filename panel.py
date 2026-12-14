@@ -20,6 +20,7 @@ class _Panel:
         self.root, self.events, self.commands = root, events, commands
         self.board = {}
         self.message_lines = deque()
+        self.clear_requests = 0
         self.speaker = "board"
         self.closed = False
         dpi_scale = root.winfo_fpixels("1i") / 96
@@ -252,6 +253,9 @@ class _Panel:
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
         self.hint.place(relx=0.5, rely=0.45, anchor="center")
+        # Keep consuming telemetry while messages before the worker's
+        # acknowledgement are being drained. Two clicks need two replies.
+        self.clear_requests += 1
         self.commands.put(("clear", None))
 
     def message(self, role, text):
@@ -338,8 +342,11 @@ class _Panel:
             elif key == "capture":
                 self.listen.configure(text="話し終わった F8" if value else "今は聞いて（8秒） F8",
                                       fg=WHITE if value else PINE, bg=RED if value else GOLD)
+            elif key == "cleared":
+                self.clear_requests = max(0, self.clear_requests - 1)
             elif key in ("user", "santa", "info"):
-                self.message(key, value)
+                if not self.clear_requests:
+                    self.message(key, value)
             elif key == "status":
                 self.status.configure(text=value)
             elif key == "detail":

@@ -50,6 +50,26 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.commands.get_nowait(), ("text", "声" * 220))
         self.assertEqual(p.entry.get(), "")
 
+    def test_clear_discards_queued_lines_but_accepts_board_and_new_turn(self):
+        from santa_chat import Chat
+        p = self.panel
+        c = Chat()
+        c.events, c.commands = p.events, p.commands
+        p.message("user", "古い質問")
+        c.emit("santa", "クリア前の返事")
+        c.emit("board", dict(port="TEST", mic=True))
+        p.clear()
+        c.commands.put(("text", "一度目の後"))
+        p.clear()
+        c.commands.put(("text", "新しい質問"))
+        p.poll()
+        self.assertEqual(p.board["port"], "TEST")
+        self.assertFalse(p.message_lines)
+        c.controls()
+        p.poll()
+        self.assertEqual(p.log.get("1.0", "end").strip(), "あなた\n新しい質問")
+        self.assertEqual(len(p.message_lines), 1)
+
     def test_listen_uses_mic_state_even_during_warmup(self):
         p = self.panel
         for data in ({}, dict(port="TEST", mic=False), dict(port="TEST", mic=True), {}):
