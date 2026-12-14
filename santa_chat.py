@@ -16,8 +16,8 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
-from play_requests import (ChatterInterval, LightGame, TimedPause, asks_chatter_status, interval_request,
-                           janken_reply, light_request, pause_seconds)
+from play_requests import (Activities, ChatterInterval, LightGame, TimedPause,
+                           asks_chatter_status, interval_request, light_request, pause_seconds)
 
 
 class Phrases:
@@ -132,6 +132,7 @@ class Chat:
     def think(self):
         brain = Brain()
         songs = Repertoire()
+        activities = Activities()
         Thread(target=brain.warmup, daemon=True).start()
         with ExitStack() as stack:
             self.emit("status", "声を準備しているのだ")
@@ -163,6 +164,7 @@ class Chat:
                 if source is None:
                     brain.clear()
                     songs = Repertoire()
+                    activities = Activities()
                     continue
                 if turn != self.turn:
                     continue
@@ -223,7 +225,7 @@ class Chat:
                         continue
                     self.emit("status", "考えているのだ…")
                     self.emit("detail", "返事が終わるまで少し待ってね。")
-                    reply = self.chatter_status() if status_question else janken_reply(text)
+                    reply = self.chatter_status() if status_question else activities.reply(text)
                     if reply is not None:
                         brain.remember(text, reply)
                     else:
