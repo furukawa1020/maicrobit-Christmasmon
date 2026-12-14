@@ -202,7 +202,12 @@ class MelodyView:
             big = name(current) if hz else "—"
             small = "休符" if playing else "音を待っています"
             if hz:
-                small = f"約 {hz} Hz" if playing else f"{hz} Hz"
+                if playing:
+                    small = f"約 {hz} Hz"
+                else:
+                    cents = round(1200 * log2(hz / 440) - 100 * (current - 69))
+                    offset = f"{cents:+d}" if cents else "±0"
+                    small = f"{hz} Hz　{offset} セント"
         else:
             end = max((a+b for a, b, _ in self.notes), default=0)
             big = f"{len(self.notes)} 音" if end else "5 秒"
