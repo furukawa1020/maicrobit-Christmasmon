@@ -38,6 +38,39 @@ class HearingTests(unittest.TestCase):
                     Hearing()
             whisper.load_model.assert_not_called()
 
+    def test_unreadable_preferred_model_falls_back_to_local_alternative(self):
+        torch, whisper = Mock(), Mock()
+        torch.get_num_threads.return_value = 2
+        with patch.dict("sys.modules", {"torch": torch, "whisper": whisper}), patch.object(
+                Path, "is_file", return_value=True):
+            for gpu, error, expected in ((True, RuntimeError(), "base"), (False, EOFError(), "small")):
+                torch.cuda.is_available.return_value = gpu
+                whisper.load_model.reset_mock()
+                whisper.load_model.side_effect = [error, Mock()]
+                hearing = Hearing()
+                self.assertEqual(hearing.model_name, expected)
+                self.assertEqual(hearing.device, "cuda" if gpu else "cpu")
+                files = [Path(call.args[0]) for call in whisper.load_model.call_args_list]
+                self.assertEqual([p.name for p in files], ["small.pt", "base.pt"] if gpu else ["base.pt", "small.pt"])
+                self.assertTrue(all(p.parent == Path.home() / ".cache" / "whisper" for p in files))
+            whisper.load_model.side_effect = [OSError("unreadable"), KeyError("dims")]
+            with self.assertRaisesRegex(RuntimeError, r"base\.pt.*small\.pt.*確認"):
+                Hearing()
+
+    def test_gpu_fallback_keeps_loaded_small_model_if_base_is_broken(self):
+        torch, whisper = Mock(), Mock()
+        torch.get_num_threads.return_value = 2
+        torch.cuda.is_available.return_value = True
+        small = Mock()
+        small.eval.return_value.to.side_effect = RuntimeError("out of memory")
+        whisper.load_model.side_effect = [small, EOFError()]
+        with patch.dict("sys.modules", {"torch": torch, "whisper": whisper}), patch.object(
+                Path, "is_file", return_value=True):
+            hearing = Hearing()
+        small.eval.return_value.cpu.assert_called_once()
+        self.assertEqual((hearing.model_name, hearing.device), ("small", "cpu"))
+        self.assertIs(hearing._model, small.eval.return_value)
+
     def test_background_captions_do_not_trigger_dialogue(self):
         decoded = Mock(no_speech_prob=.05, avg_logprob=-.4, compression_ratio=1.0)
         for caption in ("（拍手）", "[音楽]", "【歓声】 ［笑い声］", "( BGM )", "[Music] [applause]"):

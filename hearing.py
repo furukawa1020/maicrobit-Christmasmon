@@ -1,5 +1,6 @@
 """micro:bit の一発話をメモリ内で日本語に変換する。モデルはローカル限定。"""
 from pathlib import Path
+from pickle import UnpicklingError
 import re
 
 import numpy as np
@@ -122,6 +123,11 @@ def _clean(result):
                   lambda m: "ずんだ" + {"さんた": "サンタ", "モン": "もん"}.get(m[1], m[1]), text)
 
 
+# Local checkpoints can fail while opening, decoding the archive or applying
+# its weights. A broken candidate must not disable a second working file.
+_CHECKPOINT_ERRORS = (OSError, RuntimeError, EOFError, UnpicklingError, KeyError, ValueError, TypeError)
+
+
 class Hearing:
     """8 kHz µ-law bytes -> Japanese text. An empty string means no reliable words."""
 
@@ -135,14 +141,22 @@ class Hearing:
         base, small = root / "base.pt", root / "small.pt"
         gpu = torch.cuda.is_available()
         candidates = (small, base) if gpu else (base, small)
-        path = next((p for p in candidates if p.is_file()), None)
-        if path is None:
+        files = [path for path in candidates if path.is_file()]
+        if not files:
             raise FileNotFoundError(f"Whisperの base.pt または small.pt を {root} に用意してください。")
         # Keep CPU capacity available for Ollama and VOICEVOX during setup.
         torch.set_num_threads(min(4, torch.get_num_threads()))
         # Passing a file path keeps Whisper from trying to download weights.
         self._base = base
-        self._model = whisper.load_model(str(path), device="cpu").eval()
+        for path in files:
+            try:
+                self._model = whisper.load_model(str(path), device="cpu").eval()
+                break
+            except _CHECKPOINT_ERRORS:
+                continue
+        else:
+            names = "、".join(path.name for path in files)
+            raise RuntimeError(f"Whisperの {names} を読み込めません。モデルファイルを確認してください。")
         self.model_name = path.stem
         self.device = "cpu"
         if gpu:
@@ -156,8 +170,13 @@ class Hearing:
         import whisper
         self._model.cpu()
         if self.model_name == "small" and self._base.is_file():
-            self._model = whisper.load_model(str(self._base), device="cpu").eval()
-            self.model_name = "base"
+            try:
+                self._model = whisper.load_model(str(self._base), device="cpu").eval()
+            except _CHECKPOINT_ERRORS:
+                # The current small model is usable on CPU even without base.
+                pass
+            else:
+                self.model_name = "base"
         self.device = "cpu"
 
     def _decode(self, pcm):
