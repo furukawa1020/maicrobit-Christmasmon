@@ -98,6 +98,24 @@ class ViewerTests(unittest.TestCase):
         self.assertIn("約 440 Hz", playing)
         self.assertNotIn("セント", "".join(playing))
 
+    def test_original_range_after_playback(self):
+        data = dict(self.data, mic=True, has_score=True)
+        notes = [(0, 5, 60), (10, 5, 55), (15, 5, 67)]
+        tune = dict(phase=2, notes=notes, shift=4, frame=0)
+        self.panel.update_board(dict(data, tune=tune))
+        self.panel.update_board(data)
+        self.assertIn("ソ3 〜 ソ4", self.view.caption(0)[1])
+        self.panel.update_board(dict(data, tune=dict(tune, notes=notes[:1])))
+        self.panel.update_board(dict(data, mic=False))
+        detail = self.view.caption(0)[1]
+        self.assertIn("ド4", detail)
+        self.assertNotIn("〜", detail)
+        self.assertIn("マイクはオフ", detail)
+        self.panel.update_board(dict(data, has_score=False))
+        self.assertNotIn("音域", self.view.caption(0)[1])
+        self.panel.update_board({})
+        self.assertNotIn("音域", self.view.caption(0)[1])
+
     def test_controls_and_score(self):
         self.panel.update_board(dict(self.data, mimic=False))
         self.panel.mimic.invoke()
