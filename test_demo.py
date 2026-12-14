@@ -38,3 +38,19 @@ class DemoTests(unittest.TestCase):
             c.resume()
         self.assertFalse(c.pending)
         self.assertTrue(c.jobs.empty())
+
+    def test_padding_is_excluded_from_auto_recognition_and_f8_preroll(self):
+        c = self.chat
+        voice = receive(wire(850))
+        for _ in range(12):
+            c.update(voice)
+        self.assertTrue(c.phrases.words)
+        self.frame.flags |= 8
+        for _ in range(50):
+            c.update(self.frame)
+        self.assertTrue(c.jobs.empty())
+        self.command("listen")
+        self.assertEqual(c.manual_audio, b"")
+        c.update(voice)
+        c.update(self.frame)
+        self.assertEqual(c.manual_audio, voice.audio)
