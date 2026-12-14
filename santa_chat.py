@@ -16,7 +16,7 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
-from play_requests import (LightGame, TimedPause, asks_chatter_status,
+from play_requests import (ChatterInterval, LightGame, TimedPause, asks_chatter_status, interval_request,
                            janken_reply, light_request, pause_seconds)
 
 
@@ -98,6 +98,8 @@ class Chat:
         self.auto = True
         self.pause_until = 0
         self.typing_until = 0
+        self.chatter_gap = 0
+        self.gap_until = 0
         self.light_game = None
         self._game_hint = ""
         self.rotation = Rotation()
@@ -183,6 +185,10 @@ class Chat:
                         continue
                     if light_request(text):
                         song = "light_game"
+                        continue
+                    interval = interval_request(text)
+                    if interval is not None:
+                        song = interval
                         continue
                     pause = pause_seconds(text)
                     if pause is not None:
@@ -297,6 +303,16 @@ class Chat:
                 self.light_game = LightGame(time.monotonic())
                 self.last_auto = None
                 self.emit("info", "明るさゲーム！ LEDを手で覆って、合図で離すと歌うのだ！")
+            return
+        if isinstance(song, ChatterInterval):
+            self.resume()
+            if song.minimum < 0:
+                self.emit("info", "独り言の間隔は3秒から60秒までで指定してね。")
+                return
+            self.chatter_gap = song.minimum
+            self.gap_until = time.monotonic() + self.chatter_gap
+            self.emit("info", f"独り言は{self.chatter_gap}秒以上あけます。" if self.chatter_gap
+                      else "独り言の間隔を元に戻しました。")
             return
         if isinstance(song, TimedPause):
             self.resume()
@@ -545,6 +561,7 @@ class Chat:
             self.auto_at = max(self.auto_at, now + 5)
             self.last_auto = None
         elif prev and prev.automatic:
+            self.gap_until = now + self.chatter_gap
             # Start listening on the first clean mic frame. An incomplete
             # clip indicates a voice, handling the board, or an explicit stop.
             self.resume_at = now + .02
@@ -699,7 +716,8 @@ class Chat:
                 title, detail = "自動おしゃべり中", "声の聞き取りがお休みの間も、独り言と歌を続けます。"
             else:
                 title, detail = "話しかけてみてね", "本体のマイクから10〜20cmで、「ねえ、サンタもん」と呼んでみてね。"
-            if (now >= max(self.resume_at, self.auto_at, self.typing_until) and self.frame.mood < 2 and
+            if (now >= max(self.resume_at, self.auto_at, self.typing_until, self.gap_until)
+                    and self.frame.mood < 2 and
                     not self.phrases.active and not self.frame.flags & (8 | 16) and
                     now - self.last_seen < .15):
                 # Give early syllables a chance to trigger the detector before

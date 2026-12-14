@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from santa_chat import Chat
-from play_requests import asks_chatter_status
+from play_requests import asks_chatter_status, interval_request
 from test_chat import receive, wire
 
 
@@ -64,6 +64,32 @@ class DemoTests(unittest.TestCase):
             c.resume()
         self.assertFalse(c.pending)
         self.assertTrue(c.jobs.empty())
+
+    def test_minimum_gap_changes_autoplay_but_does_not_defer_questions(self):
+        c = self.chat
+        with patch("santa_chat.time.monotonic", return_value=100) as now:
+            c.speak(None, None, interval_request("自動おしゃべりの間隔を十五秒にして"))
+            self.assertEqual(c.chatter_gap, 15)
+            playing = receive(wire())
+            playing.flags |= 128 | 4
+            c.update(playing)
+            now.return_value = 103
+            self.frame.done += 1
+            c.update(self.frame)
+            self.assertEqual(c.gap_until, 118)
+            now.return_value = 117
+            c.update(self.frame)
+            c.idle()
+            c.board.start_auto.assert_not_called()
+            self.command("text", "何度？")
+            c.idle()
+            self.assertEqual(c.jobs.get_nowait()[1], "何度？")
+            c.auto = False
+            c.speak(None, None, interval_request("独り言の間隔を元に戻して"))
+            self.assertFalse(c.auto)
+            self.assertEqual(c.chatter_gap, 0)
+        self.assertIsNone(interval_request("独り言の間隔を長くしないで"))
+        self.assertEqual(interval_request("独り言の間隔を61秒にして").minimum, -1)
 
     def test_padding_is_excluded_from_auto_recognition_and_f8_preroll(self):
         c = self.chat
