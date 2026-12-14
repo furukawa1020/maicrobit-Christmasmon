@@ -252,6 +252,21 @@ class BrainTests(unittest.TestCase):
         self.assertTrue(self.bot.last_error)
         self.assertFalse(self.bot._turns)
 
+    def test_spoken_numbers_preserve_meaning_and_dates(self):
+        for raw, spoken in [
+            ("チップは-3.5℃なのだ。", "チップはマイナス3.5℃なのだ。"),
+            ("−4度から－２度なのだ。", "マイナス4度からマイナス２度なのだ。"),
+            ("ケーキの1/2と3／4なのだ。", "ケーキの2分の1と4分の3なのだ。"),
+            ("クリスマスは12/25なのだ！", "クリスマスは12月25日なのだ！"),
+            ("今日は1/2なのだ。", "今日は1月2日なのだ。"),
+            ("次は2027/12/24だよ。", "次は2027年12月24日だよ。"),
+            ("USB-2と1/0なのだ。", "USB-2と1/0なのだ。"),
+        ]:
+            with self.subTest(raw=raw):
+                self.result.read.return_value = json.dumps({"message": {"content": raw}}).encode()
+                self.assertEqual(self.bot.reply("どう読む？"), spoken)
+                self.assertEqual(self.bot._turns[-1][1], spoken)
+
     def test_incomplete_model_annotations_are_never_spoken(self):
         for content in ("<think>まだ途中", "まだ途中</think>返事", "<think>途中<think>途中</think>返事",
                         "<think>まだ途中</think>（笑顔で）"):
