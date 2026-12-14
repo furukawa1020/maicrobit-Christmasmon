@@ -78,6 +78,14 @@ def janken_reply(text, results=None):
     return f"ぼくは{HANDS[santa]}！{result}なのだ！"
 
 
+QUIZZES = (
+    ("そりを引く動物は", ("ウサギ", "トナカイ", "キツネ"), 2),
+    ("ぼくの住んでいる場所は", ("スパークガレージ", "月", "海の底"), 1),
+    ("ツリーのてっぺんで光るのは", ("靴下", "そり", "星"), 3),
+    ("ぼくの基板のLEDは何個", ("五個", "二十五個", "百個"), 2),
+)
+
+
 class Activities:
     """Per-conversation games. Owned by the single speech worker."""
 
@@ -85,6 +93,27 @@ class Activities:
         self.results = [0, 0, 0]
         self.secret = None
         self.guesses = 0
+        self.quiz = None
+
+    def quiz_answer(self, key):
+        question, choices, correct = self.quiz
+        if key in ("ギブアップ", "答えを教えて", "クイズ終了", "クイズをやめる"):
+            self.quiz = None
+            return f"答えは{choices[correct - 1]}なのだ！"
+        answer = re.sub(r"^(?:答えは|じゃあ)", "", key)
+        answer = re.sub(r"(?:だと思う|です|だ|かな)$", "", answer)
+        if answer in choices:
+            index = choices.index(answer) + 1
+        else:
+            match = re.fullmatch(r"([0-9一二三四五六七八九十]+)番?", answer)
+            if not match:
+                return None
+            index = short_number(match[1])
+            if index not in (1, 2, 3):
+                return "1番、2番、3番のどれかで答えてね！"
+        self.quiz = None
+        verdict = "正解" if index == correct else "おしい"
+        return f"{verdict}！答えは{correct}番の{choices[correct - 1]}なのだ！"
 
     def guess(self, key):
         if key in ("ギブアップ", "答えを教えて", "数当てをやめる", "数当て終了"):
@@ -105,10 +134,20 @@ class Activities:
 
     def reply(self, text):
         key = request_key(text).rstrip("?")
+        if re.fullmatch(r"(?:クリスマス|三択|3択)クイズ(?:を?(?:始めて|出して|しよう|やろう))?", key):
+            self.secret = None
+            self.quiz = random.choice(QUIZZES)
+            question, choices, _ = self.quiz
+            return question + "？" + "、".join(f"{i}番、{v}" for i, v in enumerate(choices, 1)) + "！"
         if re.fullmatch(r"(?:数当て|かずあて|数あて)ゲーム(?:を?(?:始めて|やろう|しよう|開始))?", key):
+            self.quiz = None
             self.secret = random.randint(1, 20)
             self.guesses = 0
             return "1から20で、ぼくが選んだ数を当ててね！"
+        if self.quiz is not None:
+            result = self.quiz_answer(key)
+            if result:
+                return result
         if self.secret is not None:
             result = self.guess(key)
             if result:
