@@ -9,6 +9,7 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
+from santa_skills import wish_reply
 from sensor_talk import change_reply, pair_reply, threshold_reply
 
 
@@ -215,6 +216,7 @@ class Brain:
     def clear(self):
         self._turns = deque(maxlen=3)
         self._baselines = {}
+        self._wishes = []
         self.last_error = ""
 
     def remember(self, question, response):
@@ -316,7 +318,9 @@ class Brain:
             return "もう一回、ゆっくり話してほしいのだ。"
         turns = self._turns
         key = _request_key(text)
-        answer = change_reply(key, context, self._baselines) or _instant(key, context)
+        answer = (wish_reply(key, self._wishes)
+                  or change_reply(key, context, self._baselines)
+                  or _instant(key, context))
         if not answer:
             if not self._available():
                 return "お話の準備中なのだ。ちょっと待ってね！"
