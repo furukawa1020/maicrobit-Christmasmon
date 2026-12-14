@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import struct
 import wave
+from zipfile import BadZipFile, ZipFile
 
 from brain import Brain
 from carols import BELLS, SPARK
@@ -27,16 +28,41 @@ def usb():
     return True, f"micro:bit V2 の候補を検出しました（{ports[0]}）。"
 
 
+def _model_problem(path):
+    """Inspect the PyTorch archive index only. Never unpickle the checkpoint."""
+    try:
+        if not path.stat().st_size:
+            return "空のファイルです"
+        with ZipFile(path) as archive:
+            entries = {info.filename for info in archive.infolist() if info.file_size}
+            if any(name.endswith("/data.pkl") and name.removesuffix("data.pkl") + "data/0" in entries
+                   for name in entries):
+                return None
+            return "モデルの構成ファイルが不足しています"
+    except (BadZipFile, ValueError, EOFError, NotImplementedError):
+        return "モデルが破損しているかダウンロードが途中です"
+    except OSError:
+        return "モデルファイルを読み取れません"
+
+
 def recognition():
     missing = [m for m in ("numpy", "scipy", "torch", "whisper") if find_spec(m) is None]
     if missing:
         return False, "requirements.txt を導入してください。不足モジュール " + ", ".join(missing)
     cache = Path.home() / ".cache" / "whisper"
-    if not (cache / "base.pt").is_file():
-        return False, "CPU用の base.pt がありません。READMEのモデル準備手順を確認してください。"
-    small = "、small" if (cache / "small.pt").is_file() else ""
+    models = [path for path in (cache / "base.pt", cache / "small.pt") if path.is_file()]
+    if not models:
+        return False, "base.pt か small.pt が必要です。READMEのモデル準備手順を確認してください。"
+    problems = []
+    for path in models:
+        problem = _model_problem(path)
+        if problem:
+            problems.append(f"{path.name} は{problem}。")
+    if problems:
+        return False, "".join(problems) + "READMEの手順で該当モデルを再ダウンロードしてください。"
+    names = "、".join(path.name for path in models)
     vad = all(find_spec(m) is not None for m in ("silero_vad", "onnxruntime", "torchaudio"))
-    return True, f"モデルファイルを検出（base{small}）。" + (
+    return True, f"モデルの構成を確認（{names}）。" + (
         "Silero VAD の依存あり。" if vad else "音声検出は音量判定に切り替わる場合があります。")
 
 

@@ -7,8 +7,62 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import wave
+from zipfile import ZipFile
 
 import doctor
+
+
+def write_checkpoint(path):
+    with ZipFile(path, "w") as archive:
+        archive.writestr("archive/data.pkl", b"not a real pickle")
+        archive.writestr("archive/data/0", b"tensor")
+
+
+@patch("doctor.find_spec", return_value=True)
+class ModelTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        home = patch.object(Path, "home", return_value=root)
+        home.start()
+        self.addCleanup(home.stop)
+        cache = root / ".cache" / "whisper"
+        cache.mkdir(parents=True)
+        self.base = cache / "base.pt"
+        self.small = cache / "small.pt"
+
+    def test_either_model_is_sufficient(self, _):
+        self.assertFalse(doctor.recognition()[0])
+        for path in (self.base, self.small):
+            with self.subTest(name=path.name):
+                write_checkpoint(path)
+                ok, detail = doctor.recognition()
+                self.assertTrue(ok)
+                self.assertIn(path.name, detail)
+                path.unlink()
+
+    def test_partial_downloads(self, _):
+        self.base.touch()
+        write_checkpoint(self.small)
+        self.small.write_bytes(self.small.read_bytes()[:-32])
+        ok, detail = doctor.recognition()
+        self.assertFalse(ok)
+        self.assertIn("base.pt は空", detail)
+        self.assertIn("small.pt はモデルが破損", detail)
+        self.assertIn("再ダウンロード", detail)
+
+    def test_present_but_incomplete_second_model(self, _):
+        write_checkpoint(self.base)
+        with ZipFile(self.small, "w") as archive:
+            archive.writestr("archive/data.pkl", b"metadata")
+            archive.writestr("archive/data/0", b"")
+        ok, detail = doctor.recognition()
+        self.assertFalse(ok)
+        self.assertIn("small.pt", detail)
+        self.assertNotIn("base.pt", detail)
+        write_checkpoint(self.small)
+        self.assertTrue(doctor.recognition()[0])
 
 
 class SongTests(unittest.TestCase):
@@ -97,7 +151,7 @@ class DoctorTests(unittest.TestCase):
                 self.assertFalse(doctor.recognition()[0])
                 cache = root / ".cache" / "whisper"
                 cache.mkdir(parents=True)
-                (cache / "base.pt").touch()
+                write_checkpoint(cache / "base.pt")
                 exe.touch()
                 self.assertTrue(doctor.recognition()[0])
                 self.assertTrue(doctor.voice()[0])
