@@ -15,6 +15,7 @@ HEADER = struct.Struct("<4sHBBBbBB6h4H")
 MAGIC = b"ZD2~"
 SIZE = HEADER.size + 160
 REPORT_LIMIT = 256  # link.h tx buffer, including line ending
+MODELS = (b"SANTAMON4", b"SANTAMON3", b"ZUNDA2")
 NAMES = ["クリスマスの挨拶", "プレゼントが落ちそう", "雪がキラキラ", "空飛ぶそり",
          "星のベルのプレゼント", "ジングルベル", "目が回るのだ", "振りすぎなのだ",
          "なでなで", "仲直り", "呼んだのだ？", "うんうん、それで？", "おやすみ",
@@ -169,8 +170,7 @@ class Board:
             self._write(b"?", "機種情報の要求")
             line = self.io.read_until(b"\n", size=REPORT_LIMIT)
             fields = line.split()
-            if (line.endswith(b"\n") and len(fields) >= 2 and
-                    fields[0] in (b"SANTAMON4", b"SANTAMON3", b"ZUNDA2")):
+            if line.endswith(b"\n") and len(fields) >= 2 and fields[0] in MODELS:
                 return fields[0], fields[1:]
         raise OSError("機種情報を取得できません。USB接続とサンタもんのHEXを確認してください")
 
