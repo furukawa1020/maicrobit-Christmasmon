@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import io
 import math
+import os
 import struct
 import time
 
@@ -117,13 +118,27 @@ def microbit_ports():
             and (p.serial_number or "").startswith(("9903", "9904", "9905", "9906"))]
 
 
+def selected_port():
+    """Resolve SANTA_PORT against detected V2 devices, never arbitrary serial ports."""
+    found = microbit_ports()
+    requested = os.environ.get("SANTA_PORT", "").strip()
+    if not found:
+        raise OSError("micro:bit V2 の候補は0台です。データ通信対応のUSBでつないでください。")
+    if requested:
+        matches = [port for port in found if requested.casefold() == port.casefold()]
+        if len(matches) == 1:
+            return matches[0]
+        raise OSError(f"SANTA_PORT に指定したポートを確認してください。接続候補は {', '.join(found)} です。")
+    if len(found) != 1:
+        raise OSError(f"micro:bit V2 の候補は{len(found)}台です。1台にするか、"
+                      f"SANTA_PORT に使用するポートを指定してください（{', '.join(found)}）。")
+    return found[0]
+
+
 class Board:
     def __init__(self, port=None):
         if port is None:
-            found = microbit_ports()
-            if len(found) != 1:
-                raise OSError("micro:bit V2 を1台つないでください")
-            port = found[0]
+            port = selected_port()
         self.port = port
         self.io = serial.Serial(port, 115200, timeout=.035, write_timeout=1)
         self.buffer = bytearray()
