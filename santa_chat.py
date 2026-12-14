@@ -362,7 +362,7 @@ class Chat:
     def controls(self):
         while not self.commands.empty():
             key, value = self.commands.get_nowait()
-            if key in ("clear", "mic", "text", "auto", "mimic", "reprise", "stop"):
+            if key in ("clear", "mic", "text", "mimic", "reprise", "stop"):
                 self.end_listen()
             if key in ("clear", "mic", "stop"):
                 self.waiting_audio = None
@@ -379,8 +379,9 @@ class Chat:
             if key == "auto":
                 self.auto = bool(value)
                 self.emit("auto", self.auto)
-                self.listen_until = 0
-                self.make_room(1.1)
+                if self.manual_audio is None:
+                    self.listen_until = 0
+                    self.make_room(1.1)
             if key == "listen":
                 self.start_listen()
             if key == "cancel_listen":
