@@ -146,6 +146,26 @@ class ListenTests(unittest.TestCase):
         self.assertIsNone(c.manual_audio)
         self.assertTrue(c.jobs.empty())
 
+    def test_chatter_switch_does_not_discard_or_extend_manual_input(self):
+        c = self.chat
+        c.update(self.quiet)
+        self.command("listen")
+        for enabled in (False, True):
+            for _ in range(12):
+                c.update(self.voice)
+            self.now.return_value += 2
+            c.commands.put(("auto", enabled))
+            c.controls()
+            c.idle()
+            self.assertEqual(c.auto, enabled)
+            self.assertEqual(c.listen_until, 108)
+            self.assertTrue(c.jobs.empty())
+            c.board.start_auto.assert_not_called()
+        self.now.return_value = 108
+        c.update(self.voice)
+        self.assertEqual(c.jobs.get_nowait()[1], self.quiet.audio + self.voice.audio * 25)
+        self.assertTrue(c.jobs.empty())
+
     def test_persistent_noise_cannot_extend_the_grace_period_forever(self):
         c = self.chat
         c.phrases.detector = Mock()
