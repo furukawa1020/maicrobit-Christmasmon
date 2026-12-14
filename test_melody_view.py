@@ -273,6 +273,36 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("伴奏", view.heading())
         self.assertFalse(view.player.playing)
 
+    def test_reference_survives_replay_and_failure_until_cleared(self):
+        song = [(0, 12, 60), (12, 10, 64), (22, 24, 67)]
+        data = self.finish_song(song)
+        practice = self.view.practice
+        practice.toggle.invoke()
+        self.assertIn("次の鼻歌", practice.status["text"])
+        self.finish_song(song)  # replay alone is not a new attempt
+        self.assertNotIn("100%", practice.status["text"])
+        listening = dict(data, tune=dict(phase=1, notes=[], frame=0))
+        self.panel.update_board(listening)
+        self.panel.update_board(dict(data, tune=dict(phase=3)))
+        self.assertIn("お手本", practice.status["text"])
+        self.panel.update_board(listening)
+        self.finish_song([(0, 10, 57), (12, 10, 61), (24, 10, 64)])
+        self.assertIn("音程 100%", practice.status["text"])
+        practice.toggle.invoke()
+        self.assertFalse(practice.reference)
+        self.assertNotIn("100%", practice.status["text"])
+        practice.toggle.invoke()
+        self.panel.update_board({})
+        self.assertFalse(practice.reference)
+        self.assertTrue(self.commands.empty())
+
+    def test_single_note_cannot_be_an_interval_reference(self):
+        self.finish_song([(0, 10, 57)])
+        practice = self.view.practice
+        practice.toggle.invoke()
+        self.assertFalse(practice.reference)
+        self.assertIn("2音", practice.status["text"])
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
