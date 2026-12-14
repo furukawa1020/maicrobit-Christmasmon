@@ -5,7 +5,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-from score import FPS, midi_file, phrase
+from score import FPS, accompaniment, midi_file, phrase
 from score_controls import ArrangementMenu
 from score_player import Preview
 
@@ -143,8 +143,23 @@ class MelodyView:
         else:
             self.draw()
 
+    def parts(self):
+        melody = self.arrange.apply(phrase(self.notes, self.selection()))
+        if not self.arrange.chords.get():
+            return melody, []
+        backing, names = accompaniment(melody)
+        return melody + backing, names
+
     def arrangement(self):
-        return self.arrange.apply(phrase(self.notes, self.selection()))
+        return self.parts()[0]
+
+    def heading(self):
+        if self.editable() and self.arrange.chords.get():
+            _, names = self.parts()
+            active = self.player.active
+            labels = [f"【{chord}】" if -1-i in active else chord for i, chord in enumerate(names)]
+            return "♪　伴奏コード（2拍ずつ）　" + " ｜ ".join(labels)
+        return "♪   サンタもん   ／   micro:bit　　　Space  聞き取り・停止　　　R  再演"
 
     def toggle_preview(self):
         if self.player.playing:
@@ -318,7 +333,7 @@ class MelodyView:
         pad = 26 * scale
         title, detail = self.caption(shift)
         canvas.create_rectangle(0, 0, w, scale * 146, fill=PINE, outline="")
-        label(pad, scale*27, "♪   サンタもん   ／   micro:bit　　　Space  聞き取り・停止　　　R  再演", 17, GOLD, "w", True)
+        label(pad, scale*27, self.heading(), 17, GOLD, "w", True)
         label(pad, scale*72, title, 38, WHITE, "w", True)
         label(pad, scale*118, detail, 17, MINT, "w")
         if self.phase in (1, 2):
@@ -371,13 +386,14 @@ class MelodyView:
             canvas.create_line(pos, top, pos, bottom, fill="#c1d6cb")
             label(pos, bottom+20*scale, f"{i} 秒", 15, PINE)
         selected = self.selection()
+        sounding = self.player.active
         for index, (start, duration, midi) in enumerate(notes):
             a, b = x(start), x(start+duration)
             active = playing and start <= frame < start+duration
             chosen = selected and selected[0] <= index <= selected[1]
             color = RED if active or chosen else GREEN
             if self.player.playing:
-                color = RED if index in self.player.active else GREEN
+                color = RED if index in sounding else GREEN
             if playing and start > frame:
                 color = "#507e70"
             radius = max(1, min(row*0.43, (b-a-3)/2))

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from score import arrange, delta, events, midi_file, Note, original, phrase
+from score import accompaniment, arrange, delta, events, midi_file, Note, original, phrase
 from score_player import MidiPort, Preview
 
 
@@ -135,6 +135,28 @@ class ArrangementTests(unittest.TestCase):
             self.assertEqual([n.key for n in result], [40+step, 84+step])
             self.assertEqual([n.start for n in result], [0, 240])
         self.assertEqual([n.key for n in score], [40, 84])
+
+
+class AccompanimentTests(unittest.TestCase):
+    def test_minor_chord_and_silence(self):
+        song = original([(4, 10, 69), (14, 15, 72), (29, 19, 76), (110, 10, 67)])
+        chords, names = accompaniment(song)
+        self.assertEqual(names, ["Am", "休", "G"])
+        self.assertEqual([n.key for n in chords], [57, 60, 64, 55, 59, 62])
+        self.assertTrue(all(n.channel == 2 for n in chords))
+        self.assertEqual([(n.start, n.end) for n in chords], [(80, 960)]*3 + [(2200, 2400)]*3)
+        self.assertEqual(accompaniment([]), ([], []))
+
+    def test_duration_enhances_sustained_notes_over_passing_tones(self):
+        song = original([(0, 1, 63), (1, 1, 66), (2, 1, 70), (3, 47, 60)])
+        self.assertEqual(accompaniment(song)[1], ["Cm"])
+        round_song = arrange(song, semitones=2, canon=True)
+        self.assertEqual(accompaniment(round_song)[1], ["Dm", "Dm"])
+
+    def test_sustained_note_is_split_at_two_beats(self):
+        chords, names = accompaniment(original([(25, 50, 62)]))
+        self.assertEqual(names, ["D", "D"])
+        self.assertEqual([e.on for e in events(chords) if e.tick == 1000], [False]*3 + [True]*3)
 
 
 if __name__ == "__main__":
