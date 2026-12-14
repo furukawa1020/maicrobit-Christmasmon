@@ -110,6 +110,7 @@ class Chat:
         self.manual_audio = None
         self.manual_limit = 0
         self.waiting_audio = None
+        self.last_spoken = None
 
     def emit(self, key, value):
         if key == "status":
@@ -260,6 +261,22 @@ class Chat:
         if self.board:
             self.board.io.write(b"R")
 
+    def replay_reply(self):
+        if self.last_spoken is None:
+            self.emit("info", "再生できる返事がまだありません。")
+            return
+        if (self.busy or self.pending or self.manual_audio is not None or
+                self.waiting_audio is not None or self.tune_pending or self.light_game or
+                self.phrases.active or (self.frame and (self.frame.tune or
+                (self.frame.playing and not self.frame.automatic)))):
+            self.emit("info", "聞き取りや再生が終わってからF7を押してね。")
+            return
+        self.make_room(5)
+        self.turn += 1
+        self.busy = True
+        self.phrases.reset()
+        self.speak(*self.last_spoken)
+
     def speak(self, wav, pcm, song=None):
         if song == "light_game":
             self.resume()
@@ -283,6 +300,8 @@ class Chat:
         if not wav:
             self.resume()
             return
+        if not song:
+            self.last_spoken = (wav, pcm)
         self.emit("status", "♪ 歌っているのだ" if song else "おしゃべり中")
         if self.board and self.speaker == "board" and pcm and len(pcm) <= 98304:
             if self.frame and self.frame.playing:
@@ -425,6 +444,7 @@ class Chat:
                 return
             if key == "clear":
                 self.turn += 1
+                self.last_spoken = None
                 self.pending.clear()
                 self.jobs.put((self.turn, None, "", None))
                 self.last_auto = None
@@ -440,6 +460,8 @@ class Chat:
                     self.make_room(1.1)
             if key == "listen":
                 self.start_listen()
+            if key == "replay_reply":
+                self.replay_reply()
             if key == "cancel_listen":
                 self.cancel_listen()
             if key == "typing":
