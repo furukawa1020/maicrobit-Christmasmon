@@ -319,6 +319,17 @@ class Brain:
             return "もう一回、ゆっくり話してほしいのだ。"
         turns = self._turns
         key = _request_key(text)
+        # A spoken repeat is distinct from a song encore. Do not generate a
+        # new answer or evict real exchanges when a listener asks again.
+        if re.fullmatch(r"(?:(?:さっき|今|いま)の(?:返事|答え|話)を?)?"
+                        r"(?:もう(?:一|1|いっ)(?:度|回|かい)|もっかい)"
+                        r"(?:言って|いって|話して|聞かせて|読んで)(?:ください|ね|くれる)?", key):
+            if not turns:
+                return "まだ返事をしていないのだ。何か聞いてみてね！"
+            previous = turns[-1][1]
+            if re.fullmatch(r"「[^」]+」を歌ったのだ！", previous):
+                return "さっきは歌なのだ。「アンコール」でまた歌うよ！"
+            return previous
         answer = (self._story.reply(key)
                   or wish_reply(key, self._wishes)
                   or change_reply(key, context, self._baselines)
