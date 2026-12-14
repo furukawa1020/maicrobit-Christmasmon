@@ -180,6 +180,31 @@ def _first_speaker(content):
     return "\n".join(lines)
 
 
+def _spoken_numbers(text):
+    # Strip neither the sign nor the separator between two numbers. Dates
+    # can look like fractions, especially in December and in short replies.
+    text = re.sub(r"(?<![A-Za-z0-9０-９])[-−－](?=\d)", "マイナス", text)
+
+    def slash(match):
+        first, second, third = match.groups()
+        if third:
+            if len(first) == 4 and 1 <= int(second) <= 12 and 1 <= int(third) <= 31:
+                return f"{first}年{second}月{third}日"
+            return match[0]
+        before = text[:match.start()]
+        after = text[match.end():]
+        if 1 <= int(first) <= 12 and 1 <= int(second) <= 31 and (
+                len(first) == 2 and len(second) == 2
+                or re.search(r"(?:年|今日|明日|昨日|日付|クリスマス|イブ)(?:は|が|の)?\s*$", before)
+                or after.startswith(("日", "開催"))):
+            return f"{first}月{second}" + ("" if after.startswith("日") else "日")
+        if int(second) == 0:
+            return match[0]
+        return f"{second}分の{first}"
+
+    return re.sub(r"(?<![\d/／.])(\d{1,4})[/／](\d{1,4})(?:[/／](\d{1,4}))?(?![\d/／.])", slash, text)
+
+
 def _spoken(content):
     # Filter model annotations before persona checks and punctuation cleanup.
     # A missing or nested tag makes the boundary of the answer ambiguous.
@@ -192,7 +217,8 @@ def _spoken(content):
     text = re.sub(r"スパークガレ(?:ー?ジ|ー)?(?![ァ-ヶー])", "スパークガレージ", text)
     if re.search(r"(?:ずんだ|ズンダ)(?:もん|モン|サンタ|さんた)", text):
         return INTRO
-    text = re.sub(r"[^\wぁ-んァ-ヶー々、。！？!?…〜「」・,.％%℃\s]", "", text)
+    text = _spoken_numbers(text)
+    text = re.sub(r"[^\wぁ-んァ-ヶー々、。！？!?…〜「」・,.％%℃/／\s-]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     text = re.sub(r"^「([^「」]*)」$", r"\1", text)
     return _short_reply(text)
