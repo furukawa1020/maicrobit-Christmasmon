@@ -3,7 +3,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from play_requests import TimedPause, pause_seconds
+from carols import Repertoire
+from play_requests import TimedPause, light_request, pause_seconds
 from santa_chat import Chat
 from test_chat import receive, wire
 
@@ -80,3 +81,74 @@ class TimedPauseTests(unittest.TestCase):
         self.chat.idle()
         self.assertFalse(self.chat.auto)
         self.assertFalse(self.chat.pause_until)
+
+
+class LightGameTests(unittest.TestCase):
+    def setUp(self):
+        clock = patch("santa_chat.time.monotonic", return_value=100)
+        self.now = clock.start()
+        self.addCleanup(clock.stop)
+        c = self.chat = Chat()
+        c.board = Mock(port="TEST", chatter=True)
+        c.ready.set()
+        self.frame = receive(wire())
+        self.frame.flags &= ~1  # also playable by text with the mic off
+        c.update(self.frame)
+        c.speak(None, None, "light_game")
+
+    def sample(self, after, level):
+        self.now.return_value = 100 + after
+        self.frame.light = level
+        self.chat.update(self.frame)
+        self.chat.idle()
+
+    def test_command_and_one_song_after_a_sustained_shadow(self):
+        self.assertTrue(light_request("サンタもん、明るさゲーム！"))
+        self.assertTrue(light_request("光ゲームを始めて"))
+        self.assertFalse(light_request("明るさゲームはしないで"))
+        self.assertFalse(light_request("明るさゲームって何？"))
+        c = self.chat
+        for sample in [(0, 10), (.25, 200), (.5, 40), (.75, 25), (1, 10)]:
+            self.sample(*sample)
+        self.assertTrue(c.light_game.covered)
+        self.sample(1.25, 100)
+        self.assertTrue(c.jobs.empty())
+        self.sample(1.5, 155)
+        self.sample(1.75, 210)
+        self.assertIsNone(c.light_game)
+        self.assertIsNotNone(Repertoire().choose(c.jobs.get_nowait()[1]))
+        self.assertTrue(c.jobs.empty())
+        c.board.start_auto.assert_not_called()
+
+    def test_repeated_frames_short_dips_and_lost_samples_do_not_win(self):
+        self.sample(0, 150)
+        for _ in range(60):
+            self.sample(.1, 0)
+        self.sample(.25, 150)
+        self.sample(.4, 5)
+        self.sample(1.5, 0)
+        self.sample(1.8, 150)
+        self.assertFalse(self.chat.light_game.covered)
+        self.assertTrue(self.chat.jobs.empty())
+        self.sample(20, 150)
+        self.assertIsNone(self.chat.light_game)
+        self.assertTrue(self.chat.jobs.empty())
+
+    def test_escape_disconnect_or_another_request_ends_the_game(self):
+        c = self.chat
+        c.commands.put(("cancel_listen", None))
+        c.controls()
+        self.assertIsNone(c.light_game)
+        c.speak(None, None, "light_game")
+        c.commands.put(("text", "何度？"))
+        c.controls()
+        c.idle()
+        self.assertIsNone(c.light_game)
+        self.assertEqual(c.jobs.get_nowait()[1], "何度？")
+        c.speak(None, None, "light_game")
+        self.assertIsNotNone(c.light_game)
+        c.disconnect()
+        self.assertIsNone(c.light_game)
+        c.speak(None, None, "light_game")
+        self.assertIsNone(c.light_game)
+        self.assertTrue(c.jobs.empty())

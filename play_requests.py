@@ -15,6 +15,52 @@ def request_key(text):
     return re.sub(r"^(?:ねえ|ねぇ)?(?:(?:サンタ|さんた)(?:もん|モン|さん))?", "", key)
 
 
+def light_request(text):
+    return bool(re.fullmatch(r"(?:明るさ|あかるさ|光|ひかり)ゲーム"
+                             r"(?:(?:を)?(?:開始|スタート|始めて|しよう|やろう))?", request_key(text)))
+
+
+class LightGame:
+    """Wait for a lit board, a hand over the LEDs, then light again."""
+
+    def __init__(self, now):
+        self.deadline = now + 20
+        self.last_sample = now
+        self.reference = 0
+        self.dim_since = None
+        self.covered = False
+
+    @property
+    def hint(self):
+        if not self.reference:
+            return "まずは本体のLEDを明るい方に向けてね。"
+        if self.covered:
+            return "今だ！ 手を離して明るくしてね。"
+        return "LEDに触れず、手で光をさえぎってね。"
+
+    def sample(self, now, light):
+        # The same reading arrives in many consecutive 20 ms USB frames.
+        # Qualify a shadow by elapsed time, never by a packet count.
+        if now - self.last_sample > .6:
+            self.reference = 0
+            self.dim_since = None
+            self.covered = False
+        self.last_sample = now
+        if not self.reference:
+            if light >= 55:
+                self.reference = light
+        elif self.covered:
+            return light >= self.reference * .65
+        elif light <= self.reference * .25:
+            if self.dim_since is None:
+                self.dim_since = now
+            elif now - self.dim_since >= .3:
+                self.covered = True
+        else:
+            self.dim_since = None
+        return False
+
+
 def pause_seconds(text):
     """None is ordinary speech. Zero is a request with an invalid duration."""
     key = request_key(text).rstrip("?")
