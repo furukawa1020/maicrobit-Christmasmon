@@ -43,3 +43,21 @@ class SantaSkillsTests(unittest.TestCase):
         self.assertEqual(self.bot.reply("温度と明るさは？"), "チップ温度は測れない。明るさは測れない。")
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("温度と明るさの関係は？", context), "雑談なのだ。")
+
+    def test_thresholds_respect_boundaries_sign_units_and_missing_values(self):
+        context = "チップ温度は-3度。明るさは100/255。振られた回数は4回。"
+        for phrase, answer in [
+            ("今の明るさは１００以上？", "うん、明るさは100"),
+            ("明るさは100以下？", "うん、明るさは100"),
+            ("明るさは100未満ですか？", "ううん、明るさは100"),
+            ("チップの温度はマイナス3度より高い？", "ううん、チップ温度は-3度"),
+            ("温度は-3.5度以上？", "うん、チップ温度は-3度"),
+            ("明るさは９９．５以上？", "うん、明るさは100"),
+            ("振った回数は4回を超えた？", "ううん、振られた回数は4回"),
+            ("磁場は30マイクロテスラ以上？", "今は磁場を測れない"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertTrue(self.bot.reply(phrase, context).startswith(answer))
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("明るさは90以上にできる？", context), "雑談なのだ。")
+        self.assertEqual(self.bot.reply("温度は30回以上？", context), "雑談なのだ。")
