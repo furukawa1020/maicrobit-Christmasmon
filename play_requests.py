@@ -95,11 +95,24 @@ class LightGame:
         return False
 
 
+def short_number(number):
+    """Parse decimal digits or a conventional one/two digit kanji number."""
+    digits = "〇一二三四五六七八九"
+    if number.isdecimal():
+        return int(number)
+    if len(number) == 1 and number in digits:
+        return digits.index(number)
+    if re.fullmatch("[一二三四五六七八九]?十[一二三四五六七八九]?", number):
+        tens, ones = number.split("十")
+        return 10 * digits.index(tens or "一") + digits.index(ones or "〇")
+    return None
+
+
 def pause_seconds(text):
     """None is ordinary speech. Zero is a request with an invalid duration."""
     key = request_key(text).rstrip("?")
     match = re.fullmatch(
-        r"(?:今から)?([0-9]+|[一二三四五六七八九十]+)(秒|分)間?(?:だけ)?"
+        r"(?:今から)?([0-9]+|[〇一二三四五六七八九十]+)(秒|分)(?:([0-9]+|[〇一二三四五六七八九十]+)秒)?間?(?:だけ)?"
         r"(?:静かにし[てろ]|しずかにし[てろ]|黙って|だまって|しゃべらないで|喋らないで|おしゃべりを?休んで)"
         r"(?:ください|下さい|お願い(?:します)?|ほしい|くれる|くれ|よ|ね)*", key)
     if not match:
@@ -109,16 +122,10 @@ def pause_seconds(text):
             if mode_request(text) is False:
                 return 0
         return None
-    number, unit = match.groups()
-    digits = "〇一二三四五六七八九"
-    if number.isdecimal():
-        count = int(number)
-    elif re.fullmatch("[一二三四五六七八九]?十[一二三四五六七八九]?", number):
-        tens, ones = number.split("十")
-        count = 10 * digits.index(tens or "一") + digits.index(ones or "〇")
-    elif len(number) == 1:
-        count = digits.index(number)
-    else:
+    number, unit, tail = match.groups()
+    count = short_number(number)
+    extra = short_number(tail) if tail else 0
+    if count is None or extra is None or extra >= 60 or (tail and unit != "分"):
         return 0
-    seconds = count * (60 if unit == "分" else 1)
+    seconds = count * (60 if unit == "分" else 1) + extra
     return seconds if 1 <= seconds <= 300 else 0

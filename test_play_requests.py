@@ -81,6 +81,12 @@ class TimedPauseTests(unittest.TestCase):
         self.assertEqual(pause_seconds("1時間静かにして"), 0)
         self.assertEqual(pause_seconds("5分で何秒になる？"), None)
 
+    def test_combined_minutes_and_seconds_are_limited_as_a_whole(self):
+        for value, expected in [("1分30秒", 90), ("２分０５秒", 125), ("一分十秒", 70),
+                                ("4分五十九秒", 299), ("5分0秒", 300), ("5分1秒", 0),
+                                ("1分60秒", 0), ("一分一二秒", 0), ("1秒2秒", 0)]:
+            self.assertEqual(pause_seconds(value + "だけ静かにして"), expected, value)
+
     def test_countdown_and_restart(self):
         self.chat.speak(None, None, TimedPause(30))
         self.now.return_value = 129.1
