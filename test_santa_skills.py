@@ -148,3 +148,18 @@ class SantaSkillsTests(unittest.TestCase):
         self.assertIn("アンコール", say("もう一回言って"))
         self.assertEqual(songs.choose("もう一回"), song)
         self.request.assert_called_once()
+
+    def test_share_whole_presents_and_tell_the_remainder(self):
+        for phrase, expected in [
+            ("お菓子を１０個、３人で分けたら？", "ひとり3個ずつ。1個余る"),
+            ("十二枚のクッキーを四人で分けると一人何枚？", "ひとり3枚ずつ。ぴったり"),
+            ("プレゼント2箱を3人に配ったら？", "ひとり0箱ずつ。2箱余る"),
+            ("サンタもん、二十一個の飴を十人に配って！", "ひとり2個ずつ。1個余る"),
+            ("10個を0人で分けると", "0人には分けられない"),
+            ("1袋を零人に配るなら？", "0人には分けられない"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertTrue(self.bot.reply(phrase).startswith(expected))
+        self.request.assert_not_called()
+        for phrase in ("3人で分けるなら何がいい？", "10個を3人で分けないで", "10.5個を3人で分けたら？"):
+            self.assertEqual(self.bot.reply(phrase), "雑談なのだ。")

@@ -82,3 +82,37 @@ class ChristmasStory:
                 self.scene = target
                 return self.scenes[target][0]
         return None
+
+
+_NUMBER = r"(?:[0-9]{1,4}|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九零〇])"
+_PRESENT = r"(?:お菓子|おかし|あめ玉|飴玉|アメ|あめ|飴|クッキー|チョコ(?:レート)?|ケーキ|プレゼント|りんご|リンゴ)"
+
+
+def _count(word):
+    if word.isdecimal():
+        return int(word)
+    digits = "〇一二三四五六七八九"
+    if "十" in word:
+        tens, ones = word.split("十")
+        return 10 * digits.index(tens or "一") + digits.index(ones or "〇")
+    return 0 if word == "零" else digits.index(word)
+
+
+def share_reply(key):
+    # Only answer questions about distributing whole items equally.
+    match = re.fullmatch(
+        rf"(?:{_PRESENT}[をがは]?)?({_NUMBER})(個|枚|本|袋|箱|つ)(?:の{_PRESENT})?(?:を|は)?"
+        rf"({_NUMBER})人(?:で|に)(?:平等に|同じ数ずつ|均等に)?"
+        r"(?:(?:分け|わけ)(?:ると|たら|るなら|て)|(?:配|くば)(?:ると|ったら|るなら|って))"
+        r"(?:(?:(?:一|1)人|ひとり)(?:あたり)?何(?:個|枚|本|袋|箱|つ)(?:ずつ)?)?(?:かな|ですか|になる)?", key)
+    if not match:
+        return None
+    count, unit, people = match.groups()
+    people = _count(people)
+    if people == 0:
+        return "0人には分けられないのだ。何人に配る？"
+    share, left = divmod(_count(count), people)
+    if unit == "つ":
+        unit = "個"
+    remainder = f"{left}{unit}余るのだ。" if left else "ぴったり分けられたのだ！"
+    return f"ひとり{share}{unit}ずつ。{remainder}"
