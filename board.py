@@ -214,6 +214,19 @@ class Board:
             raise ValueError("自動再生できない音声です")
         self._write(bytes([128 + clip]), "自動再生の要求")
 
+    def _expect_ack(self, stage):
+        try:
+            reply = self.io.read(1)
+        except OSError as exc:
+            raise OSError(f"{stage}の応答を読み取れません。{exc}") from exc
+        if reply == b">":
+            return
+        if not reply:
+            raise OSError(f"{stage}の応答待ちがタイムアウトしました")
+        if reply == b"!":
+            raise OSError(f"{stage}の受信を本体が中断しました（!）")
+        raise OSError(f"{stage}に予期しない応答がありました（0x{reply.hex()}）")
+
     def send_voice(self, data, stopping=lambda: False):
         """Stream unsigned 7812.5 Hz PCM. Return after the final block is queued."""
         blocks = len(data) // 1024
@@ -232,14 +245,13 @@ class Board:
             if stopping():
                 raise InterruptedError()
             self._write(b"ZV" + bytes((blocks, 255-blocks)), "音声ヘッダー")
-            if self.io.read(1) != b">":
-                raise OSError("音声の準備に失敗しました")
+            self._expect_ack("音声ヘッダー")
             for offset in range(0, len(data), 1024):
                 if stopping():
                     raise InterruptedError()
-                self._write(data[offset:offset+1024], f"音声ブロック {offset//1024 + 1}")
-                if self.io.read(1) != b">":
-                    raise OSError(f"音声ブロック {offset//1024 + 1} の転送に失敗しました")
+                stage = f"音声ブロック {offset//1024 + 1}"
+                self._write(data[offset:offset+1024], stage)
+                self._expect_ack(stage)
             self.last_lease = time.monotonic()
         finally:
             self.io.timeout = timeout

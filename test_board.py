@@ -162,6 +162,20 @@ class VoiceTests(unittest.TestCase):
                 self.assertEqual(self.stream.read.call_count, max(0, len(counts) - 2))
                 self.assertEqual(self.stream.timeout, .075)
 
+    def test_ack_error_reports_stage_and_stops_transfer(self):
+        for offset, stage in enumerate(("ヘッダー", "ブロック 1", "ブロック 2")):
+            for reply, reason in ((b"", "タイムアウト"), (b"!", "本体が中断"),
+                                  (b"\x04", "予期しない応答.*0x04"),
+                                  (OSError("USB"), "読み取れません")):
+                with self.subTest(stage=stage, reply=reply):
+                    self.stream.reset_mock()
+                    self.stream.read.side_effect = [b">"] * offset + [reply]
+                    with self.assertRaisesRegex(OSError, f"{stage}.*{reason}"):
+                        self.board.send_voice(self.audio)
+                    self.assertEqual(self.stream.write.call_count, offset + 2)
+                    self.assertEqual(self.stream.read.call_count, offset + 1)
+                    self.assertEqual(self.stream.timeout, .075)
+
     def test_unplug_during_pcm_write(self):
         self.stream.write.side_effect = [1, 4, OSError("USB")]
         with self.assertRaisesRegex(OSError, "ブロック 1"):
