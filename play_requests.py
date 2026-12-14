@@ -1,5 +1,6 @@
 """会話中の短い指示を、音声と文字入力で同じように扱う。"""
 
+from math import hypot
 import random
 import re
 import unicodedata
@@ -163,6 +164,10 @@ class Activities:
 class LightGame:
     """Wait for a lit board, a hand over the LEDs, then light again."""
 
+    title = "明るさゲーム"
+    intro = "LEDを手で覆って、合図で離すと歌うのだ！"
+    success = "光が戻った！"
+
     def __init__(self, now):
         self.deadline = now + 20
         self.last_sample = now
@@ -178,7 +183,8 @@ class LightGame:
             return "今だ！ 手を離して明るくしてね。"
         return "LEDに触れず、手で光をさえぎってね。"
 
-    def sample(self, now, light):
+    def sample(self, now, frame):
+        light = frame.light
         # The same reading arrives in many consecutive 20 ms USB frames.
         # Qualify a shadow by elapsed time, never by a packet count.
         if now - self.last_sample > .6:
@@ -198,6 +204,50 @@ class LightGame:
                 self.covered = True
         else:
             self.dim_since = None
+        return False
+
+
+def balance_request(text):
+    return bool(re.fullmatch(r"(?:バランス|傾き|かたむき)ゲーム(?:を?(?:開始|始めて|やろう|しよう))?",
+                             request_key(text)))
+
+
+class BalanceGame:
+    """Hold the board flat, tilted, then flat. Acceleration is in milli-g."""
+
+    title = "バランスゲーム"
+    intro = "水平、ななめ、水平。合図に合わせて止めてね！"
+    success = "ぴたっと止まった！"
+    prompts = ("本体を水平にして止めてね。", "ゆっくり45度くらい傾けて止めてね。", "最後にもう一度水平に！")
+
+    def __init__(self, now):
+        self.deadline = now + 25
+        self.step = 0
+        self.anchor = None
+        self.last_sample = now
+
+    @property
+    def hint(self):
+        return f"{self.step + 1}/3　{self.prompts[self.step]}"
+
+    def sample(self, now, frame):
+        vector = frame.x, frame.y, frame.z
+        norm = hypot(*vector)
+        vertical = abs(frame.z) / norm if norm else 0
+        on_target = .5 <= vertical <= .82 if self.step == 1 else vertical >= .94
+        if now - self.last_sample > .3:
+            self.anchor = None
+        self.last_sample = now
+        if not on_target or not 870 <= norm <= 1130:
+            self.anchor = None
+        elif self.anchor is None or hypot(*(a - b for a, b in zip(vector, self.anchor))) > 140:
+            self.anchor = vector
+            self.since = now
+        elif now - self.since >= .55:
+            if self.step == 2:
+                return True
+            self.step += 1
+            self.anchor = None
         return False
 
 

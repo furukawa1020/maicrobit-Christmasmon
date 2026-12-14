@@ -16,8 +16,9 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
-from play_requests import (Activities, ChatterInterval, LightGame, TimedPause,
-                           asks_chatter_status, interval_request, light_request, pause_seconds)
+from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
+                           asks_chatter_status, balance_request, interval_request,
+                           light_request, pause_seconds)
 
 
 class Phrases:
@@ -100,7 +101,7 @@ class Chat:
         self.typing_until = 0
         self.chatter_gap = 0
         self.gap_until = 0
-        self.light_game = None
+        self.sensor_game = None
         self._game_hint = ""
         self.rotation = Rotation()
         self.auto_at = self.listen_until = 0
@@ -188,6 +189,9 @@ class Chat:
                     if light_request(text):
                         song = "light_game"
                         continue
+                    if balance_request(text):
+                        song = "balance_game"
+                        continue
                     interval = interval_request(text)
                     if interval is not None:
                         song = interval
@@ -257,7 +261,7 @@ class Chat:
                     self.answers.put((turn, wav, pcm, song))
 
     def request(self, source):
-        self.light_game = None
+        self.sensor_game = None
         self.retry_until = 0
         self.listen_until = 0
         if self.board:
@@ -283,7 +287,7 @@ class Chat:
             self.emit("info", "再生できる返事がまだありません。")
             return
         if (self.busy or self.pending or self.manual_audio is not None or
-                self.waiting_audio is not None or self.tune_pending or self.light_game or
+                self.waiting_audio is not None or self.tune_pending or self.sensor_game or
                 self.phrases.active or (self.frame and (self.frame.tune or
                 (self.frame.playing and not self.frame.automatic)))):
             self.emit("info", "聞き取りや再生が終わってからF7を押してね。")
@@ -295,16 +299,17 @@ class Chat:
         self.speak(*self.last_spoken)
 
     def speak(self, wav, pcm, song=None):
-        if song == "light_game":
+        if song in ("light_game", "balance_game"):
+            game_type = LightGame if song == "light_game" else BalanceGame
             self.resume()
             if not self.board or not self.frame:
-                self.emit("info", "明るさゲームはmicro:bitをUSBでつないでから遊んでね。")
+                self.emit("info", f"{game_type.title}はmicro:bitをUSBでつないでから遊んでね。")
             elif self.frame.tune or self.tune_pending or self.frame.playing:
                 self.emit("info", "再生が終わってから、もう一度ゲームを始めてね。")
             else:
-                self.light_game = LightGame(time.monotonic())
+                self.sensor_game = game_type(time.monotonic())
                 self.last_auto = None
-                self.emit("info", "明るさゲーム！ LEDを手で覆って、合図で離すと歌うのだ！")
+                self.emit("info", f"{game_type.title}！ {game_type.intro}")
             return
         if isinstance(song, ChatterInterval):
             self.resume()
@@ -458,10 +463,10 @@ class Chat:
     def controls(self):
         while not self.commands.empty():
             key, value = self.commands.get_nowait()
-            if self.light_game and key in ("clear", "listen", "mimic", "reprise", "stop", "cancel_listen"):
-                self.light_game = None
+            if self.sensor_game and key in ("clear", "listen", "mimic", "reprise", "stop", "cancel_listen"):
                 if key == "cancel_listen":
-                    self.emit("info", "明るさゲームをやめました。")
+                    self.emit("info", f"{self.sensor_game.title}をやめました。")
+                self.sensor_game = None
             if key in ("clear", "mic", "text", "mimic", "reprise", "stop"):
                 self.end_listen()
             if key in ("clear", "mic", "stop"):
@@ -512,8 +517,8 @@ class Chat:
         prev = self.frame
         self.frame = frame
         self.last_seen = now
-        if self.light_game and (frame.tune or self.tune_pending or frame.playing):
-            self.light_game = None
+        if self.sensor_game and (frame.tune or self.tune_pending or frame.playing):
+            self.sensor_game = None
         if not frame.mic:
             self.waiting_audio = None
         if not frame.mic or frame.tune or self.tune_pending or (frame.playing and not frame.automatic):
@@ -619,19 +624,19 @@ class Chat:
         if audio:
             self.request(audio)
 
-    def play_light_game(self, now):
-        game = self.light_game
+    def play_sensor_game(self, now):
+        game = self.sensor_game
         if now >= game.deadline:
-            self.light_game = None
-            self.emit("info", "時間切れ！ 「明るさゲーム」でまた遊んでね。")
+            self.sensor_game = None
+            self.emit("info", f"時間切れ！ 「{game.title}」でまた遊んでね。")
             self.auto_at = max(self.auto_at, now + 3)
             return
         if (now - self.last_seen < .15 and not self.frame.flags & 8 and
-                game.sample(self.last_seen, self.frame.light) and not self.phrases.active):
-            self.emit("info", "光が戻った！ 成功のごほうびに一曲歌うのだ！")
-            self.request("明るさゲーム成功！ 歌って！")
+                game.sample(self.last_seen, self.frame) and not self.phrases.active):
+            self.emit("info", f"{game.success} 成功のごほうびに一曲歌うのだ！")
+            self.request(f"{game.title}成功！ 歌って！")
             return
-        title = f"明るさゲーム　あと{ceil(game.deadline - now)}秒"
+        title = f"{game.title}　あと{ceil(game.deadline - now)}秒"
         detail = game.hint + "　Escで終了"
         if self.status != title or self._game_hint != detail:
             self._game_hint = detail
@@ -669,8 +674,8 @@ class Chat:
                 self.pending.popleft()
             return
         now = time.monotonic()
-        if self.light_game:
-            self.play_light_game(now)
+        if self.sensor_game:
+            self.play_sensor_game(now)
             return
         can_listen = bool(self.frame and self.frame.mic and ready and self.can_hear)
         if not self.board or not self.frame:
@@ -744,7 +749,7 @@ class Chat:
             self.emit("detail", detail)
 
     def disconnect(self):
-        self.light_game = None
+        self.sensor_game = None
         self.end_listen()
         self.waiting_audio = None
         if self.board:

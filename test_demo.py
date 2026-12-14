@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from santa_chat import Chat
-from play_requests import asks_chatter_status, interval_request
+from play_requests import asks_chatter_status, interval_request, balance_request
 from test_chat import receive, wire
 
 
@@ -21,6 +21,49 @@ class DemoTests(unittest.TestCase):
     def command(self, name, arg=None):
         self.chat.commands.put((name, arg))
         self.chat.controls()
+
+    def test_balance_requires_three_stable_poses_even_when_tilted_or_shaken(self):
+        self.assertTrue(balance_request("サンタもん、バランスゲーム！"))
+        self.assertFalse(balance_request("バランスゲームはやめて"))
+        c = self.chat
+        with patch("santa_chat.time.monotonic", return_value=100) as timer:
+            c.speak(None, None, "balance_game")
+            def pose(x, z, ticks=8):
+                self.frame.x, self.frame.z = x, z
+                for _ in range(ticks):
+                    timer.return_value += .1
+                    c.update(self.frame)
+                    c.idle()
+            pose(0, 0)
+            pose(0, -1600)
+            pose(0, -1000, 3)
+            timer.return_value += 1
+            pose(0, -1000, 3)
+            self.assertEqual(c.sensor_game.step, 0)
+            pose(0, -1000)
+            for i in range(10):
+                pose(707 if i % 2 else -707, -707, 1)
+            self.assertEqual(c.sensor_game.step, 1)
+            pose(707, -707)
+            self.assertEqual(c.sensor_game.step, 2)
+            pose(0, -1000)
+            self.assertIsNone(c.sensor_game)
+            self.assertIn("歌って", c.jobs.get_nowait()[1])
+            self.assertTrue(c.jobs.empty())
+
+    def test_balance_timeout_cancel_and_disconnect(self):
+        c = self.chat
+        c.speak(None, None, "balance_game")
+        self.command("cancel_listen")
+        self.assertIsNone(c.sensor_game)
+        c.speak(None, None, "balance_game")
+        with patch("santa_chat.time.monotonic", return_value=c.sensor_game.deadline):
+            c.idle()
+        self.assertIsNone(c.sensor_game)
+        c.speak(None, None, "balance_game")
+        c.disconnect()
+        self.assertIsNone(c.sensor_game)
+        self.assertTrue(c.jobs.empty())
 
     def test_status_is_spoken_from_live_settings_without_changing_mode(self):
         for text in ("自動おしゃべりはオン？", "今自動おしゃべりはOFFですか", "自動おしゃべりあと何秒？"):
