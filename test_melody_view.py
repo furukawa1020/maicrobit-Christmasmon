@@ -188,6 +188,24 @@ class ViewerTests(unittest.TestCase):
             view.save.invoke()
             self.assertEqual(write.call_args.args[0][26:29], bytes.fromhex("0f4240"))
 
+    def test_shift_keeps_board_song_and_shows_pc_pitch(self):
+        notes = [(0, 4, 60), (4, 8, 67)]
+        self.finish_song(notes)
+        view = self.view
+        self.click_note(0)
+        view.arrange.key_menu.invoke(13)
+        self.assertEqual(view.arrangement()[0].key, 61)
+        self.assertIn("PC ド♯4", view.caption(0)[0])
+        labels = [view.sheet.itemcget(i, "text") for i in view.sheet.find_all()
+                  if view.sheet.type(i) == "text"]
+        self.assertIn(view.caption(0)[0], labels)
+        self.assertIn("+1", view.arrange.summary.get())
+        self.assertEqual(view.notes, notes)
+        view.arrange.key_menu.invoke(12)
+        self.assertEqual(view.arrangement()[0].key, 60)
+        self.assertNotIn("PC", view.caption(0)[0])
+        self.assertTrue(self.commands.empty())
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

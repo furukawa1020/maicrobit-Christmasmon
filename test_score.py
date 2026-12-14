@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from score import delta, midi_file, original, phrase
+from score import arrange, delta, midi_file, original, phrase
 from score_player import MidiPort, Preview
 
 
@@ -88,6 +88,16 @@ class PlaybackTests(unittest.TestCase):
         port.return_value.close.assert_called_once()
         failed.assert_called_once()
         root.after.assert_not_called()
+
+
+class ArrangementTests(unittest.TestCase):
+    def test_shift_in_both_directions_without_clipping(self):
+        score = original([(0, 6, 40), (12, 3, 84)])
+        for step in (-12, -1, 0, 1, 12):
+            result = arrange(score, semitones=step)
+            self.assertEqual([n.key for n in result], [40+step, 84+step])
+            self.assertEqual([n.start for n in result], [0, 240])
+        self.assertEqual([n.key for n in score], [40, 84])
 
 
 if __name__ == "__main__":
