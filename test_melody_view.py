@@ -124,23 +124,6 @@ class ViewerTests(unittest.TestCase):
             write.assert_called_with(midi_file(original(notes)))
 
     @patch("score_player.MidiPort")
-    def test_space_and_stop_end_preview_without_starting_recording(self, port):
-        data = self.finish_song([(0, 75, 60)])
-        view = self.view
-        space = SimpleNamespace(keysym="space")
-        for mic in (False, True):
-            self.panel.update_board(dict(data, mic=mic))
-            view.preview.invoke()
-            self.assertTrue(view.player.playing)
-            view.shortcut(space)
-            view.release(space)
-            self.assertFalse(view.player.playing)
-            view.preview.invoke()
-            view.stop.invoke()
-            self.assertFalse(view.player.playing)
-            self.assertTrue(self.commands.empty())
-
-    @patch("score_player.MidiPort")
     def test_preview_stops_on_user_action_new_attempt_and_close(self, port):
         data = self.finish_song([(0, 10, 60), (12, 14, 62)])
         view = self.view
@@ -231,6 +214,45 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.arrangement()[0].end, 250)
         menu.invoke("補正なし")
         self.assertEqual(view.arrangement()[0].start, 20)
+
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_round_keeps_highlight_until_second_voice_ends(self, clock, port):
+        self.finish_song([(0, 80, 60)])
+        view = self.view
+        view.arrange.menu.invoke("輪唱（2拍遅れ）")
+        self.assertIn("輪唱", view.arrange.summary.get())
+        clock.return_value = 0
+        view.preview.invoke()
+        clock.return_value = 1.6
+        with patch.object(view.player.root, "after") as after:
+            # Cancel the real timer before manually advancing the test clock.
+            view.player.root.after_cancel(view.player.timer)
+            view.player.advance()
+            self.assertEqual(after.call_args.args[0], 1000)
+            self.assertEqual(view.player.active, {0})
+            clock.return_value = 2.6
+            view.player.advance()
+        self.assertFalse(view.player.playing)
+        self.assertEqual([c.args[0][0] for c in port.return_value.send.call_args_list],
+                         [0x90, 0x91, 0x80, 0x81])
+
+    @patch("score_player.MidiPort")
+    def test_space_and_stop_end_round_without_starting_recording(self, port):
+        data = self.finish_song([(0, 75, 60)])
+        view = self.view
+        view.arrange.menu.invoke("輪唱（2拍遅れ）")
+        space = SimpleNamespace(keysym="space")
+        for mic in (False, True):
+            self.panel.update_board(dict(data, mic=mic))
+            view.preview.invoke()
+            view.shortcut(space)
+            view.release(space)
+            self.assertFalse(view.player.playing)
+            view.preview.invoke()
+            view.stop.invoke()
+            self.assertFalse(view.player.playing)
+            self.assertTrue(self.commands.empty())
 
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view

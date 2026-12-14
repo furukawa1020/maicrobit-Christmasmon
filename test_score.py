@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from score import arrange, delta, midi_file, original, phrase
+from score import arrange, delta, events, midi_file, Note, original, phrase
 from score_player import MidiPort, Preview
 
 
@@ -27,8 +27,8 @@ class PhraseTests(unittest.TestCase):
     def test_phrase_retains_source_index_and_gaps(self):
         song = [(3, 5, 60), (8, 2, 59), (17, 3, 72)]
         self.assertEqual(phrase(song), original(song))
-        self.assertEqual(phrase(song, (1, 2)), [(0, 40, 59, 1), (180, 240, 72, 2)])
-        self.assertEqual(phrase(song, (2, 2)), [(0, 60, 72, 2)])
+        self.assertEqual(phrase(song, (1, 2)), [Note(0, 40, 59, 1), Note(180, 240, 72, 2)])
+        self.assertEqual(phrase(song, (2, 2)), [Note(0, 60, 72, 2)])
 
 
 class PlaybackTests(unittest.TestCase):
@@ -91,6 +91,18 @@ class PlaybackTests(unittest.TestCase):
 
 
 class ArrangementTests(unittest.TestCase):
+    def test_canon_has_independent_midi_channels_for_overlapping_keys(self):
+        score = arrange(original([(0, 75, 60)]), canon=True)
+        self.assertEqual([e.tick for e in events(score)], [0, 1000, 1500, 2500])
+        self.assertEqual(midi_file(score)[29:-4], bytes.fromhex(
+            "00 903c50 8768 913c40 8374 803c00 8768 813c00"))
+
+    def test_round_echoes_the_transformed_score(self):
+        score = arrange(original([(0, 14, 60), (18, 12, 67)]), semitones=2, reverse=True,
+                        grid=125, canon=True)
+        for lead, echo in zip(score[:2], score[2:]):
+            self.assertEqual(echo, lead._replace(start=lead.start+1000, end=lead.end+1000, channel=1))
+
     def test_quantization_keeps_dense_notes_and_allows_shifting_earlier(self):
         source = original([(12, 1, 60), (13, 1, 61), (14, 1, 62)])
         # Placing the first note at its nearest grid point would push both
@@ -110,7 +122,8 @@ class ArrangementTests(unittest.TestCase):
     def test_retrograde_reverses_gaps_without_changing_durations(self):
         score = original([(1, 2, 60), (6, 4, 62), (11, 3, 70)])
         backwards = arrange(score, reverse=True)
-        self.assertEqual(backwards, [(20, 80, 70, 2), (100, 180, 62, 1), (240, 280, 60, 0)])
+        self.assertEqual(backwards, [Note(20, 80, 70, 2), Note(100, 180, 62, 1),
+                                     Note(240, 280, 60, 0)])
         self.assertEqual(arrange(backwards, reverse=True), score)
         self.assertEqual(arrange([], reverse=True), [])
         self.assertEqual(arrange(score[:1], reverse=True), score[:1])
