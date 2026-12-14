@@ -105,6 +105,25 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(self.stream.read.call_count, 3)
         self.assertEqual(self.stream.timeout, .075)
 
+    def test_stopped_transfer_preserves_pending_input(self):
+        self.stream.reset_mock()
+        self.board.buffer.extend(b"pending")
+        with self.assertRaises(InterruptedError):
+            self.board.send_voice(self.audio, lambda: True)
+        self.assertEqual(self.board.buffer, b"pending")
+        self.stream.reset_input_buffer.assert_not_called()
+        self.stream.write.assert_not_called()
+        self.stream.read_until.assert_not_called()
+        self.assertEqual(self.stream.timeout, .075)
+
+    def test_stop_during_handshake_skips_header(self):
+        with self.assertRaises(InterruptedError):
+            self.board.send_voice(self.audio, Mock(side_effect=[False, True]))
+        self.stream.write.assert_called_once_with(b"V")
+        self.stream.read_until.assert_called_once()
+        self.stream.read.assert_not_called()
+        self.assertEqual(self.stream.timeout, .075)
+
     def test_short_write_stops_before_ack(self):
         for counts, stage in (([0], "要求"), ([1, 3], "ヘッダー"),
                               ([1, 4, 512], "ブロック 1"), ([1, 4, 1024, 0], "ブロック 2")):
