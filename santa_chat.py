@@ -184,6 +184,8 @@ class Chat:
                     if selection:
                         wav = Path(__file__).with_name("voices").joinpath(selection.stem + ".wav").read_bytes()
                         pcm = convert_voice(wav)
+                        if turn != self.turn:
+                            continue
                         song = selection
                         self.emit("santa", f"♪ {song.title}\n{song.lyrics}")
                         brain.remember(text, f"「{song.title}」を歌ったのだ！")
@@ -211,7 +213,8 @@ class Chat:
                         wav = synthesize(url, 3, reply, 1.09)
                     pcm = convert_voice(wav)
                 except Exception as exc:
-                    self.emit("info", f"もう一度試してね。{exc}")
+                    if turn == self.turn:
+                        self.emit("info", f"もう一度試してね。{exc}")
                 finally:
                     source = None
                     self.answers.put((turn, wav, pcm, song))
@@ -374,6 +377,7 @@ class Chat:
                 self.pending.clear()
                 self.jobs.put((self.turn, None, "", None))
                 self.last_auto = None
+                self.emit("cleared", None)
                 self.make_room(5)
                 self.resume()
             if key == "auto":
