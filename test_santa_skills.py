@@ -125,3 +125,26 @@ class SantaSkillsTests(unittest.TestCase):
         say("クリスマスのお話して")
         self.bot.clear()
         self.assertEqual(say("屋根"), "雑談なのだ。")
+
+    def test_repeat_does_not_regenerate_evict_or_turn_a_song_into_speech(self):
+        from carols import Repertoire
+
+        say = self.bot.reply
+        self.assertIn("まだ返事", say("もう一度言って"))
+        say("こんにちは")
+        say("君の名前は？")
+        last = say("どんな空が好き？")
+        self.assertEqual(last, "雑談なのだ。")
+        original = tuple(self.bot._turns)
+        for request in ("サンタもん、もう1回言って！", "さっきの返事をもう一度聞かせて", "もういっかいいって"):
+            self.assertEqual(say(request), last)
+        self.assertEqual(tuple(self.bot._turns), original)
+        self.bot.clear()
+        self.assertIn("まだ返事", say("もう一回言って"))
+        songs = Repertoire()
+        song = songs.choose("ジングルベルを歌って")
+        self.bot.remember("歌って", f"「{song.title}」を歌ったのだ！")
+        self.assertIsNone(songs.choose("もう一回言って"))
+        self.assertIn("アンコール", say("もう一回言って"))
+        self.assertEqual(songs.choose("もう一回"), song)
+        self.request.assert_called_once()
