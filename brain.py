@@ -146,15 +146,31 @@ def _spoken(content):
     if re.search(r"(?:ずんだ|ズンダ)(?:もん|モン|サンタ|さんた)", text):
         return INTRO
     text = re.sub(r"[^\wぁ-んァ-ヶー々、。！？!?…〜「」・,.％%℃\s]", "", text)
-    text = re.sub(r"\s+", " ", text).strip(" 「」")
-    if not re.search(r"[ぁ-んァ-ヶ一-龥\d]", text):
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"^「([^「」]*)」$", r"\1", text)
+    return _short_reply(text)
+
+
+def _short_reply(text):
+    # Keep whole sentences. An exclamation inside a quoted song title or
+    # a repeated punctuation mark must not split an otherwise short answer.
+    sentences = []
+    start = 0
+    for end in re.finditer(r"「[^「」]*」|[。！？!?]+|\Z", text):
+        if end[0].startswith("「"):
+            continue
+        sentence = text[start:end.end()].strip()
+        start = end.end()
+        if len(sentence) <= 40 and re.search(r"[ぁ-んァ-ヶ一-龥\d]", sentence):
+            sentences.append(sentence)
+    if not sentences:
         raise ValueError("短い日本語の返答が得られませんでした")
-    if len(text) > 64:
-        end = max(text.rfind(mark, 0, 64) for mark in "。？！?!")
-        if end < 0:
-            raise ValueError("返答が長すぎました")
-        text = text[:end+1]
-    return text
+    # Prefer the answer over an introductory interjection when space is tight.
+    if (len(sentences) > 1 and len(text) > 40
+            and re.fullmatch(r"(?:うん|はい|そうだね|えっと)[。！？!?]+", sentences[0])):
+        sentences.pop(0)
+    pair = "".join(sentences[:2])
+    return pair if len(pair) <= 40 else sentences[0]
 
 
 class _ServiceError(ValueError):

@@ -245,6 +245,30 @@ class BrainTests(unittest.TestCase):
                 self.assertTrue(self.bot.last_error)
                 self.assertEqual(len(json.loads(self.connection.request.call_args.args[2])["messages"]), 2)
 
+    def test_generated_speech_keeps_two_whole_sentences_up_to_forty_characters(self):
+        first = "赤い鈴が好きなのだ！"
+        second = "雪が降ったら鳴らすのだ。"
+        quote = "「メリークリスマス！」って叫ぶのだ！！"
+        exact = "星" * 39 + "。"
+        for raw, expected in ((first + second + "一緒に歌う？", first + second),
+                              (first + "雪" * 32 + "。", first),
+                              (quote + second + "三文目なのだ。", quote + second),
+                              ("うん！" + exact, exact), (exact, exact),
+                              ("雪" * 41 + "。" + first, first),
+                              ("「" + first + second + "もう一曲！」", first + second)):
+            with self.subTest(raw=raw):
+                self.result.read.return_value = json.dumps({"message": {"content": raw}}).encode()
+                self.assertEqual(self.bot.reply("どんな鈴？"), expected)
+                self.assertEqual(self.bot._turns[-1][1], expected)
+                self.assertLessEqual(len(expected), 40)
+
+    def test_an_unbroken_overlong_reply_is_not_read_or_remembered(self):
+        long_text = "とても" * 15 + "好きなのだ。"
+        self.result.read.return_value = json.dumps({"message": {"content": long_text}}).encode()
+        self.assertNotIn("とても", self.bot.reply("どのくらい好き？"))
+        self.assertTrue(self.bot.last_error)
+        self.assertFalse(self.bot._turns)
+
     def test_no_redirect_or_invalid_response(self):
         for status, body in [(307, b""), (404, b""), (200, b"{}"), (200, b"not json")]:
             self.result.status = status
