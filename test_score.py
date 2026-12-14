@@ -91,6 +91,14 @@ class PlaybackTests(unittest.TestCase):
 
 
 class ArrangementTests(unittest.TestCase):
+    def test_retrograde_reverses_gaps_without_changing_durations(self):
+        score = original([(1, 2, 60), (6, 4, 62), (11, 3, 70)])
+        backwards = arrange(score, reverse=True)
+        self.assertEqual(backwards, [(20, 80, 70, 2), (100, 180, 62, 1), (240, 280, 60, 0)])
+        self.assertEqual(arrange(backwards, reverse=True), score)
+        self.assertEqual(arrange([], reverse=True), [])
+        self.assertEqual(arrange(score[:1], reverse=True), score[:1])
+
     def test_shift_in_both_directions_without_clipping(self):
         score = original([(0, 6, 40), (12, 3, 84)])
         for step in (-12, -1, 0, 1, 12):

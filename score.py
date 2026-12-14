@@ -30,9 +30,14 @@ def phrase(notes, selection=None):
     return [n._replace(start=n.start-offset, end=n.end-offset) for n in score[first:last+1]]
 
 
-def arrange(notes, semitones=0):
+def arrange(notes, semitones=0, reverse=False):
     # The board reports MIDI keys 40-84, so ±1 octave stays well inside 0-127.
-    return [n._replace(key=n.key + semitones) for n in notes]
+    score = [n._replace(key=n.key + semitones) for n in notes]
+    if reverse and score:
+        # Reflect the sounding phrase, keeping the count-in at the front.
+        axis = score[0].start + score[-1].end
+        score = [n._replace(start=axis-n.end, end=axis-n.start) for n in reversed(score)]
+    return score
 
 
 class Event(NamedTuple):

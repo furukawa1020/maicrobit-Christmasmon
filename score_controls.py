@@ -26,15 +26,23 @@ class ArrangementMenu(tk.Menubutton):
             self.key_menu.add_radiobutton(label=label, value=key, variable=self.key,
                                           columnbreak=key in (-4, 5), command=self.update_summary)
         self.menu.add_cascade(label="キー", menu=self.key_menu)
+        self.reverse = self.option("逆行（終わりから）")
         self.refresh()
 
+    def option(self, label):
+        enabled = tk.BooleanVar(self)
+        self.menu.add_checkbutton(label=label, variable=enabled, command=self.update_summary)
+        return enabled
+
     def apply(self, notes):
-        return arrange(notes, semitones=self.key.get())
+        return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get())
 
     def refresh(self):
         settings = [f"{self.speed.get()}%"]
         if self.key.get():
             settings.append(f"{self.key.get():+d} 半音")
+        if self.reverse.get():
+            settings.append("逆行")
         self.summary.set("　".join(settings))
 
     def update_summary(self):
