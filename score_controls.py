@@ -2,6 +2,8 @@
 
 import tkinter as tk
 
+from score import arrange
+
 
 class ArrangementMenu(tk.Menubutton):
     def __init__(self, parent, panel, changed):
@@ -17,8 +19,24 @@ class ArrangementMenu(tk.Menubutton):
             self.speed_menu.add_radiobutton(label=f"{speed}%", value=speed, variable=self.speed,
                                             command=self.update_summary)
         self.menu.add_cascade(label="速さ", menu=self.speed_menu)
-        self.update_summary()
+        self.key = tk.IntVar(self, 0)
+        self.key_menu = tk.Menu(self.menu, tearoff=False)
+        for key in range(-12, 13):
+            label = f"{key:+d} 半音" if key else "元のキー"
+            self.key_menu.add_radiobutton(label=label, value=key, variable=self.key,
+                                          columnbreak=key in (-4, 5), command=self.update_summary)
+        self.menu.add_cascade(label="キー", menu=self.key_menu)
+        self.refresh()
+
+    def apply(self, notes):
+        return arrange(notes, semitones=self.key.get())
+
+    def refresh(self):
+        settings = [f"{self.speed.get()}%"]
+        if self.key.get():
+            settings.append(f"{self.key.get():+d} 半音")
+        self.summary.set("　".join(settings))
 
     def update_summary(self):
-        self.summary.set(f"{self.speed.get()}%")
+        self.refresh()
         self.changed()

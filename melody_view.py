@@ -115,7 +115,7 @@ class MelodyView:
         for button in (self.preview, self.save):
             button.pack(side="left", padx=(0, p(9)))
             button.bind("<KeyPress-space>", self.shortcut)
-        self.arrange = ArrangementMenu(self.tools, panel, self.player.stop)
+        self.arrange = ArrangementMenu(self.tools, panel, self.arrangement_changed)
         self.arrange.pack(side="left", padx=(0, p(9)))
         self.arrange.bind("<KeyPress-space>", self.shortcut)
         summary = panel.label(self.tools, "", 10, GREEN, True)
@@ -137,11 +137,20 @@ class MelodyView:
         if self.selected is not None:
             return tuple(sorted((self.selected, self.end_note)))
 
+    def arrangement_changed(self):
+        if self.player.playing:
+            self.player.stop()
+        else:
+            self.draw()
+
+    def arrangement(self):
+        return self.arrange.apply(phrase(self.notes, self.selection()))
+
     def toggle_preview(self):
         if self.player.playing:
             self.player.stop()
         elif self.editable():
-            self.player.play(phrase(self.notes, self.selection()), self.arrange.speed.get())
+            self.player.play(self.arrangement(), self.arrange.speed.get())
 
     def preview_changed(self):
         if self.window is not None:
@@ -157,7 +166,7 @@ class MelodyView:
         if not self.editable():
             return
         # Take a snapshot before the modal dialog starts another Tk event loop.
-        data = midi_file(phrase(self.notes, self.selection()), self.arrange.speed.get())
+        data = midi_file(self.arrangement(), self.arrange.speed.get())
         path = filedialog.asksaveasfilename(parent=self.window, title="鼻歌をMIDIで保存",
                                            filetypes=[("MIDI", "*.mid")], defaultextension=".mid",
                                            initialfile="サンタもんの鼻歌.mid")
@@ -267,7 +276,10 @@ class MelodyView:
                     return (f"{first+1} 〜 {last+1} 音目を選択",
                             "選んだ区間だけを試聴・保存。空白をクリックで全体に戻る。")
                 start, duration, key = self.notes[self.selected]
-                return (f"{self.selected+1} 音目　{name(key)}",
+                title = f"{self.selected+1} 音目　{name(key)}"
+                if self.arrange.key.get():
+                    title += f"　→ PC {name(key + self.arrange.key.get())}"
+                return (title,
                         f"開始 {start/FPS:.2f} 秒　長さ {duration/FPS:.2f} 秒　Shift＋クリックで範囲選択。空白で解除。")
             # Summarise the original score, before transposing it for playback.
             keys = [midi for _, _, midi in self.notes]
