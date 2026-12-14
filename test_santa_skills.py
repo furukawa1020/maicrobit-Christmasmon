@@ -163,3 +163,17 @@ class SantaSkillsTests(unittest.TestCase):
         self.request.assert_not_called()
         for phrase in ("3人で分けるなら何がいい？", "10個を3人で分けないで", "10.5個を3人で分けたら？"):
             self.assertEqual(self.bot.reply(phrase), "雑談なのだ。")
+
+    def test_capabilities_follow_the_current_board_without_guessing_direction(self):
+        partial = "チップ温度は25度。明るさは0/255。振られた回数は0回。"
+        full = partial + "磁場は33マイクロテスラ。"
+        self.assertIn("USB", self.bot.reply("今は何が測れる？", "本体は未接続。"))
+        self.assertIn("届いていない", self.bot.reply("測れるものを教えて"))
+        self.assertIn("チップ温度、明るさ、振られた回数", self.bot.reply("使えるセンサーは？", partial))
+        self.assertIn("届いていない", self.bot.reply("磁場は測れる？", partial))
+        self.assertIn("33マイクロテスラ", self.bot.reply("地磁気の強さがわかるの？", full))
+        self.assertIn("明るさ、磁場、振られた回数", self.bot.reply("何を測れますか？", full))
+        self.assertIn("わからない", self.bot.reply("北はどっち？", full))
+        self.assertIn("わからない", self.bot.reply("方角を教えて", full))
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("北の国ってどこ？", full), "雑談なのだ。")
