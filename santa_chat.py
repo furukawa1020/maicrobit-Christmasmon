@@ -453,9 +453,9 @@ class Chat:
                 self.board.io.write(b"U" if value else b"M")
                 self.phrases.reset()
             if key == "text" and value.strip():
-                self.make_room(5)
                 self.pending.append(value.strip()[:220])
                 self.emit("user", self.pending[-1])
+                self.make_room(5)
 
     def update(self, frame):
         now = time.monotonic()
@@ -608,7 +608,10 @@ class Chat:
             return
         if self.pending:
             if ready:
-                self.request(self.pending.popleft())
+                # The board may disappear while sending the thinking cue.
+                # Keep the text queued until a worker has actually accepted it.
+                self.request(self.pending[0])
+                self.pending.popleft()
             return
         now = time.monotonic()
         if self.light_game:
