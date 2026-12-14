@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 from score import accompaniment, arrange, delta, events, midi_file, Note, original, phrase
 from score_player import MidiPort, Preview
+from score_practice import pitch_match
 
 
 class FileTests(unittest.TestCase):
@@ -157,6 +158,28 @@ class AccompanimentTests(unittest.TestCase):
         chords, names = accompaniment(original([(25, 50, 62)]))
         self.assertEqual(names, ["D", "D"])
         self.assertEqual([e.on for e in events(chords) if e.tick == 1000], [False]*3 + [True]*3)
+
+
+class PracticeTests(unittest.TestCase):
+    def tune(self, keys):
+        return original([(i*10, 8, key) for i, key in enumerate(keys)])
+
+    def test_transposed_interval_sequence_scores_as_a_match(self):
+        song = self.tune([60, 62, 65, 60])
+        self.assertEqual(pitch_match(song, self.tune([67, 69, 72, 67])), 100)
+        near = pitch_match(song, self.tune([60, 62, 65, 61]))
+        distant = pitch_match(song, self.tune([60, 62, 65, 70]))
+        self.assertLess(distant, near)
+        self.assertLess(near, 100)
+        self.assertIsNone(pitch_match(song, []))
+        self.assertIsNone(pitch_match(song, song[:1]))
+
+    def test_inserted_or_missing_intervals_can_realign(self):
+        song = self.tune([60, 64, 60, 64, 60])
+        extra = self.tune([60, 60, 64, 60, 64, 60])
+        self.assertEqual(pitch_match(song, extra), 80)
+        self.assertEqual(pitch_match(extra, song), 80)
+        self.assertEqual(pitch_match(song, self.tune([64, 60, 64, 60, 64])), 50)
 
 
 if __name__ == "__main__":

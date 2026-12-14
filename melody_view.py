@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox
 from score import FPS, accompaniment, midi_file, phrase
 from score_controls import ArrangementMenu
 from score_player import Preview
+from score_practice import Practice
 
 
 PINE, GREEN, MINT = "#10473e", "#18705c", "#abe9cd"
@@ -108,6 +109,8 @@ class MelodyView:
         for button in (self.start, self.stop, self.replay, self.full):
             button.bind("<KeyPress-space>", self.shortcut)
         win.bind("<FocusOut>", lambda event: self.held_keys.clear())
+        self.practice = Practice(win, panel, self.shortcut)
+        self.practice.pack(side="bottom", fill="x", pady=(p(8), 0))
         self.tools = tk.Frame(win, bg=SNOW, padx=p(18))
         self.tools.pack(side="bottom", fill="x")
         self.preview = panel.button(self.tools, "PC 試聴", self.toggle_preview)
@@ -226,7 +229,7 @@ class MelodyView:
 
     def destroyed(self, event):
         if event.widget is self.window:
-            self.window = None
+            self.window = self.practice = None
             self.player.stop()
 
     def escape(self, event):
@@ -262,6 +265,7 @@ class MelodyView:
         if self.controls == controls:
             return False
         self.controls = controls
+        self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
         for button in (self.save, self.preview, self.arrange):
             button.configure(state="normal" if self.editable() else "disabled")
         busy = self.phase in (1, 2)
