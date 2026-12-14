@@ -71,6 +71,7 @@ class _Panel:
         self.listen_held = False
         root.bind("<KeyPress-F8>", self.listen_press)
         root.bind("<KeyRelease-F8>", self.listen_release)
+        root.bind("<Escape>", lambda _: self.commands.put(("cancel_listen", None)), add="+")
         root.bind("<FocusOut>", self.listen_release, add="+")
         self.auto_hint = self.label(chatter, "", 10)
         self.auto_hint.grid(row=0, column=2, sticky="e")

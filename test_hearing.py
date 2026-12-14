@@ -1,10 +1,11 @@
 """Synthetic 8 kHz inputs for the pre-Whisper audio gate."""
 
 import unittest
+from unittest.mock import Mock
 
 import numpy as np
 
-from hearing import _prepare, _ULAW
+from hearing import Hearing, _prepare, _ULAW
 
 
 def encode(samples):
@@ -15,6 +16,19 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_feedback_distinguishes_no_signal_and_unrecognized_speech(self):
+        hearing = Hearing.__new__(Hearing)
+        hearing._decode = Mock(side_effect=["", "こんにちは"])
+        self.assertEqual(hearing.transcribe(bytes([255])*8000), "")
+        self.assertIn("声の区間", hearing.last_hint)
+        hearing._decode.assert_not_called()
+        tone = np.sin(2 * np.pi * 220 * np.arange(2400) / 8000)
+        audio = encode(np.r_[np.zeros(2000), tone * 700, np.zeros(1600)])
+        self.assertEqual(hearing.transcribe(audio), "")
+        self.assertIn("言葉", hearing.last_hint)
+        self.assertEqual(hearing.transcribe(audio), "こんにちは")
+        self.assertEqual(hearing.last_hint, "")
+
     def test_short_call_in_eight_seconds(self):
         # 300 ms at a time. The noisy case has a mean absolute background
         # level around 290 and a combined level around 490 during the call.
