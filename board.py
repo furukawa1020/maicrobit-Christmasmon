@@ -117,32 +117,49 @@ class Board:
         self.port = port
         self.io = serial.Serial(port, 115200, timeout=.035, write_timeout=1)
         self.buffer = bytearray()
-        self.last_lease = 0
+        self.last_lease = float("-inf")
         try:
             time.sleep(.1)
             self.io.reset_input_buffer()
-            self.io.write(b"-")
+            self._write(b"-", "通信のリセット")
             time.sleep(.08)
-            self.io.reset_input_buffer()
-            self.io.write(b"?")
-            self.io.timeout = .4
-            identity = self.io.readline()
-            self.chatter = identity.startswith(b"SANTAMON4 ")
-            self.auto_muted = self.chatter and b"auto_mute=1" in identity.split()
-            self.mimic = self.chatter and b" tune=1 " in identity
-            self.has_score = self.mimic and b" score=1 " in identity
-            self.songs = self.chatter or identity.startswith(b"SANTAMON3 ")
-            if not self.songs and not identity.startswith(b"ZUNDA2 "):
-                raise OSError("サンタもんの新版HEXを確認してください")
+            model, capabilities = self._identify()
+            self.chatter = model == b"SANTAMON4"
+            self.auto_muted = self.chatter and b"auto_mute=1" in capabilities
+            self.mimic = self.chatter and b"tune=1" in capabilities
+            self.has_score = self.mimic and b"score=1" in capabilities
+            self.songs = model != b"ZUNDA2"
+            self.io.timeout = .035
+            self.heartbeat()
         except Exception:
             self.io.close()
             raise
-        self.io.timeout = .035
-        self.heartbeat()
+
+    def _identify(self):
+        # A timed-out readline can still contain a plausible model prefix.
+        self.io.timeout = .4
+        for _ in range(2):
+            self.io.reset_input_buffer()
+            self._write(b"?", "機種情報の要求")
+            line = self.io.readline()
+            fields = line.split()
+            if (line.endswith(b"\n") and len(fields) >= 2 and
+                    fields[0] in (b"SANTAMON4", b"SANTAMON3", b"ZUNDA2")):
+                return fields[0], fields[1:]
+        raise OSError("機種情報を取得できません。USB接続とサンタもんのHEXを確認してください")
+
+    def _write(self, data, stage):
+        # A cancelled serial write may return a short count instead of raising.
+        try:
+            sent = self.io.write(data)
+        except OSError as exc:
+            raise OSError(f"{stage}の書き込みに失敗しました。{exc}") from exc
+        if sent != len(data):
+            raise OSError(f"{stage}の書き込みが途中で止まりました（{sent}/{len(data)}バイト）")
 
     def heartbeat(self):
         if time.monotonic() - self.last_lease >= .8:
-            self.io.write(b"+")
+            self._write(b"+", "通信の開始・更新")
             self.last_lease = time.monotonic()
 
     def read(self):
@@ -171,18 +188,21 @@ class Board:
                 if result.tune:
                     self.has_score = result.tune["phase"] == 2
             result.has_score = self.has_score
-        if not getattr(self, "chatter", False):
-            if not self.songs and result.clip >= 14:
-                result.clip += 1
-            if result.clip >= FIRST_QUIP:
-                result.clip += len(LINES)
         del b[:SIZE]
+        if not getattr(self, "chatter", False):
+            # Old images put LIVE and IDLE immediately after the built-in clips.
+            # Also accept the current IDLE sentinel on a non-playing frame.
+            live = FIRST_QUIP if self.songs else FIRST_QUIP - 1
+            if result.clip in (live, live + 1):
+                result.clip += len(NAMES) - 2 - live
+            elif result.clip > live + 1 and (result.playing or result.clip != len(NAMES) - 1):
+                return None
         return result
 
     def start_auto(self, clip):
         if not self.chatter or not (clip in (5, 14) or FIRST_QUIP <= clip < FIRST_QUIP + len(LINES)):
             raise ValueError("自動再生できない音声です")
-        self.io.write(bytes([128 + clip]))
+        self._write(bytes([128 + clip]), "自動再生の要求")
 
     def send_voice(self, data, stopping=lambda: False):
         """Stream unsigned 7812.5 Hz PCM. Return after the final block is queued."""
@@ -191,23 +211,24 @@ class Board:
             raise ValueError("音声の長さが本体の上限を超えました")
         self.buffer.clear()
         self.io.reset_input_buffer()
-        self.io.write(b"V")
+        self._write(b"V", "音声転送の要求")
+        timeout = self.io.timeout
         self.io.timeout = .45
         try:
             if not self.io.read_until(b"\nVOICE\n", size=1024).endswith(b"\nVOICE\n"):
                 raise OSError("本体が応答しません")
-            self.io.write(b"ZV" + bytes((blocks, 255-blocks)))
+            self._write(b"ZV" + bytes((blocks, 255-blocks)), "音声ヘッダー")
             if self.io.read(1) != b">":
                 raise OSError("音声の準備に失敗しました")
             for offset in range(0, len(data), 1024):
                 if stopping():
                     raise InterruptedError()
-                self.io.write(data[offset:offset+1024])
+                self._write(data[offset:offset+1024], f"音声ブロック {offset//1024 + 1}")
                 if self.io.read(1) != b">":
                     raise OSError(f"音声ブロック {offset//1024 + 1} の転送に失敗しました")
             self.last_lease = time.monotonic()
         finally:
-            self.io.timeout = .035
+            self.io.timeout = timeout
 
     def close(self):
         try:
