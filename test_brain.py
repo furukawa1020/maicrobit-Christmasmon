@@ -226,6 +226,25 @@ class BrainTests(unittest.TestCase):
         self.http.assert_not_called()
         self.assertIn("鈴の音", self.bot.reply("室温と気温の違いは？", context))
 
+    def test_only_spoken_words_reach_speech_and_history(self):
+        content = "<think>ずんだもん\nという名前は避ける</think>（笑顔で）サンタもん：鈴を鳴らすのだ！"
+        self.result.read.return_value = json.dumps({"message": {"content": content}}).encode()
+        self.assertEqual(self.bot.reply("どんな音がする？"), "鈴を鳴らすのだ！")
+        message = "サンタもん：【小声で】赤い花（ポインセチア）を飾るのだ。"
+        self.result.read.return_value = json.dumps({"message": {"content": message}}).encode()
+        self.assertEqual(self.bot.reply("何を飾る？"), "赤い花ポインセチアを飾るのだ。")
+        sent = json.loads(self.connection.request.call_args.args[2])["messages"]
+        self.assertEqual(sent[-2]["content"], "鈴を鳴らすのだ！")
+
+    def test_incomplete_model_annotations_are_never_spoken(self):
+        for content in ("<think>まだ途中", "まだ途中</think>返事", "<think>途中<think>途中</think>返事",
+                        "<think>まだ途中</think>（笑顔で）"):
+            with self.subTest(content=content):
+                self.result.read.return_value = json.dumps({"message": {"content": content}}).encode()
+                self.assertNotIn("途中", self.bot.reply("どんな音がする？"))
+                self.assertTrue(self.bot.last_error)
+                self.assertEqual(len(json.loads(self.connection.request.call_args.args[2])["messages"]), 2)
+
     def test_no_redirect_or_invalid_response(self):
         for status, body in [(307, b""), (404, b""), (200, b"{}"), (200, b"not json")]:
             self.result.status = status

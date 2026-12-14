@@ -127,8 +127,19 @@ def _instant(text, context):
     return _sensor_reply(key, context)
 
 
+_SPEAKER_PREFIX = re.compile(
+    r"^(?:(?:(?:サンタもん|サンタモン|さんたもん|ずんだサンタ)[：:]|"
+    r"[（(【](?:笑顔で|笑いながら|うれしそうに|嬉しそうに|元気よく|小声で|首をかしげて)[）)】])\s*)+"
+)
+
+
 def _spoken(content):
-    text = re.sub(r"^(?:サンタもん|サンタモン|さんたもん|ずんだサンタ)[：:]\s*", "", content.strip())
+    # Filter model annotations before persona checks and punctuation cleanup.
+    # A missing or nested tag makes the boundary of the answer ambiguous.
+    text = re.sub(r"<think>(?:(?!<think>).)*?</think>", "", content, flags=re.I | re.S)
+    if re.search(r"</?think\b", text, re.I):
+        raise ValueError("返事の区切りを確認できませんでした")
+    text = _SPEAKER_PREFIX.sub("", text.strip())
     text = re.sub(r"(?:サンタ|さんた)[もモ][んン]", "サンタもん", text)
     # The small local model occasionally clips the last syllables of the name.
     text = re.sub(r"スパークガレ(?:ー?ジ|ー)?(?![ァ-ヶー])", "スパークガレージ", text)
