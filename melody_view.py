@@ -90,11 +90,36 @@ class MelodyView:
         self.replay = panel.button(footer, "もう一度再生", lambda: put(("reprise", True)))
         for button in (self.start, self.stop, self.replay):
             button.pack(side="left", padx=(0, p(9)))
+        self.held_keys = set()
+        for key in ("space", "r", "R"):
+            win.bind(f"<KeyPress-{key}>", self.shortcut)
+            win.bind(f"<KeyRelease-{key}>", self.release)
+        # Stop Tk's button class from also invoking whichever button has focus.
+        for button in (self.start, self.stop, self.replay, self.full):
+            button.bind("<KeyPress-space>", self.shortcut)
+        win.bind("<FocusOut>", lambda event: self.held_keys.clear())
         self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
         self.sheet.pack(fill="both", expand=True)
         self.sheet.bind("<Configure>", self.draw)
         self.controls = None
         self.buttons()
+
+    def shortcut(self, event):
+        key = event.keysym.lower()
+        if key not in self.held_keys:
+            self.held_keys.add(key)
+            if key == "r":
+                self.replay.invoke()
+            elif self.phase in (1, 2):
+                self.stop.invoke()
+            elif self.panel.board.get("mic"):
+                # Only the explicit button may turn on a muted microphone.
+                self.start.invoke()
+        return "break"
+
+    def release(self, event):
+        self.held_keys.discard(event.keysym.lower())
+        return "break"
 
     def close(self):
         self.window.destroy()
@@ -170,7 +195,7 @@ class MelodyView:
         pad = 26 * scale
         title, detail = self.caption(shift)
         canvas.create_rectangle(0, 0, w, scale * 146, fill=PINE, outline="")
-        label(pad, scale*27, "♪   サンタもん   ／   micro:bit", 17, GOLD, "w", True)
+        label(pad, scale*27, "♪   サンタもん   ／   micro:bit　　　Space  聞き取り・停止　　　R  再演", 17, GOLD, "w", True)
         label(pad, scale*72, title, 38, WHITE, "w", True)
         label(pad, scale*118, detail, 17, MINT, "w")
         if self.phase in (1, 2):
