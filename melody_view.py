@@ -161,6 +161,9 @@ class MelodyView:
             return "接続を待っています", "鼻歌に対応した micro:bit をつないでね。"
         if self.phase == 2:
             key = f"（移調 {shift:+d} 半音）" if shift else ""
+            clipped = sum(sung_key(midi, shift) != midi + shift for _, _, midi in self.notes)
+            if clipped:
+                return "サンタもんの歌声", f"本体で再生中{key}　{clipped} 音を歌える音域の端に調整"
             return "サンタもんの歌声", "本体のスピーカーで歌っているよ。" + key
         if self.phase == 1:
             return "鼻歌を聞いているよ", "最長 5 秒。歌い終わって少し静かにすると、まねするよ。"

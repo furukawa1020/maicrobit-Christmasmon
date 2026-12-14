@@ -116,6 +116,23 @@ class ViewerTests(unittest.TestCase):
         self.panel.update_board({})
         self.assertNotIn("音域", self.view.caption(0)[1])
 
+    def test_playback_counts_clipped_notes_only(self):
+        data = dict(self.data, mic=True, has_score=True)
+        shift = 4
+        notes = [(0, 5, 55), (5, 5, 71)]  # exactly 59 and 75 after shifting
+        tune = dict(phase=2, notes=notes, shift=shift, frame=0)
+        self.panel.update_board(dict(data, tune=tune))
+        detail = self.view.caption(shift)[1]
+        self.assertIn("移調 +4 半音", detail)
+        self.assertNotIn("調整", detail)
+        wide = notes + [(10, 5, 54), (15, 5, 72), (20, 5, 54)]
+        self.panel.update_board(dict(data, tune=dict(tune, notes=wide)))
+        detail = self.view.caption(shift)[1]
+        self.assertIn("移調 +4 半音", detail)
+        self.assertIn("3 音を歌える音域の端に調整", detail)
+        self.panel.update_board(data)
+        self.assertNotIn("調整", self.view.caption(0)[1])
+
     def test_controls_and_score(self):
         self.panel.update_board(dict(self.data, mimic=False))
         self.panel.mimic.invoke()
