@@ -73,6 +73,25 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("SANTA_PORT", text)
         self.serial.assert_not_called()
 
+    def test_melody_uses_result_and_notes_without_triggering_test(self):
+        expected = "55,59,62,67"
+        for phase, result, notes, code, hint in (
+                (0, 1, expected, 0, "4音が一致"), (0, -1, expected, 1, "失敗"),
+                (0, 1, "55,59,62,66", 1, "期待値"), (0, 0, "", 1, "結果がありません"),
+                (1, 0, "", 1, "処理中"), (0, 1, "55,abc", 1, "読み取れません")):
+            with self.subTest(phase=phase, result=result, notes=notes):
+                self.stream.write.reset_mock()
+                self.stream.read_until.return_value = (
+                    f"MELODY phase={phase} test={result} max_us=453 render_us=876 "
+                    f"hash=12 shift=0 notes={notes}\r\n").encode()
+                actual, text = self.probe("--melody")
+                self.assertEqual(actual, code)
+                self.assertIn(hint, text)
+                if not actual:
+                    self.assertIn("453", text)
+                    self.assertIn("876", text)
+                self.stream.write.assert_called_once_with(b"i")
+
     @patch("usb_probe.time.sleep")
     def test_mic_excludes_playback_and_uses_each_threshold(self, _):
         self.stream.read_until.side_effect = [
