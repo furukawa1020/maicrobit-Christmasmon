@@ -37,6 +37,16 @@ MOODS = {
 }
 
 
+# Only questions about this board's past movement refer to its counter.
+# Asking about waving a hand or how many shakes will make it angry is different.
+_SHAKE_VERB = r"(?:(?:振|ふ)(?:った|りました|られた|られました)|(?:揺|ゆ)ら(?:した|しました|された|されました))"
+_SHAKE_QUESTION = (
+    r"(?:ねえ|ねぇ)?(?:これまでに?|までに?|合計で?|全部で)?を?"
+    rf"(?:(?:何回|なんかい)(?:(?:本体|マイクロビット)を)?{_SHAKE_VERB}(?:の|か|っけ)?"
+    rf"|{_SHAKE_VERB}(?:回数(?:は|って)?(?:何回)?|のは何回))"
+)
+
+
 def _sensor_reply(key, context):
     # Read the actual numbers for direct questions. Never guess a missing reading.
     key = re.sub(r"^(?:(?:いま|今|君|きみ|あなた|周り|本体|マイクロビット)[はの]?)+", "", key)
@@ -52,7 +62,7 @@ def _sensor_reply(key, context):
          "明るさは最大255のうち、今は{}なのだ。"),
         (r"(?:磁場|地磁気|磁力)(?:の強さ)?は?(?:どのくらい|どれくらい)?", r"磁場は(\d+)マイクロテスラ",
          "磁場の強さは約{}マイクロテスラなのだ。"),
-        (r".*何回.*(?:振|ふっ|ふら).*|.*(?:振|ふっ|ふら).*(?:何回|回数は?)", r"振られた回数は(\d+)回",
+        (_SHAKE_QUESTION, r"振られた回数は(\d+)回",
          "振られた回数は{}回なのだ。"),
     )
     for question, pattern, response in readings:

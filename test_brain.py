@@ -199,6 +199,20 @@ class BrainTests(unittest.TestCase):
         self.bot.reply("磁場って何？", context)
         self.http.assert_called_once()
 
+    def test_count_questions_are_about_the_board_not_every_shake(self):
+        context = "振られた回数は17回。"
+        for question in ("何回振った？", "ねえ、サンタもん。何回振られたの？", "本体を何回揺らした？",
+                         "今までに何回ゆらされた？", "なんかいふられた？", "振られた回数は何回？",
+                         "何回マイクロビットを振りましたか？", "揺らした回数を教えて"):
+            with self.subTest(question=question):
+                self.assertIn("17回", self.bot.reply(question, context))
+        self.assertIn("測れない", self.bot.reply("何回揺らした？"))
+        self.http.assert_not_called()
+        for question in ("手を何回振った？", "何回手を振った？", "振り付けは何回踊った？",
+                         "何回振れば怒る？", "旗を振った回数は？"):
+            with self.subTest(question=question):
+                self.assertIn("鈴の音", self.bot.reply(question, context))
+
     def test_no_redirect_or_invalid_response(self):
         for status, body in [(307, b""), (404, b""), (200, b"{}"), (200, b"not json")]:
             self.result.status = status
