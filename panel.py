@@ -20,6 +20,7 @@ class _Panel:
     def __init__(self, root, events, commands):
         self.root, self.events, self.commands = root, events, commands
         self.board = {}
+        self.recognition = None  # F8 can buffer one request while loading.
         self.message_lines = deque()
         self.sent_texts = deque(maxlen=20)
         self.recall_index = None
@@ -330,8 +331,12 @@ class _Panel:
             bar.create_line(w/3, 0, w/3, h, width=self.px(2), fill=PINE)
 
     def update_board(self, data):
-        if not data or not self.board or data["mic"] != self.board["mic"]:
-            if not data:
+        if (not data or not self.board or data["mic"] != self.board["mic"] or
+                self.recognition != getattr(self, "_last_recognition", None)):
+            self._last_recognition = self.recognition
+            if self.recognition is False:
+                hint = "音声認識を開始できません\n文字で話しかけてね"
+            elif not data:
                 hint = "自動おしゃべりは本体から流れます"
             elif data["mic"]:
                 hint = "自動おしゃべりは本体から流れます\n声で「静かにして」「またしゃべって」"
@@ -339,13 +344,14 @@ class _Panel:
                 hint = "声で話しかけるには\nマイクをONにしてね"
             self.auto_hint.configure(text=hint)
             self.hint.configure(text="「サンタもん、なんか歌って！」と話しかけてみよう"
-                                if data.get("mic") else "下の入力欄に「歌って！」と入れてみよう")
+                                if data.get("mic") and self.recognition is not False
+                                else "下の入力欄に「歌って！」と入れてみよう")
         self.board = data
         self.mimic.configure(state="normal" if data.get("mimic") else "disabled",
                              bg=GOLD if data.get("mimic") else SNOW)
         self.melody.update_board(data)
         active = data.get("mic", False)
-        self.listen.configure(state="normal" if active else "disabled")
+        self.listen.configure(state="normal" if active and self.recognition is not False else "disabled")
         self.mic.configure(text="マイク  ON" if active else "マイク  OFF",
                            state="normal" if data else "disabled",
                            bg=GREEN if active else MINT, fg=WHITE if active else PINE)
@@ -367,6 +373,10 @@ class _Panel:
                 break
             if key == "board":
                 board = value
+            elif key == "recognition":
+                self.recognition = value
+                if board is None:
+                    board = self.board
             elif key == "offline":
                 board = {}
             elif key == "auto":

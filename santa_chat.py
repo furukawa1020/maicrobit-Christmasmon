@@ -142,6 +142,7 @@ class Chat:
                 self.can_hear = True
             except Exception as exc:
                 self.emit("info", f"音声認識を始められません。文字で話しかけてね。{exc}")
+            self.emit("recognition", self.can_hear)
             self.ready.set()
             while not self.stop.is_set():
                 try:
@@ -633,7 +634,7 @@ class Chat:
             elif not self.frame.mic:
                 detail = "マイクはOFFです。独り言と歌を止めるには「自動おしゃべり」をOFFにしてね。"
             else:
-                detail = "音声認識はお休み中です。「今は聞いて」で8秒間止められます。"
+                detail = "音声認識を開始できませんでした。文字で話しかけてね。"
         elif self.frame.playing:
             title, detail = "おしゃべり中", "声が止まってから、話しかけてね。"
         elif self.manual_audio is not None:

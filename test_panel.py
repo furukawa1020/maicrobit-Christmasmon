@@ -89,6 +89,26 @@ class PanelTests(unittest.TestCase):
             self.assertEqual(self.commands.get_nowait(), ("typing", 123.5))
         self.assertTrue(self.commands.empty())
 
+    def test_failed_recognizer_disables_f8_without_disabling_mic_or_text(self):
+        p = self.panel
+        data = dict(port="TEST", mic=True)
+        p.update_board(data)
+        self.assertEqual(str(p.listen["state"]), "normal")
+        p.events.put(("recognition", False))
+        p.poll()
+        self.assertIn("文字", p.auto_hint["text"])
+        for message in ({}, data):
+            p.update_board(message)
+            p.listen.invoke()
+        self.assertTrue(self.commands.empty())
+        self.assertEqual(str(p.mic["state"]), "normal")
+        p.draft.set("聞こえる？")
+        p.send()
+        self.assertEqual(self.commands.get_nowait(), ("text", "聞こえる？"))
+        p.events.put(("recognition", True))
+        p.poll()
+        self.assertEqual(str(p.listen["state"]), "normal")
+
     def test_f8_respects_disabled_state_and_only_toggles_once_per_press(self):
         p = self.panel
         self.assertTrue(p.root.bind("<KeyPress-F8>"))
