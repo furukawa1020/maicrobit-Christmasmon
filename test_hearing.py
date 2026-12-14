@@ -1,7 +1,8 @@
 """Synthetic 8 kHz inputs for the pre-Whisper audio gate."""
 
 import unittest
-from unittest.mock import Mock
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -16,6 +17,27 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_local_models_with_or_without_cuda(self):
+        torch, whisper = Mock(), Mock()
+        torch.get_num_threads.return_value = 2
+        with patch.dict("sys.modules", {"torch": torch, "whisper": whisper}):
+            for gpu in (False, True):
+                torch.cuda.is_available.return_value = gpu
+                for files, expected in (({"small.pt"}, "small"), ({"base.pt"}, "base"),
+                                        ({"small.pt", "base.pt"}, "small" if gpu else "base")):
+                    with self.subTest(gpu=gpu, files=files), patch.object(
+                            Path, "is_file", lambda p: p.name in files):
+                        h = Hearing()
+                        self.assertEqual(h.model_name, expected)
+                        self.assertEqual(h.device, "cuda" if gpu else "cpu")
+                        model_path = Path.home() / ".cache" / "whisper" / (expected + ".pt")
+                        whisper.load_model.assert_called_with(str(model_path), device="cpu")
+            whisper.load_model.reset_mock()
+            with patch.object(Path, "is_file", return_value=False):
+                with self.assertRaisesRegex(FileNotFoundError, r"base\.pt.*small\.pt"):
+                    Hearing()
+            whisper.load_model.assert_not_called()
+
     def test_feedback_distinguishes_no_signal_and_unrecognized_speech(self):
         hearing = Hearing.__new__(Hearing)
         hearing._decode = Mock(side_effect=["", "こんにちは"])

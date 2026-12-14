@@ -119,9 +119,10 @@ class Hearing:
         root = Path.home() / ".cache" / "whisper"
         base, small = root / "base.pt", root / "small.pt"
         gpu = torch.cuda.is_available()
-        path = small if gpu and small.is_file() else base
-        if not path.is_file():
-            raise FileNotFoundError(f"Whisperの日本語対応モデルが見つかりません。{path}")
+        candidates = (small, base) if gpu else (base, small)
+        path = next((p for p in candidates if p.is_file()), None)
+        if path is None:
+            raise FileNotFoundError(f"Whisperの base.pt または small.pt を {root} に用意してください。")
         # Keep CPU capacity available for Ollama and VOICEVOX during setup.
         torch.set_num_threads(min(4, torch.get_num_threads()))
         # Passing a file path keeps Whisper from trying to download weights.
