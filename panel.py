@@ -13,6 +13,7 @@ PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
 INK, DIM, SNOW = "#193c36", "#536b64", "#f6f7f1"
 RED, GOLD, WHITE = "#ae3940", "#ffd485", "#ffffff"
 TEXT_LIMIT = 220
+ENTRY_HINT = "文字で話しかける　Ctrl＋↑↓ で送信履歴"
 
 
 class _Panel:
@@ -20,6 +21,9 @@ class _Panel:
         self.root, self.events, self.commands = root, events, commands
         self.board = {}
         self.message_lines = deque()
+        self.sent_texts = deque(maxlen=20)
+        self.recall_index = None
+        self.saved_draft = ""
         self.clear_requests = 0
         self.speaker = "board"
         self.closed = False
@@ -139,7 +143,7 @@ class _Panel:
         form = tk.Frame(root, bg=SNOW, padx=p(16), pady=p(4 if compact else 10))
         form.grid(row=4, column=0, sticky="ew")
         form.columnconfigure(0, weight=1)
-        self.entry_label = self.label(form, "文字で話しかける", 10, DIM)
+        self.entry_label = self.label(form, ENTRY_HINT, 10, DIM)
         self.entry_label.grid(row=0, column=0, sticky="w")
         border = tk.Frame(form, bg=WHITE, padx=p(10), pady=p(7),
                           highlightbackground="#c4d6cc", highlightthickness=1)
@@ -151,6 +155,8 @@ class _Panel:
         self.entry.pack(fill="x")
         self.entry.bind("<Return>", self.send)
         self.entry.bind("<KP_Enter>", self.send)
+        self.entry.bind("<Control-Up>", lambda _: self.recall(-1))
+        self.entry.bind("<Control-Down>", lambda _: self.recall(1))
         self.last_key = 0
         self.entry.bind("<KeyPress>", self.typing)
         self.entry.bind("<FocusIn>", lambda _: border.configure(highlightbackground=GREEN))
@@ -239,17 +245,43 @@ class _Panel:
         if size > TEXT_LIMIT:
             self.entry_label.configure(text=f"{TEXT_LIMIT}文字以内にしてね（現在{size}文字）", fg=RED)
         else:
-            self.entry_label.configure(text="文字で話しかける", fg=DIM)
+            self.entry_label.configure(text=ENTRY_HINT, fg=DIM)
+
+    def recall(self, step):
+        if self.recall_index is None:
+            if not self.sent_texts or step > 0:
+                return "break"
+            self.saved_draft = self.draft.get()
+            self.recall_index = len(self.sent_texts)
+        self.recall_index = max(0, self.recall_index + step)
+        if self.recall_index >= len(self.sent_texts):
+            self.draft.set(self.saved_draft)
+            self.recall_index = None
+            self.saved_draft = ""
+        else:
+            self.draft.set(self.sent_texts[self.recall_index])
+        self.entry.icursor("end")
+        self.entry.xview_moveto(1.0)
+        return "break"
 
     def send(self, event=None):
         text = self.entry.get().strip()
         if text and len(text) <= TEXT_LIMIT:
             self.commands.put(("text", text))
+            if not self.sent_texts or self.sent_texts[-1] != text:
+                self.sent_texts.append(text)
+            self.recall_index = None
+            self.saved_draft = ""
             self.entry.delete(0, "end")
         self.entry.focus_set()
         return "break"
 
     def clear(self):
+        if self.recall_index is not None and self.draft.get() == self.sent_texts[self.recall_index]:
+            self.draft.set(self.saved_draft)
+        self.recall_index = None
+        self.saved_draft = ""
+        self.sent_texts.clear()
         self.message_lines.clear()
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
