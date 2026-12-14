@@ -7,6 +7,7 @@ from tkinter import font
 from time import monotonic
 
 from melody_view import MelodyView
+from play_help import PlayHelp
 
 
 PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
@@ -117,7 +118,9 @@ class _Panel:
         line = tk.Frame(history, bg=WHITE)
         line.grid(row=0, column=0, columnspan=2, sticky="ew", padx=p(12),
                   pady=p(2 if compact else 6))
-        self.label(line, "おしゃべり", 11, INK, True).pack(side="left")
+        self.guide = PlayHelp(self)
+        root.bind("<F1>", self.guide.show)
+        self.button(line, "遊び方  F1", self.guide.show).pack(side="left")
         self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
         self.button(line, "♪ 歌って", lambda: self.commands.put(("text", "歌って！"))).pack(side="right")
         self.melody = MelodyView(self)
@@ -240,6 +243,8 @@ class _Panel:
             self.commands.put(("typing", self.last_key))
 
     def can_show_melody(self):
+        if self.guide.win is not None:
+            return False
         focus = self.root.focus_get()
         return (self.root.winfo_viewable() and focus is not None and
                 not (focus == self.entry and (self.entry.get() or monotonic() - self.last_key < 2)))

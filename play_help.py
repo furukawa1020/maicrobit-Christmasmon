@@ -1,0 +1,76 @@
+"""よく使う実演例を、送信前に確認できる入力欄へ移す。"""
+
+import tkinter as tk
+
+
+EXAMPLES = (
+    ("三択クイズ", "クリスマスクイズを出して"),
+    ("数当て", "数当てゲーム"),
+    ("じゃんけん", "じゃんけん、チョキ！"),
+    ("勝敗の確認", "じゃんけんの成績は？"),
+    ("選べる物語", "クリスマスの物語を聞かせて"),
+    ("お願いごと", "欲しいものリストに絵本を追加して"),
+    ("歌のリクエスト", "おまかせで一曲"),
+    ("鼻歌のまね", "耳コピして"),
+    ("手で光を隠す", "明るさゲーム"),
+    ("傾きを保つ", "バランスゲーム"),
+    ("本体の測定", "温度と明るさは？"),
+    ("独り言の調整", "独り言の間隔を10秒にして"),
+    ("説明中の休止", "1分30秒だけ静かにして"),
+)
+
+
+class PlayHelp:
+    def __init__(self, panel):
+        self.panel = panel
+        self.win = None
+
+    def show(self, event=None):
+        if self.win is not None:
+            self.win.lift()
+            self.choices.focus_set()
+            return "break"
+        p = self.panel
+        w = self.win = tk.Toplevel(p.root)
+        w.title("サンタもんの遊び方")
+        w.transient(p.root)
+        w.configure(bg=p.root["bg"], padx=p.px(16), pady=p.px(12))
+        w.protocol("WM_DELETE_WINDOW", self.close)
+        w.bind("<Escape>", self.close)
+        p.label(w, "F7  返事を再生　 F8  聞き取り・送信　 Esc  取り消し", 10).pack(anchor="w")
+        self.note = p.label(w, "例文を選んで入力欄に入れたら、編集して送信できます。", 10)
+        self.note.pack(anchor="w", pady=p.px(7))
+        box = tk.Frame(w)
+        box.pack(fill="both", expand=True)
+        self.choices = tk.Listbox(box, width=50, height=9, font=p.face(11), bd=0,
+                                  activestyle="dotbox", exportselection=False,
+                                  selectbackground="#176555", selectforeground="white")
+        scroll = tk.Scrollbar(box, command=self.choices.yview)
+        self.choices.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.choices.pack(fill="both", expand=True)
+        for name, text in EXAMPLES:
+            self.choices.insert("end", f"  {name}　「{text}」")
+        self.choices.bind("<Double-Button-1>", self.choose)
+        self.choices.bind("<Return>", self.choose)
+        self.choices.selection_set(0)
+        self.choices.focus_set()
+        p.button(w, "入力欄に入れる", self.choose).pack(anchor="e", pady=(p.px(8), 0))
+        return "break"
+
+    def choose(self, event=None):
+        selection = self.choices.curselection()
+        if self.panel.draft.get():
+            self.note.configure(text="下書きが残っています。入力欄を空にしてから選んでね。")
+        elif selection:
+            self.panel.draft.set(EXAMPLES[selection[0]][1])
+            self.panel.entry.icursor("end")
+            self.close()
+        return "break"
+
+    def close(self, event=None):
+        if self.win is not None:
+            self.win.destroy()
+            self.win = None
+            self.panel.entry.focus_set()
+        return "break"
