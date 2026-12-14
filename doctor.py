@@ -12,6 +12,7 @@ from zipfile import BadZipFile, ZipFile
 
 from brain import Brain
 from carols import BELLS, SPARK
+from firmware_check import firmware
 
 SONG_DIR = Path(__file__).resolve().parent / "voices"
 
@@ -136,6 +137,9 @@ def main(argv=None):
         "ollama": ("Ollama", ollama),
         "songs": ("歌", songs),
     }
+    # Checks for preparing a release are opt-in for a normal conversation demo.
+    defaults = tuple(checks)
+    checks["firmware"] = ("配布用HEX", firmware)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--only", action="append", choices=checks,
                         help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")
@@ -146,7 +150,7 @@ def main(argv=None):
         print("実演前チェック（マイク・スピーカー・モデルの実動作は対象外）")
     results = {}
     for key, (title, check) in checks.items():
-        if args.only and key not in args.only:
+        if key not in (args.only or defaults):
             continue
         ok, detail = check()
         results[key] = {"ok": ok, "detail": detail}
