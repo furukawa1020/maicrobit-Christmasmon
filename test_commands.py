@@ -1,6 +1,7 @@
 """Spoken Japanese requests, with no microphone or synthesis engine."""
 
 import unittest
+from unittest.mock import patch
 
 from carols import BELLS, SPARK, Repertoire
 from chatter import mode_request, tune_request
@@ -26,6 +27,17 @@ class CommandTests(unittest.TestCase):
         self.assertIs(Repertoire().choose("ジングルベルを歌ってくれるかな"), BELLS)
         for text in ("さっき何を歌っていた？", "何を歌ってくれるの？", "歌ってくれないかなって聞いてみた", "歌わないで"):
             self.assertIsNone(Repertoire().choose(text))
+
+    def test_surprise_song_can_be_encored(self):
+        songs = Repertoire()
+        for request, expected in (("おまかせで一曲", BELLS), ("ランダムに歌って", SPARK),
+                                  ("ねえ、サンタもん、曲はお任せ！", BELLS)):
+            with patch("carols.random.choice", return_value=expected) as draw:
+                self.assertIs(songs.choose(request), expected)
+                self.assertIs(songs.choose("アンコール！"), expected)
+                draw.assert_called_once_with((SPARK, BELLS))
+        self.assertIsNone(songs.choose("おまかせで歌わないで"))
+        self.assertIsNone(songs.choose("ランダムって何？"))
 
     def test_repeat_and_next_are_distinct(self):
         songs = Repertoire()

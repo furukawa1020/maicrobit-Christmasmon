@@ -1,6 +1,7 @@
 """サンタもんの歌。声は VOICEVOX:ずんだもん。"""
 
 from dataclasses import dataclass
+import random
 import re
 import unicodedata
 
@@ -45,6 +46,10 @@ class Repertoire:
                 return None
         if re.search("ないで|なくて|やめ|止め|しない|いらない|要らない|禁止|歌わず|歌ったら|歌ってる|歌っていた(?!だ)", key):
             return None
+        if re.fullmatch(r"(?:曲は?)?(?:おまかせ|お任せ|ランダム)(?:で|に)?"
+                        r"(?:(?:一|1)曲|歌を?)?(?:歌って|選んで|お願い(?:します)?)?(?:ください|よ|ね)?", key):
+            self.last = random.choice((SPARK, BELLS))
+            return self.last
         bells = re.search(_BELLS_NAME, key)
         spark = re.search(_SPARK_NAME, key)
         again = self.last and re.fullmatch(rf"{_ENCORE}(?:お願い(?:します)?)?", key)
