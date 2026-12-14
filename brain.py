@@ -157,13 +157,36 @@ _SPEAKER_PREFIX = re.compile(
 )
 
 
+_LISTENER_LINE = re.compile(
+    r"^\s*(?:[-*#>]+\s*)?(?:ユーザー?|あなた|きみ|君|質問者|聞き手|user|human)"
+    r"(?:\*\*)?\s*[:：]", re.IGNORECASE,
+)
+
+
+def _first_speaker(content):
+    # Some completions continue the conversation as both people. A role
+    # label in a quoted example or in the middle of a sentence isn't a turn.
+    lines = []
+    depth = 0
+    for line in content.splitlines():
+        if depth == 0 and _LISTENER_LINE.match(line):
+            break
+        for char in line:
+            if char in "「『":
+                depth += 1
+            elif char in "」』" and depth:
+                depth -= 1
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _spoken(content):
     # Filter model annotations before persona checks and punctuation cleanup.
     # A missing or nested tag makes the boundary of the answer ambiguous.
     text = re.sub(r"<think>(?:(?!<think>).)*?</think>", "", content, flags=re.I | re.S)
     if re.search(r"</?think\b", text, re.I):
         raise ValueError("返事の区切りを確認できませんでした")
-    text = _SPEAKER_PREFIX.sub("", text.strip())
+    text = _SPEAKER_PREFIX.sub("", _first_speaker(text).strip())
     text = re.sub(r"(?:サンタ|さんた)[もモ][んン]", "サンタもん", text)
     # The small local model occasionally clips the last syllables of the name.
     text = re.sub(r"スパークガレ(?:ー?ジ|ー)?(?![ァ-ヶー])", "スパークガレージ", text)

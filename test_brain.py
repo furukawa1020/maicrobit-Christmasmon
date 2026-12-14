@@ -236,6 +236,22 @@ class BrainTests(unittest.TestCase):
         sent = json.loads(self.connection.request.call_args.args[2])["messages"]
         self.assertEqual(sent[-2]["content"], "鈴を鳴らすのだ！")
 
+    def test_model_does_not_invent_the_listeners_turn(self):
+        for marker in ("ユーザー：", "あなた:", "  User: ", "**Human:**", "- 聞き手："):
+            with self.subTest(marker=marker):
+                content = "サンタもん：雪が好きなのだ！\r\n" + marker + "ずんだもん？\nサンタもん：続きなのだ。"
+                self.result.read.return_value = json.dumps({"message": {"content": content}}).encode()
+                self.assertEqual(self.bot.reply("何が好き？"), "雪が好きなのだ！")
+                self.assertEqual(self.bot._turns[-1][1], "雪が好きなのだ！")
+        for content in ("「ユーザー：」は話者名なのだ。", "「たとえば\nユーザー：こんにちは」なのだ。"):
+            self.result.read.return_value = json.dumps({"message": {"content": content}}).encode()
+            self.assertIn("ユーザー", self.bot.reply("何の記号？"))
+        self.bot.clear()
+        self.result.read.return_value = json.dumps({"message": {"content": "ユーザー：雪は好き？"}}).encode()
+        self.assertNotIn("雪", self.bot.reply("何が好き？"))
+        self.assertTrue(self.bot.last_error)
+        self.assertFalse(self.bot._turns)
+
     def test_incomplete_model_annotations_are_never_spoken(self):
         for content in ("<think>まだ途中", "まだ途中</think>返事", "<think>途中<think>途中</think>返事",
                         "<think>まだ途中</think>（笑顔で）"):
