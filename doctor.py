@@ -5,8 +5,13 @@ from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
+import struct
+import wave
 
 from brain import Brain
+from carols import BELLS, SPARK
+
+SONG_DIR = Path(__file__).resolve().parent / "voices"
 
 
 def usb():
@@ -67,10 +72,42 @@ def ollama():
     return True, f"{Brain.model} を一覧で確認しました。"
 
 
+def _song_problem(path):
+    try:
+        with wave.open(str(path), "rb") as wav:
+            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (24000, 1, 2):
+                return "24kHz・モノラル・16ビットPCMが必要です"
+            count = wav.getnframes()
+            if not count:
+                return "音声データがありません"
+            # Read just the last frame to catch a truncated data chunk.
+            wav.setpos(count - 1)
+            if len(wav.readframes(1)) != 2:
+                return "音声データが途中で切れています"
+    except FileNotFoundError:
+        return "ファイルがありません"
+    except (OSError, EOFError, wave.Error, struct.error, RuntimeError):
+        return "WAVを読み取れません"
+    return None
+
+
+def songs():
+    problems = []
+    for song in (SPARK, BELLS):
+        path = SONG_DIR / (song.stem + ".wav")
+        problem = _song_problem(path)
+        if problem:
+            problems.append(f"「{song.title}」（voices/{path.name}）{problem}。")
+    if problems:
+        return False, "".join(problems) + "該当するWAVを復元してください。"
+    return True, "2曲のWAVを確認しました（24kHz・モノラル・16ビットPCM）。"
+
+
 def main():
     print("実演前チェック（マイク・スピーカー・モデルの実動作は対象外）")
     passed = True
-    for title, check in (("USB", usb), ("Whisper", recognition), ("VOICEVOX", voice), ("Ollama", ollama)):
+    for title, check in (("USB", usb), ("Whisper", recognition), ("VOICEVOX", voice),
+                         ("Ollama", ollama), ("歌", songs)):
         ok, detail = check()
         print(f"[{'OK' if ok else '要確認'}] {title}  {detail}")
         passed &= ok
