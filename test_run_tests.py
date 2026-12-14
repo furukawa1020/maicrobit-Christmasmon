@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -52,6 +53,25 @@ class RunnerTests(unittest.TestCase):
         for invocation in self.run_mock.call_args_list:
             self.assertEqual(invocation.kwargs["cwd"], self.root)
             self.assertTrue(invocation.kwargs["check"])
+            self.assertIsNone(invocation.kwargs["timeout"])
+
+    def test_timeout_names_the_step_and_stops_later_tests(self):
+        for index, hint in enumerate(("Pythonテスト", "test_motion.c のビルド", "test_motion の実行")):
+            with self.subTest(step=hint):
+                self.run_mock.reset_mock()
+                self.run_mock.side_effect = [None] * index + [subprocess.TimeoutExpired("step", .5)]
+                with self.assertRaisesRegex(SystemExit, hint + ".*0.5秒"):
+                    self.invoke("--timeout", "0.5")
+                self.assertEqual(self.run_mock.call_count, index + 1)
+                for invocation in self.run_mock.call_args_list:
+                    self.assertEqual(invocation.kwargs["timeout"], .5)
+
+    def test_invalid_timeouts_stop_before_any_test(self):
+        for value in ("0", "-1", "nan", "inf"):
+            with self.subTest(value=value), self.assertRaises(SystemExit) as error:
+                self.invoke("--timeout", value)
+            self.assertEqual(error.exception.code, 2)
+        self.run_mock.assert_not_called()
 
     def test_invalid_selection_or_missing_compiler_stops_before_build(self):
         with self.assertRaises(SystemExit):
