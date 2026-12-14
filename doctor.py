@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import time
 import wave
 from zipfile import BadZipFile, ZipFile
 
@@ -212,6 +213,25 @@ def clips():
     return True, f"操作用のセリフ{len(lines)}本、独り言{len(quips)}本を確認しました。"
 
 
+def diagnose(checks, wait):
+    started = time.monotonic()
+    results = {}
+    pending = list(checks)
+    while pending:
+        for key in pending:
+            # Always complete the first pass. Do not start another check after the deadline.
+            if key in results and time.monotonic() - started >= wait:
+                return results
+            ok, detail = checks[key][1]()
+            results[key] = {"ok": ok, "detail": detail}
+        pending = [key for key in pending if not results[key]["ok"]]
+        remaining = wait - (time.monotonic() - started)
+        if not pending or remaining <= 0:
+            break
+        time.sleep(min(.5, remaining))
+    return results
+
+
 def main(argv=None):
     checks = {
         "usb": ("USB", usb),
@@ -220,7 +240,7 @@ def main(argv=None):
         "ollama": ("Ollama", ollama),
         "songs": ("歌", songs),
     }
-    # Checks for preparing a release are opt-in for a normal conversation demo.
+    # Leave specialist checks opt-in for a normal conversation demo.
     defaults = tuple(checks)
     checks["firmware"] = ("配布用HEX", firmware)
     checks["clips"] = ("収録セリフ", clips)
@@ -230,21 +250,23 @@ def main(argv=None):
     parser.add_argument("--only", action="append", choices=checks,
                         help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")
     parser.add_argument("--json", action="store_true", help="全体と各項目の診断結果をJSONで出力します。")
+    parser.add_argument("--wait", type=int, default=0, metavar="秒",
+                        help="指定した秒数の間、要確認の項目だけ再試行します。進行中の確認は完了まで待ちます。")
     args = parser.parse_args(argv)
+    if args.wait < 0:
+        parser.error("--wait には0以上の秒数を指定してください。")
 
     if not args.json:
         print("実演前チェック（マイク・スピーカー・モデルの実動作は対象外）")
-    results = {}
-    for key, (title, check) in checks.items():
-        if key not in (args.only or defaults):
-            continue
-        ok, detail = check()
-        results[key] = {"ok": ok, "detail": detail}
-        if not args.json:
-            print(f"[{'OK' if ok else '要確認'}] {title}  {detail}")
+    selected = {key: item for key, item in checks.items() if key in (args.only or defaults)}
+    results = diagnose(selected, args.wait)
     passed = all(result["ok"] for result in results.values())
     if args.json:
         print(json.dumps({"ok": passed, "checks": results}))
+    else:
+        for key, result in results.items():
+            title = checks[key][0]
+            print(f"[{'OK' if result['ok'] else '要確認'}] {title}  {result['detail']}")
     return 0 if passed else 1
 
 
