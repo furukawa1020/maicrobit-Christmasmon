@@ -214,6 +214,38 @@ class CommandTests(unittest.TestCase):
             check.assert_called_once_with()
         self.assertEqual(self.output.getvalue().count("[OK]"), 5)
 
+    @patch("doctor.time")
+    def test_wait_only_repeats_failures_and_prints_final_json_once(self, clock):
+        clock.monotonic.return_value = 100
+        self.checks["ollama"].side_effect = [(False, "停止中"), (False, "準備中"), (True, "完了")]
+        self.checks["usb"].side_effect = [(False, "待機中"), (True, "接続")]
+        with redirect_stdout(self.output):
+            self.assertEqual(doctor.main(["--wait", "5", "--json"]), 0)
+        report = json.loads(self.output.getvalue())
+        self.assertEqual(report["checks"]["ollama"], {"ok": True, "detail": "完了"})
+        self.assertEqual(self.checks["usb"].call_count, 2)
+        self.checks["voice"].assert_called_once()
+        self.assertEqual(clock.sleep.call_count, 2)
+
+    @patch("doctor.time")
+    def test_wait_deadline_keeps_last_failure(self, clock):
+        clock.monotonic.return_value = 0
+        clock.sleep.side_effect = lambda delay: setattr(clock.monotonic, "return_value",
+                                                        clock.monotonic.return_value + delay)
+        self.checks["usb"].side_effect = [(False, "待機中"), (False, "未接続")]
+        with redirect_stdout(self.output):
+            self.assertEqual(doctor.main(["--only", "usb", "--wait", "1"]), 1)
+        self.assertEqual(self.output.getvalue().count("[要確認]"), 1)
+        self.assertIn("未接続", self.output.getvalue())
+        self.assertEqual(clock.monotonic.return_value, 1)
+        self.checks["ollama"].assert_not_called()
+
+    def test_invalid_wait_does_not_run_any_check(self):
+        with redirect_stderr(self.output), self.assertRaises(SystemExit) as error:
+            doctor.main(["--wait", "-1"])
+        self.assertEqual(error.exception.code, 2)
+        self.checks["usb"].assert_not_called()
+
     def test_only_usb_does_not_contact_ollama(self):
         self.checks["ollama"].return_value = (False, "停止中")
         with redirect_stdout(self.output):
