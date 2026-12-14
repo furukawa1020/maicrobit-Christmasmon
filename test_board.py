@@ -1,9 +1,13 @@
 """USB handshake, old clip tables and PCM transfers with a simulated port."""
 
+import io
 import unittest
 from unittest.mock import Mock, call, patch
 
-from board import Board, FIRST_QUIP, HEADER, MAGIC, NAMES
+import numpy as np
+from scipy.io import wavfile
+
+from board import Board, FIRST_QUIP, HEADER, MAGIC, NAMES, convert_voice
 
 
 def port(*lines):
@@ -88,6 +92,28 @@ class LegacyFrameTests(unittest.TestCase):
         board.buffer.extend(packet(FIRST_QUIP, True) + packet(len(NAMES) - 1))
         self.assertEqual(board.read().panel("TEST")["clip"], "ひとりごと")
         self.assertEqual(board.read().panel("TEST")["clip"], "")
+
+
+class ConvertVoiceTests(unittest.TestCase):
+    def wav(self, dtype, frames=512):
+        data = io.BytesIO()
+        wavfile.write(data, 24000, np.zeros(frames, dtype=dtype))
+        return data.getvalue()
+
+    def test_reject_invalid_sample_formats(self):
+        for dtype in (np.uint8, np.int32, np.float32):
+            with self.subTest(dtype=dtype), self.assertRaisesRegex(ValueError, "16ビット"):
+                convert_voice(self.wav(dtype))
+
+    def test_reject_empty_pcm(self):
+        with self.assertRaisesRegex(ValueError, "音声データがありません"):
+            convert_voice(self.wav(np.int16, frames=0))
+
+    def test_valid_pcm_is_padded_to_block_boundary(self):
+        pcm = convert_voice(self.wav(np.int16))
+        self.assertEqual(len(pcm), 1024)
+        self.assertEqual(pcm[:128], bytes(range(128)))
+        self.assertEqual(pcm[128], 128)
 
 
 class VoiceTests(unittest.TestCase):
