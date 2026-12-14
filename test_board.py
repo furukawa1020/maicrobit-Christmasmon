@@ -1,0 +1,128 @@
+"""USB handshake, old clip tables and PCM transfers with a simulated port."""
+
+import unittest
+from unittest.mock import Mock, call, patch
+
+from board import Board, FIRST_QUIP, HEADER, MAGIC, NAMES
+
+
+def port(*lines):
+    stream = Mock()
+    stream.readline.side_effect = lines or (b"SANTAMON4 id=51\r\n",)
+    stream.write.side_effect = len
+    stream.read_until.return_value = b"\nVOICE\n"
+    stream.read.return_value = b">"
+    return stream
+
+
+def connect(stream):
+    with patch("board.serial.Serial", return_value=stream), patch("board.time.sleep"):
+        return Board("TEST")
+
+
+def packet(clip, playing=False):
+    header = HEADER.pack(MAGIC, 1, 4 if playing else 0, clip, 1, 21, 0, 0,
+                         0, 0, 0, 0, 0, 0, 10, 0, 250, 0)
+    audio = b"\xff" * 160
+    return header[:-2] + (sum(header) + sum(audio)).to_bytes(2, "little") + audio
+
+
+class ConnectionTests(unittest.TestCase):
+    def test_retry_incomplete_or_stale_identity(self):
+        for first in (b"", b"SANTAMON4 tune=1", b"\r\n", b"noise\n"):
+            with self.subTest(first=first):
+                stream = port(first, b"SANTAMON3 id=51\r\n")
+                board = connect(stream)
+                self.assertTrue(board.songs)
+                self.assertFalse(board.chatter)
+                self.assertEqual(stream.write.call_args_list,
+                                 [call(b"-"), call(b"?"), call(b"?"), call(b"+")])
+                self.assertEqual(stream.timeout, .035)
+
+    def test_unknown_or_truncated_identity_releases_port_after_one_retry(self):
+        for line in (b"SANTAMON40 id=1\n", b"SANTAMON4 id=51", b""):
+            with self.subTest(line=line):
+                stream = port(line, line)
+                with self.assertRaisesRegex(OSError, "機種情報"):
+                    connect(stream)
+                stream.close.assert_called_once()
+                self.assertEqual(stream.write.call_args_list, [call(b"-"), call(b"?"), call(b"?")])
+
+    def test_flags_including_last_field(self):
+        for flags in (b"tune=1 auto_mute=1 score=1", b"score=1\tauto_mute=1  tune=1",
+                      b"score=1 tune=1 auto_mute=1"):
+            with self.subTest(flags=flags):
+                board = connect(port(b"SANTAMON4 " + flags + b"\r\n"))
+                self.assertTrue(board.mimic and board.has_score and board.auto_muted)
+        for line in (b"SANTAMON4 tune=10 score=1 auto_mute=10\n",
+                     b"SANTAMON3 tune=1 score=1 auto_mute=1\n"):
+            board = connect(port(line))
+            self.assertFalse(board.mimic or board.has_score or board.auto_muted)
+
+    def test_first_heartbeat_failure_releases_port(self):
+        for failure in (0, OSError("USB")):
+            with self.subTest(failure=failure), patch("board.time.monotonic", return_value=0):
+                stream = port()
+                stream.write.side_effect = [1, 1, failure]
+                with self.assertRaisesRegex(OSError, "通信の開始"):
+                    connect(stream)
+                stream.close.assert_called_once()
+                self.assertEqual(stream.write.call_args, call(b"+"))
+
+
+class LegacyFrameTests(unittest.TestCase):
+    def test_clip_translation_and_recovery(self):
+        for model, live in ((b"ZUNDA2", FIRST_QUIP - 1), (b"SANTAMON3", FIRST_QUIP)):
+            with self.subTest(model=model):
+                board = connect(port(model + b" id=51\r\n"))
+                board.buffer.extend(packet(live - 1, True) + packet(live, True)
+                                    + packet(live + 2, True) + packet(live + 1))
+                self.assertEqual(board.read().clip, live - 1)
+                self.assertEqual(board.read().panel("TEST")["clip"], "おしゃべり")
+                self.assertIsNone(board.read())
+                self.assertEqual(board.read().panel("TEST")["clip"], "")
+                self.assertEqual(board.buffer, b"")
+
+    def test_current_clip_table_unchanged(self):
+        board = connect(port())
+        board.buffer.extend(packet(FIRST_QUIP, True) + packet(len(NAMES) - 1))
+        self.assertEqual(board.read().panel("TEST")["clip"], "ひとりごと")
+        self.assertEqual(board.read().panel("TEST")["clip"], "")
+
+
+class VoiceTests(unittest.TestCase):
+    def setUp(self):
+        self.stream = port()
+        self.board = connect(self.stream)
+        self.stream.write.reset_mock()
+        self.stream.timeout = .075
+        self.audio = b"a" * 1024 + b"b" * 1024
+
+    def test_complete_transfer(self):
+        self.board.send_voice(self.audio)
+        self.assertEqual(self.stream.write.call_args_list,
+                         [call(b"V"), call(b"ZV\x02\xfd"), call(b"a" * 1024), call(b"b" * 1024)])
+        self.assertEqual(self.stream.read.call_count, 3)
+        self.assertEqual(self.stream.timeout, .075)
+
+    def test_short_write_stops_before_ack(self):
+        for counts, stage in (([0], "要求"), ([1, 3], "ヘッダー"),
+                              ([1, 4, 512], "ブロック 1"), ([1, 4, 1024, 0], "ブロック 2")):
+            with self.subTest(stage=stage):
+                self.stream.reset_mock()
+                self.stream.write.side_effect = counts
+                with self.assertRaisesRegex(OSError, stage):
+                    self.board.send_voice(self.audio)
+                self.assertEqual(self.stream.write.call_count, len(counts))
+                self.assertEqual(self.stream.read.call_count, max(0, len(counts) - 2))
+                self.assertEqual(self.stream.timeout, .075)
+
+    def test_unplug_during_pcm_write(self):
+        self.stream.write.side_effect = [1, 4, OSError("USB")]
+        with self.assertRaisesRegex(OSError, "ブロック 1"):
+            self.board.send_voice(self.audio)
+        self.assertEqual(self.stream.timeout, .075)
+
+
+if __name__ == "__main__":
+    unittest.main()
