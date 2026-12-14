@@ -78,6 +78,26 @@ class ViewerTests(unittest.TestCase):
         press_twice(replay)
         self.assertTrue(self.commands.empty())
 
+    def test_cents_follow_live_pitch_only(self):
+        data = dict(self.data, mic=True)
+        self.panel.update_board(data)
+        self.panel.mimic.invoke()
+        sheet = self.view.sheet
+        sheet.winfo_width = lambda: 940
+        sheet.winfo_height = lambda: 520
+
+        def labels(phase, hz):
+            tune = dict(phase=phase, hz=hz, frame=0, shift=0, notes=[(0, 10, 69)])
+            self.panel.update_board(dict(data, tune=tune))
+            return [sheet.itemcget(i, "text") for i in sheet.find_all() if sheet.type(i) == "text"]
+
+        for hz, diff in ((440, "±0"), (442, "+8"), (438, "-8"), (880, "±0")):
+            self.assertIn(f"{hz} Hz　{diff} セント", labels(1, hz))
+        self.assertNotIn("セント", "".join(labels(1, 0)))
+        playing = labels(2, 440)
+        self.assertIn("約 440 Hz", playing)
+        self.assertNotIn("セント", "".join(playing))
+
     def test_controls_and_score(self):
         self.panel.update_board(dict(self.data, mimic=False))
         self.panel.mimic.invoke()
