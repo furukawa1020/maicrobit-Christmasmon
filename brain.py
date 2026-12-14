@@ -1,7 +1,7 @@
 """クリスマスの妖精、サンタもんの会話。Ollama はこの PC 内だけで使う。"""
 
 from collections import deque
-from datetime import datetime
+from datetime import date, datetime
 from http.client import HTTPConnection, HTTPException
 import json
 import re
@@ -120,6 +120,19 @@ def _instant(text, context):
         now = datetime.now()
         minute = f"{now.minute}分" if now.minute else "ちょうど"
         return f"今は{now.hour}時{minute}なのだ！"
+    countdown = re.fullmatch(r"(?:今日から)?(クリスマス(?:イブ|イヴ|当日)?|イブ|イヴ)まで"
+                             r"(?:あと|後)?(?:何日|なんにち|何回寝たら)(?:なの|ですか|かな)?", key)
+    if countdown:
+        eve = countdown[1].endswith(("イブ", "イヴ"))
+        name, day = ("クリスマスイブ", 24) if eve else ("クリスマス", 25)
+        today = datetime.now().date()
+        target = date(today.year, 12, day)
+        if target < today:
+            target = target.replace(year=today.year + 1)
+        days = (target - today).days
+        if days == 0:
+            return f"今日が{name}なのだ！鈴を鳴らすのだ！"
+        return f"{name}まであと{days}日なのだ！"
     if key in ("疲れた", "つかれた", "疲れたよ", "つかれたよ"):
         return "おつかれさま。ぼくと一緒にひと休みするのだ。"
     if key in ("寂しい", "さみしい", "さびしい", "寂しいよ", "さみしいよ"):
