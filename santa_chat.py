@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Thread
+from math import ceil
 import os
 import random
 import time
@@ -30,6 +31,13 @@ class Phrases:
         self.active = self.quiet = self.above_floor = self.strong = 0
         if self.detector is not None:
             self.detector.reset()
+
+    def take_lead(self):
+        # words already contains the pre-roll once onset has been confirmed.
+        # Leave eight seconds for the button within Whisper's ten-second cap.
+        lead = self.words[-16000:] if self.words else bytearray(b"".join(self.pre))
+        self.reset()
+        return lead
 
     def feed(self, frame, listening=False):
         # Firmware sends 3 * noise + 70 (min 250). Keep a fallback for
@@ -82,16 +90,20 @@ class Chat:
         self.pending = deque()
         self.phrases = Phrases()
         self.resume_at = self.last_ui = self.next_connect = 0
+        self.auto_listen_after = 0
         self.status = ""
         self.can_hear = False
         self.auto = True
         self.rotation = Rotation()
         self.auto_at = self.listen_until = 0
+        self.guarded_auto_at = None
         self.last_auto = None
         self.tune_pending = 0
         self.interrupt_sent = False
         self.retry_until = 0
+        self.retry_hint = ""
         self.manual_audio = None
+        self.manual_limit = 0
         self.waiting_audio = None
 
     def emit(self, key, value):
@@ -144,6 +156,7 @@ class Chat:
                         if turn != self.turn:
                             continue
                         if not text:
+                            self.retry_hint = hearing.last_hint if self.can_hear else ""
                             self.retry_until = time.monotonic() + 4
                             continue
                         self.emit("user", text)
@@ -181,7 +194,7 @@ class Chat:
                     if turn != self.turn or self.stop.is_set():
                         continue
                     if brain.last_error:
-                        self.emit("info", "Ollama の応答を確認してください。 " + brain.last_error)
+                        self.emit("info", brain.last_error)
                     self.emit("santa", reply)
                     self.emit("status", "返事の声を作っているのだ")
                     self.emit("detail", "文字の返事を先に表示しました。少し待ってね。")
@@ -267,11 +280,12 @@ class Chat:
         self.auto_at = time.monotonic() + seconds
 
     def end_listen(self, submit=False):
-        """Finish one explicit listening window without retaining the audio."""
+        """Submit or discard one listening window, including its lead-in."""
         audio, self.manual_audio = self.manual_audio, None
         if audio is None:
             return
         self.emit("capture", False)
+        self.manual_limit = 0
         self.listen_until = 0
         self.phrases.reset()
         if submit:
@@ -290,8 +304,6 @@ class Chat:
         if self.manual_audio is not None:
             self.end_listen(submit=True)
             return
-        self.make_room(8)
-        self.listen_until = self.auto_at
         f = self.frame
         if not self.board or not f or not f.mic:
             self.emit("info", "本体をつないで、マイクをONにしてね。")
@@ -302,10 +314,25 @@ class Chat:
         elif self.busy or self.pending or self.tune_pending or f.tune or (f.playing and not f.automatic):
             self.emit("info", "今の動作が終わったら、もう一度押してね。")
         else:
+            self.make_room(8)
+            self.listen_until = self.auto_at
             self.retry_until = 0
-            self.phrases.reset()
-            self.manual_audio = bytearray()
+            self.manual_audio = self.phrases.take_lead()
+            self.manual_limit = len(self.manual_audio) + 8 * 8000
             self.emit("capture", True)
+
+    def cancel_listen(self):
+        if self.manual_audio is None and self.waiting_audio is None:
+            return
+        self.end_listen()
+        self.waiting_audio = None
+        self.listen_until = 0
+        now = time.monotonic()
+        # Suppress the tail of a cancelled utterance only for automatic
+        # detection. A second press of F8 should capture immediately.
+        self.auto_listen_after = now + .48
+        self.auto_at = now + 2.5
+        self.emit("info", "聞き取りを取り消しました。")
 
     def tune_control(self, key, enable):
         f = self.frame
@@ -356,6 +383,8 @@ class Chat:
                 self.make_room(1.1)
             if key == "listen":
                 self.start_listen()
+            if key == "cancel_listen":
+                self.cancel_listen()
             if key == "speaker":
                 self.speaker = value
             if key in ("mimic", "reprise"):
@@ -454,10 +483,11 @@ class Chat:
         if self.manual_audio is not None:
             if not frame.flags & 8:
                 self.manual_audio.extend(frame.audio)
-            if now >= self.listen_until or len(self.manual_audio) >= 8 * 8000:
+            if now >= self.listen_until or len(self.manual_audio) >= self.manual_limit:
                 self.end_listen(submit=True)
             return
-        if not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None:
+        if (not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None
+                or now < self.auto_listen_after):
             return
         try:
             audio = self.phrases.feed(frame, now < max(self.listen_until, self.retry_until))
@@ -478,8 +508,9 @@ class Chat:
         ready = self.ready.is_set()
         if self.waiting_audio is not None:
             if not ready:
-                self.emit("status", "声を受け付けたのだ")
-                self.emit("detail", "音声認識の準備が終わったら、自動で聞き取ります。")
+                if self.status != "声を受け付けたのだ":
+                    self.emit("status", "声を受け付けたのだ")
+                    self.emit("detail", "準備が終わったら自動で聞き取ります。Escで取り消せます。")
                 return
             audio, self.waiting_audio = self.waiting_audio, None
             if self.can_hear and self.board and self.frame and self.frame.mic:
@@ -508,11 +539,14 @@ class Chat:
         elif self.frame.playing:
             title, detail = "おしゃべり中", "声が止まってから、話しかけてね。"
         elif self.manual_audio is not None:
-            title, detail = "今、聞いているのだ！", "本体に話して「話し終わった」を押してね。8秒たつと自動で認識します。"
+            left = max(0, ceil(self.listen_until - now))
+            title = "今、聞いているのだ！"
+            detail = f"残り{left}秒　話し終わったらF8かボタンで送信。Escで取り消せます。"
         elif self.phrases.words:
+            self.retry_until = 0
             title, detail = "聞いているのだ", "話し終わったら、ひと呼吸おいてね。"
         elif can_listen and now < self.retry_until:
-            title, detail = "もう一度言ってほしいのだ", "音は届きました。本体に少し近づいて、もう一度話してね。"
+            title, detail = "もう一度言ってほしいのだ", self.retry_hint
         elif now < self.listen_until:
             if can_listen:
                 title, detail = "なになに？ 聞いてるのだ！", "本体のマイクに向かって話しかけてね。"
@@ -534,8 +568,16 @@ class Chat:
             if (now >= max(self.resume_at, self.auto_at) and self.frame.mood < 2 and
                     not self.phrases.active and not self.frame.flags & (8 | 16) and
                     now - self.last_seen < .15):
-                self.board.start_auto(self.rotation.next_clip())
-                self.auto_at = now + .7
+                # Give early syllables a chance to trigger the detector before
+                # playback mutes the mic. A steady hum gets only one extension.
+                if (can_listen and self.frame.level > max(105, self.frame.threshold * .5)
+                        and self.guarded_auto_at != self.auto_at):
+                    self.auto_at = now + .32
+                    self.guarded_auto_at = self.auto_at
+                else:
+                    self.board.start_auto(self.rotation.next_clip())
+                    self.auto_at = now + .7
+                    self.guarded_auto_at = None
         elif not ready:
             title, detail = "音声認識を準備中", "準備中も「今は聞いて」を押すと、8秒まで話せます。"
         elif not can_listen:

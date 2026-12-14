@@ -110,6 +110,8 @@ def _clean(result):
 class Hearing:
     """8 kHz µ-law bytes -> Japanese text. An empty string means no reliable words."""
 
+    last_hint = ""
+
     def __init__(self):
         import torch
         import whisper
@@ -158,14 +160,19 @@ class Hearing:
             return _clean(whisper.decode(self._model, mel, options))
 
     def transcribe(self, audio: bytes) -> str:
+        self.last_hint = ""
         pcm = _prepare(audio)
         if pcm is None:
+            self.last_hint = "声の区間が見つかりません。本体のマイクから10〜20cmで話してね。"
             return ""
         try:
-            return self._decode(pcm)
+            text = self._decode(pcm)
         except RuntimeError:
             # A local language model may temporarily exhaust the GPU memory.
             if self.device == "cpu":
                 raise
             self._use_cpu()
-        return self._decode(pcm)
+            text = self._decode(pcm)
+        if not text:
+            self.last_hint = "音は届きましたが、言葉を聞き取れませんでした。短い言葉でもう一度どうぞ。"
+        return text
