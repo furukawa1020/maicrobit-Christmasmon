@@ -61,3 +61,19 @@ class SantaSkillsTests(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("明るさは90以上にできる？", context), "雑談なのだ。")
         self.assertEqual(self.bot.reply("温度は30回以上？", context), "雑談なのだ。")
+
+    def test_compare_to_explicit_baseline_until_replaced_or_cleared(self):
+        before = "チップ温度は-3度。明るさは100/255。"
+        after = "チップ温度は2度。明るさは20/255。"
+        self.assertIn("先に", self.bot.reply("温度は変わった？", after))
+        self.assertIn("100", self.bot.reply("サンタもん、今の明るさを覚えて", before))
+        self.assertIn("-3度", self.bot.reply("チップの温度を記録して", before))
+        self.assertIn("測れない", self.bot.reply("明るさを覚えて", "本体は未接続。"))
+        self.assertIn("80減った", self.bot.reply("明るさはどう変わった？", after))
+        self.assertIn("5度増えた", self.bot.reply("温度をさっきと比べて", after))
+        self.assertIn("100のまま", self.bot.reply("明るさは変わった？", before))
+        self.assertIn("20", self.bot.reply("今の明るさを覚えておいて", after))
+        self.assertIn("80増えた", self.bot.reply("明るさはどれだけ変わった？", before))
+        self.bot.clear()
+        self.assertIn("先に", self.bot.reply("今の明るさは変わった？", before))
+        self.request.assert_not_called()

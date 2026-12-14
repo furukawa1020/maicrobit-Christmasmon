@@ -67,3 +67,26 @@ def threshold_reply(key, context):
     limit = Decimal(("-" if sign else "") + number)
     verdict = "うん" if _COMPARISONS[comparison](value, limit) else "ううん"
     return f"{verdict}、{sensor.label}は{value}{sensor.unit}なのだ。"
+
+
+def change_reply(key, context, baselines):
+    match = re.fullmatch(
+        rf"(?:(?:今|いま)の|さっきと比べて)?({_NAME})(?:の値)?(?:を|は)?"
+        r"(覚えて(?:おいて)?|記録して|さっきと比べて|どれだけ変わった|どう変わった|変わった|前との差)"
+        r"(?:の|かな|ください|ね)?", key)
+    if not match:
+        return None
+    sensor, action = _BY_NAME[match[1]], match[2]
+    value = sensor.read(context)
+    if value is None:
+        return f"今は{sensor.label}を測れないのだ。"
+    if action.startswith(("覚えて", "記録")):
+        baselines[sensor] = value
+        return f"{sensor.label}の基準は{value}{sensor.unit}。覚えたのだ！"
+    if sensor not in baselines:
+        return f"先に「{sensor.label}を覚えて」って言ってね！"
+    delta = value - baselines[sensor]
+    if not delta:
+        return f"{sensor.label}は{value}{sensor.unit}のままなのだ。"
+    direction = "増えた" if delta > 0 else "減った"
+    return f"{sensor.label}は{abs(delta)}{sensor.unit}{direction}のだ。今は{value}{sensor.unit}だよ！"

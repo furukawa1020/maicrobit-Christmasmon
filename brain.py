@@ -9,7 +9,7 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
-from sensor_talk import pair_reply, threshold_reply
+from sensor_talk import change_reply, pair_reply, threshold_reply
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -81,14 +81,17 @@ def _sensor_reply(key, context):
     return None
 
 
-def _instant(text, context):
-    """Match only complete phrases, so 'こんにちは、雪はどうして白い？' gets a real reply."""
+def _request_key(text):
     # Keep a decimal point between digits for numeric sensor questions.
     key = re.sub(r"[\s、。!?！？,…〜～♪]+|(?<!\d)\.|\.(?!\d)", "", unicodedata.normalize("NFKC", text))
+    return re.sub(r"^(?:ねえ|ねぇ|はじめまして|初めまして)?(?:(?:サンタ|さんた)[もモ]ー?[んン]|"
+                  r"(?:ずんだ|ズンダ)(?:サンタ|さんた)|サンタさん)[ーぁ]*", "", key)
+
+
+def _instant(key, context):
+    """Match only complete phrases, so 'こんにちは、雪はどうして白い？' gets a real reply."""
     if re.search(r"(?:ずんだ|ズンダ)(?:も|モ)ー?[んン]", key):
         return WHO
-    key = re.sub(r"^(?:ねえ|ねぇ|はじめまして|初めまして)?(?:(?:サンタ|さんた)[もモ]ー?[んン]|"
-                 r"(?:ずんだ|ズンダ)(?:サンタ|さんた)|サンタさん)[ーぁ]*", "", key)
     if not key:
         return "はーい、呼んだのだ？"
     subject = re.sub(r"^(?:はじめまして|初めまして|ねえ|ねぇ)?(?:あなた|きみ|君)?(?:って|は|の)?", "", key)
@@ -211,6 +214,7 @@ class Brain:
 
     def clear(self):
         self._turns = deque(maxlen=3)
+        self._baselines = {}
         self.last_error = ""
 
     def remember(self, question, response):
@@ -311,7 +315,8 @@ class Brain:
         if not text:
             return "もう一回、ゆっくり話してほしいのだ。"
         turns = self._turns
-        answer = _instant(text, context)
+        key = _request_key(text)
+        answer = change_reply(key, context, self._baselines) or _instant(key, context)
         if not answer:
             if not self._available():
                 return "お話の準備中なのだ。ちょっと待ってね！"
