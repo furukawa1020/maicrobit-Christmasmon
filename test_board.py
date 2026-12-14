@@ -32,6 +32,22 @@ def packet(clip, playing=False):
 
 
 class ConnectionTests(unittest.TestCase):
+    @patch.dict("os.environ", SANTA_PORT=" com7 ")
+    @patch("board.microbit_ports", return_value=["COM3", "COM7"])
+    def test_choose_one_detected_v2_port(self, _):
+        with patch("board.serial.Serial", return_value=port()) as serial, patch("board.time.sleep"):
+            self.assertEqual(Board().port, "COM7")
+        self.assertEqual(serial.call_args.args[0], "COM7")
+
+    @patch("board.serial.Serial")
+    def test_no_fallback_to_a_different_board(self, serial):
+        for requested, found in [("COM7", ["COM3"]), ("", ["COM3", "COM7"])]:
+            with self.subTest(requested=requested), patch.dict("os.environ", SANTA_PORT=requested), \
+                    patch("board.microbit_ports", return_value=found):
+                with self.assertRaisesRegex(OSError, "SANTA_PORT.*COM3"):
+                    Board()
+        serial.assert_not_called()
+
     def test_retry_incomplete_or_stale_identity(self):
         for first in (b"", b"SANTAMON4 tune=1", b"\r\n", b"noise\n"):
             with self.subTest(first=first):

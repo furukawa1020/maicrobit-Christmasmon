@@ -18,15 +18,13 @@ SONG_DIR = Path(__file__).resolve().parent / "voices"
 
 def usb():
     try:
-        from board import microbit_ports
-        ports = microbit_ports()
+        from board import selected_port
+        port = selected_port()
     except ImportError:
         return False, "pyserial が必要です。requirements.txt を確認してください。"
-    except OSError:
-        return False, "ポートを列挙できません。USB接続を確認してください。"
-    if len(ports) != 1:
-        return False, f"micro:bit V2 の候補は{len(ports)}台です。データ通信対応のUSBで1台つないでください。"
-    return True, f"micro:bit V2 の候補を検出しました（{ports[0]}）。"
+    except OSError as exc:
+        return False, str(exc) or "ポートを列挙できません。USB接続を確認してください。"
+    return True, f"micro:bit V2 の候補を検出しました（{port}）。"
 
 
 def _model_problem(path):
