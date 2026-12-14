@@ -390,6 +390,9 @@ class Chat:
                 self.start_listen()
             if key == "cancel_listen":
                 self.cancel_listen()
+            if key == "typing" and self.auto:
+                # Timestamp the keystroke, not the time the queue was read.
+                self.auto_at = max(self.auto_at, value + 3)
             if key == "speaker":
                 self.speaker = value
             if key in ("mimic", "reprise"):

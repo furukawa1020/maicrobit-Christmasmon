@@ -179,6 +179,25 @@ class ListenTests(unittest.TestCase):
             c.idle()
         c.board.start_auto.assert_called_once()
 
+    def test_typing_defers_next_clip_but_keeps_listening(self):
+        c = self.chat
+        for now in (100, 102, 104):
+            self.now.return_value = now
+            c.commands.put(("typing", now))
+            c.controls()
+            c.update(self.quiet)
+            c.idle()
+        c.board.start_auto.assert_not_called()
+        self.assertEqual(len(c.phrases.pre), 3)
+        self.now.return_value = 107
+        c.update(self.quiet)
+        c.idle()
+        c.board.start_auto.assert_called_once()
+        c.auto_at = 130
+        c.commands.put(("typing", 107))
+        c.controls()
+        self.assertEqual(c.auto_at, 130)
+
     def test_voice_detected_during_grace_blocks_autoplay(self):
         c = self.chat
         c.phrases.detector = Mock()
