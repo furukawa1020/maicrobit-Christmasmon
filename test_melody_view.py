@@ -57,10 +57,10 @@ class ViewerTests(unittest.TestCase):
         self.panel.update_board(data)
         return data
 
-    def click_note(self, index):
+    def click_note(self, index, extend=False):
         sheet = self.view.sheet
         left, y, right, _ = sheet.coords(f"note:{index}")
-        self.view.select_note(SimpleNamespace(x=(left+right)/2, y=y))
+        self.view.select_note(SimpleNamespace(x=(left+right)/2, y=y), extend=extend)
 
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
@@ -100,6 +100,27 @@ class ViewerTests(unittest.TestCase):
             self.panel.update_board({})
             view.save.invoke()
             dialog.assert_not_called()
+
+    def test_select_backwards_then_clear_phrase(self):
+        from score import midi_file, original
+
+        notes = [(0, 10, 60), (11, 3, 65), (17, 4, 66), (21, 2, 69)]
+        self.finish_song(notes)
+        view = self.view
+        self.assertTrue(view.sheet.bind("<Shift-Button-1>"))
+        self.click_note(2)
+        self.click_note(1, extend=True)
+        self.assertEqual(view.selection(), (1, 2))
+        self.assertIn("2 〜 3 音目", view.caption(0)[0])
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="test.mid"), \
+             patch("melody_view.Path.write_bytes") as write:
+            view.save.invoke()
+            write.assert_called_once_with(midi_file(original([(0, 3, 65), (6, 4, 66)])))
+            self.click_note(3, extend=True)
+            self.assertEqual(view.selection(), (2, 3))
+            view.select_note(SimpleNamespace(x=5, y=5))
+            view.save.invoke()
+            write.assert_called_with(midi_file(original(notes)))
 
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view

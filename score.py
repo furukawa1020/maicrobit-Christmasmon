@@ -21,6 +21,15 @@ def original(notes):
     return [Note(a*ticks, (a+d)*ticks, key, i) for i, (a, d, key) in enumerate(notes)]
 
 
+def phrase(notes, selection=None):
+    score = original(notes)
+    if selection is None:
+        return score
+    first, last = selection
+    offset = score[first].start
+    return [n._replace(start=n.start-offset, end=n.end-offset) for n in score[first:last+1]]
+
+
 class Event(NamedTuple):
     tick: int
     on: bool
