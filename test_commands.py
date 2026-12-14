@@ -7,6 +7,17 @@ from chatter import mode_request, tune_request
 
 
 class CommandTests(unittest.TestCase):
+    def test_songs_by_lyric(self):
+        songs = Repertoire()
+        self.assertIs(songs.choose("『そりに乗りこみ』の曲を歌って"), BELLS)
+        self.assertIs(songs.choose("サンタもん、僕も飛ぶのだっていう歌を聴かせて"), BELLS)
+        self.assertIs(songs.choose("星が降る、の歌をお願い"), SPARK)
+        self.assertIs(songs.choose("「ぼくはサンタもん」の曲を歌って"), SPARK)
+        self.assertIs(songs.choose("星がふる夜にジングルベルを歌って"), BELLS)
+        for text in ("星がふる", "そりに乗りこみ、ってどの曲？", "星の空の歌は歌わないで"):
+            self.assertIsNone(songs.choose(text))
+            self.assertIs(songs.last, BELLS)
+
     def test_polite_song_requests(self):
         for request in ("なんか歌ってくれないかな？", "サンタもん、歌ってもらえるかな？",
                         "一曲歌っていただけますか", "ねえ、うたってくださいませんか？"):
