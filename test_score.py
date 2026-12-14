@@ -2,7 +2,7 @@
 
 import unittest
 
-from score import delta, midi_file, original
+from score import delta, midi_file, original, phrase
 
 
 class FileTests(unittest.TestCase):
@@ -19,6 +19,14 @@ class FileTests(unittest.TestCase):
         self.assertEqual(delta(127), b"\x7f")
         self.assertEqual(delta(128), b"\x81\x00")
         self.assertEqual(delta(16384), b"\x81\x80\x00")
+
+
+class PhraseTests(unittest.TestCase):
+    def test_phrase_retains_source_index_and_gaps(self):
+        song = [(3, 5, 60), (8, 2, 59), (17, 3, 72)]
+        self.assertEqual(phrase(song), original(song))
+        self.assertEqual(phrase(song, (1, 2)), [(0, 40, 59, 1), (180, 240, 72, 2)])
+        self.assertEqual(phrase(song, (2, 2)), [(0, 60, 72, 2)])
 
 
 if __name__ == "__main__":
