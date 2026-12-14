@@ -16,7 +16,7 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
-from play_requests import LightGame, TimedPause, light_request, pause_seconds
+from play_requests import LightGame, TimedPause, janken_reply, light_request, pause_seconds
 
 
 class Phrases:
@@ -206,11 +206,15 @@ class Chat:
                         continue
                     self.emit("status", "考えているのだ…")
                     self.emit("detail", "返事が終わるまで少し待ってね。")
-                    reply = brain.reply(text, context)
+                    reply = janken_reply(text)
+                    if reply is not None:
+                        brain.remember(text, reply)
+                    else:
+                        reply = brain.reply(text, context)
+                        if turn == self.turn and brain.last_error:
+                            self.emit("info", brain.last_error)
                     if turn != self.turn or self.stop.is_set():
                         continue
-                    if brain.last_error:
-                        self.emit("info", brain.last_error)
                     self.emit("santa", reply)
                     self.emit("status", "返事の声を作っているのだ")
                     self.emit("detail", "文字の返事を先に表示しました。少し待ってね。")

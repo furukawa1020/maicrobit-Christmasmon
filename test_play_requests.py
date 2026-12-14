@@ -1,12 +1,58 @@
 """会話の操作と遊びを接続機器なしで再現する。"""
 
 import unittest
+from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 from carols import Repertoire
-from play_requests import TimedPause, light_request, pause_seconds
+from play_requests import TimedPause, janken_reply, light_request, pause_seconds
 from santa_chat import Chat
 from test_chat import receive, wire
+
+
+class JankenTests(unittest.TestCase):
+    def test_all_hands_from_the_players_perspective(self):
+        wins = {"グー": "チョキ", "チョキ": "パー", "パー": "グー"}
+        for index, santa in enumerate(wins):
+            for player in wins:
+                with patch("play_requests.random.randrange", return_value=index):
+                    reply = janken_reply(f"サンタもん、じゃんけん、{player}！")
+                self.assertIn("ぼくは" + santa, reply)
+                expected = ("あいこ" if player == santa else
+                            "きみの勝ち" if wins[player] == santa else "ぼくの勝ち")
+                self.assertIn(expected, reply)
+
+    def test_only_an_explicit_hand_starts_a_round(self):
+        for text in ("ジャンケンポン、ちょき", "最初はグー、じゃんけん、ぱー", "じゃんけん僕はぐう"):
+            self.assertIsNotNone(janken_reply(text), text)
+        for text in ("グー", "じゃんけんは好き？", "じゃんけん、パーは出さない", "じゃんけんのルール"):
+            self.assertIsNone(janken_reply(text), text)
+
+    def test_whisper_hand_variants_require_a_game_cue(self):
+        with patch("play_requests.random.randrange", return_value=0):
+            self.assertIn("あいこ", janken_reply("じゃんけん!くー!"))
+            self.assertIn("ぼくの勝ち", janken_reply("サンタモン ジャンケン 初期"))
+        for text in ("初期", "くー！", "じゃんけんの初期設定", "初期設定を教えて"):
+            self.assertIsNone(janken_reply(text))
+
+    def test_voice_and_type_use_same_reply_without_ollama(self):
+        text = "じゃんけん、チョキ"
+        for source in (text, b"mic"):
+            c = Chat()
+            c.request(source)
+            with (patch("santa_chat.Brain") as brain, patch("santa_chat.Thread"),
+                  patch("santa_chat.engine", return_value=nullcontext("test")),
+                  patch("hearing.SpeechDetector"), patch("hearing.Hearing") as hearing,
+                  patch("play_requests.random.randrange", return_value=0),
+                  patch("santa_chat.synthesize", return_value=b"wav") as synth,
+                  patch("santa_chat.convert_voice", return_value=b"pcm"),
+                  patch.object(c.answers, "put", side_effect=lambda item: c.stop.set())):
+                hearing.return_value.transcribe.return_value = text
+                c.think()
+                reply = "ぼくはグー！ぼくの勝ちなのだ！"
+                brain.return_value.reply.assert_not_called()
+                brain.return_value.remember.assert_called_once_with(text, reply)
+                synth.assert_called_once_with("test", 3, reply, 1.09)
 
 
 class TimedPauseTests(unittest.TestCase):

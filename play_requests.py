@@ -1,5 +1,6 @@
 """会話中の短い指示を、音声と文字入力で同じように扱う。"""
 
+import random
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -18,6 +19,30 @@ def request_key(text):
 def light_request(text):
     return bool(re.fullmatch(r"(?:明るさ|あかるさ|光|ひかり)ゲーム"
                              r"(?:(?:を)?(?:開始|スタート|始めて|しよう|やろう))?", request_key(text)))
+
+
+HANDS = ("グー", "チョキ", "パー")
+# The local recognizer sometimes loses the initial voiced consonant of
+# グー or writes チョキ as 初期. Accept these only after a full game cue.
+HAND_INDEX = {
+    "グー": 0, "ぐー": 0, "ぐう": 0, "くー": 0, "クー": 0,
+    "チョキ": 1, "ちょき": 1, "初期": 1,
+    "パー": 2, "ぱー": 2, "ぱあ": 2,
+}
+
+
+def janken_reply(text):
+    key = request_key(text)
+    match = re.fullmatch(
+        r"(?:最初はグー)?(?:じゃんけん|ジャンケン|じゃん拳)(?:ぽん|ポン)?"
+        r"(?:(?:僕|ぼく|私|わたし)は)?(.+)", key)
+    if not match or match[1] not in HAND_INDEX:
+        return None
+    player = HAND_INDEX[match[1]]
+    santa = random.randrange(len(HANDS))
+    # Each hand beats the one that follows it, including paper vs rock.
+    result = ("あいこ", "ぼくの勝ち", "きみの勝ち")[(player - santa) % 3]
+    return f"ぼくは{HANDS[santa]}！{result}なのだ！"
 
 
 class LightGame:
