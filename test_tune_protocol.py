@@ -27,7 +27,7 @@ def wire(payload=SILENCE, flags=1, level=0):
 
 def connect(identity=b"SANTAMON4 tune=1 score=0 id=51"):
     stream = io.BytesIO()
-    stream.readline = lambda: identity + b"\r\n"
+    stream.read_until = lambda end, size: (identity + b"\r\n")[:size]
     stream.reset_input_buffer = lambda: None
     with patch("board.serial.Serial", return_value=stream), patch("board.time.sleep"):
         board = Board("TEST")

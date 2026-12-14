@@ -12,9 +12,10 @@ from board import Board, FIRST_QUIP, HEADER, MAGIC, NAMES, convert_voice
 
 def port(*lines):
     stream = Mock()
-    stream.readline.side_effect = lines or (b"SANTAMON4 id=51\r\n",)
+    reports = iter(lines or (b"SANTAMON4 id=51\r\n",))
     stream.write.side_effect = len
-    stream.read_until.return_value = b"\nVOICE\n"
+    stream.read_until.side_effect = lambda end, size: (
+        next(reports)[:size] if end == b"\n" else b"\nVOICE\n")
     stream.read.return_value = b">"
     return stream
 
@@ -58,6 +59,16 @@ class ConnectionTests(unittest.TestCase):
                 self.assertEqual(stream.write.call_args_list,
                                  [call(b"-"), call(b"?"), call(b"?"), call(b"+")])
                 self.assertEqual(stream.timeout, .035)
+
+    def test_bound_identity_reads_to_firmware_buffer(self):
+        report = b"SANTAMON4 tune=1 ".ljust(255, b"x") + b"\n"
+        self.assertTrue(connect(port(report)).mimic)
+        overlong = report[:-1] + b"x" * 8192 + b"\n"
+        stream = port(overlong, overlong)
+        with self.assertRaisesRegex(OSError, "機種情報"):
+            connect(stream)
+        self.assertEqual(stream.read_until.call_args_list, [call(b"\n", size=256)] * 2)
+        stream.close.assert_called_once_with()
 
     def test_unknown_or_truncated_identity_releases_port_after_one_retry(self):
         for line in (b"SANTAMON40 id=1\n", b"SANTAMON4 id=51", b""):
@@ -136,7 +147,7 @@ class VoiceTests(unittest.TestCase):
     def setUp(self):
         self.stream = port()
         self.board = connect(self.stream)
-        self.stream.write.reset_mock()
+        self.stream.reset_mock()
         self.stream.timeout = .075
         self.audio = b"a" * 1024 + b"b" * 1024
 
