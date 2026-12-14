@@ -54,3 +54,25 @@ class DemoTests(unittest.TestCase):
         c.update(voice)
         c.update(self.frame)
         self.assertEqual(c.manual_audio, voice.audio)
+
+    def test_replay_reuses_audio_without_new_jobs_or_playback_during_capture(self):
+        c = self.chat
+        c.speak(b"wav", b"pcm")
+        c.resume()
+        self.command("listen")
+        self.command("replay_reply")
+        self.assertIsNotNone(c.manual_audio)
+        c.board.send_voice.assert_called_once()
+        self.command("cancel_listen")
+        self.command("speaker", "pc")
+        with patch("santa_chat.Thread") as thread:
+            self.command("replay_reply")
+            self.assertTrue(c.pc_talking)
+            with patch("santa_chat.winsound.PlaySound") as sound:
+                thread.call_args.kwargs["target"]()
+                self.assertEqual(sound.call_args.args[0], b"wav")
+        self.assertTrue(c.jobs.empty())
+        self.command("clear")
+        self.assertIsNone(c.last_spoken)
+        self.command("replay_reply")
+        self.assertFalse(c.busy)

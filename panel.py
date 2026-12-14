@@ -75,6 +75,7 @@ class _Panel:
                                   GOLD, PINE)
         self.listen.grid(row=0, column=1, padx=p(10))
         self.listen_held = False
+        root.bind("<F7>", lambda _: self.commands.put(("replay_reply", None)))
         root.bind("<KeyPress-F8>", self.listen_press)
         root.bind("<KeyRelease-F8>", self.listen_release)
         root.bind("<Escape>", lambda _: self.commands.put(("cancel_listen", None)), add="+")
