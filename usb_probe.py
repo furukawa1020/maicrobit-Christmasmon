@@ -73,14 +73,42 @@ def microphone(stream):
     return False, summary + "静かな場所でマイクに近づいて再測定してください。"
 
 
+def melody(stream):
+    # Query a previous result. Starting the 'D' test would overwrite the user's score.
+    _, data = query(stream, b"i", (b"MELODY",))
+    try:
+        phase = int(data["phase"])
+        result = int(data["test"])
+        peak, render = int(data["max_us"]), int(data["render_us"])
+        notes = [int(note) for note in data["notes"].split(",")] if data["notes"] else []
+        if (phase not in range(4) or result not in (-1, 0, 1) or min(peak, render) < 0
+                or any(key not in range(40, 85) for key in notes)):
+            raise ValueError
+    except (KeyError, ValueError):
+        return False, "無音テストの結果を読み取れません。最新版のHEXを確認してください。"
+    if phase:
+        return False, "鼻歌の処理中です。数秒待ってもう一度照会してください。"
+    if not result:
+        return False, "無音テストの結果がありません。READMEの実機テスト手順を確認してください。"
+    summary = f"最長処理時間は採譜 {peak} マイクロ秒、合成 {render} マイクロ秒。"
+    if result == 1 and notes == [55, 59, 62, 67]:
+        return True, "無音テストの4音が一致しました。" + summary
+    return False, f"無音テスト失敗。test={result}、期待値 [55, 59, 62, 67]、実測 {notes}。" + summary
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--mic", action="store_true", help="マイクの音量としきい値を数値で確認します。")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mic", action="store_const", const=microphone, dest="probe",
+                       help="マイクの音量としきい値を数値で確認します。")
+    modes.add_argument("--melody", action="store_const", const=melody, dest="probe",
+                       help="既に実行した無音テストの結果を照合します。楽譜は変更しません。")
+    parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
     try:
         port = selected_port()
         with closing(serial.Serial(port, 115200, timeout=.4, write_timeout=1)) as stream:
-            ok, detail = microphone(stream) if args.mic else features(stream)
+            ok, detail = args.probe(stream)
     except serial.SerialException:
         print("USBポートを使用できません。会話画面やシリアル端末を閉じ、接続を確認してください。")
         return 1
