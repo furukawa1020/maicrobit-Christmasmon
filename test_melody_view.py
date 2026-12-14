@@ -1,6 +1,7 @@
 """Synthetic board telemetry only. All Tk windows stay withdrawn."""
 
 from queue import Queue
+from types import SimpleNamespace
 import tkinter as tk
 import unittest
 from unittest.mock import patch
@@ -43,6 +44,39 @@ class ViewerTests(unittest.TestCase):
         windows = patch.object(tk, "Toplevel", hidden)
         windows.start()
         self.addCleanup(windows.stop)
+
+    def test_score_shortcuts(self):
+        panel, view = self.panel, self.view
+        panel.update_board(self.data)
+        panel.mimic.invoke()
+        space, replay = SimpleNamespace(keysym="space"), SimpleNamespace(keysym="R")
+        self.assertTrue(view.window.bind("<KeyPress-r>"))
+        self.assertTrue(view.start.bind("<KeyPress-space>"))
+
+        def press_twice(key):
+            self.assertEqual(view.shortcut(key), "break")
+            view.shortcut(key)
+            view.release(key)
+
+        press_twice(space)
+        press_twice(replay)
+        self.assertTrue(self.commands.empty())  # mic off and no score
+        data = dict(self.data, mic=True, has_score=True)
+        panel.update_board(data)
+        press_twice(space)
+        self.assertEqual(self.commands.get_nowait(), ("mimic", True))
+        for phase in (1, 2):
+            panel.update_board(dict(data, tune=dict(phase=phase, notes=[], frame=0)))
+            press_twice(replay)
+            press_twice(space)
+            self.assertEqual(self.commands.get_nowait(), ("mimic", False))
+        panel.update_board(data)
+        press_twice(replay)
+        self.assertEqual(self.commands.get_nowait(), ("reprise", True))
+        panel.update_board({})
+        press_twice(space)
+        press_twice(replay)
+        self.assertTrue(self.commands.empty())
 
     def test_controls_and_score(self):
         self.panel.update_board(dict(self.data, mimic=False))
