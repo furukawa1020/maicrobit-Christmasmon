@@ -48,7 +48,8 @@ class ViewerTests(unittest.TestCase):
     def finish_song(self, notes):
         data = dict(self.data, has_score=True)
         self.panel.update_board(data)
-        self.panel.mimic.invoke()
+        if self.view.window is None:
+            self.panel.mimic.invoke()
         sheet = self.view.sheet
         sheet.winfo_width = lambda: 940
         sheet.winfo_height = lambda: 520
@@ -121,6 +122,55 @@ class ViewerTests(unittest.TestCase):
             view.select_note(SimpleNamespace(x=5, y=5))
             view.save.invoke()
             write.assert_called_with(midi_file(original(notes)))
+
+    @patch("score_player.MidiPort")
+    def test_space_and_stop_end_preview_without_starting_recording(self, port):
+        data = self.finish_song([(0, 75, 60)])
+        view = self.view
+        space = SimpleNamespace(keysym="space")
+        for mic in (False, True):
+            self.panel.update_board(dict(data, mic=mic))
+            view.preview.invoke()
+            self.assertTrue(view.player.playing)
+            view.shortcut(space)
+            view.release(space)
+            self.assertFalse(view.player.playing)
+            view.preview.invoke()
+            view.stop.invoke()
+            self.assertFalse(view.player.playing)
+            self.assertTrue(self.commands.empty())
+
+    @patch("score_player.MidiPort")
+    def test_preview_stops_on_user_action_new_attempt_and_close(self, port):
+        data = self.finish_song([(0, 10, 60), (12, 14, 62)])
+        view = self.view
+        self.click_note(1)
+        view.preview.invoke()
+        self.assertTrue(view.player.playing)
+        self.assertEqual(view.player.active, {1})
+        self.assertEqual(port.return_value.send.call_args.args[0], b"\x90\x3e\x50")
+        view.preview.invoke()
+        self.assertFalse(view.player.playing)
+        view.preview.invoke()
+        self.panel.update_board(dict(data, tune=dict(phase=1, hz=0, notes=[], frame=0)))
+        self.assertFalse(view.player.playing)
+        view.preview.invoke()
+        self.assertEqual(port.call_count, 2)
+        self.finish_song([(0, 10, 64)])
+        view.preview.invoke()
+        view.close()
+        self.assertFalse(view.player.playing)
+        self.assertEqual(port.return_value.close.call_count, 3)
+        self.assertTrue(self.commands.empty())
+
+    @patch("melody_view.messagebox.showerror")
+    @patch("score_player.MidiPort", side_effect=OSError)
+    def test_unavailable_midi_device_keeps_save_enabled(self, port, error):
+        self.finish_song([(0, 10, 60)])
+        self.view.preview.invoke()
+        error.assert_called_once()
+        self.assertFalse(self.view.player.playing)
+        self.assertEqual(self.view.save["state"], "normal")
 
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
