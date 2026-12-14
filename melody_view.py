@@ -164,6 +164,13 @@ class MelodyView:
             return "サンタもんの歌声", "本体のスピーカーで歌っているよ。" + key
         if self.phase == 1:
             return "鼻歌を聞いているよ", "最長 5 秒。歌い終わって少し静かにすると、まねするよ。"
+        if self.notes and self.panel.board.get("has_score"):
+            # Summarise the original score, before transposing it for playback.
+            keys = [midi for _, _, midi in self.notes]
+            low, high = min(keys), max(keys)
+            extent = name(low) if low == high else f"{name(low)} 〜 {name(high)}"
+            mic = "" if self.panel.board.get("mic") else "マイクはオフです。"
+            return "聞き取った鼻歌", f"音域　{extent}　　{mic}R キーでもう一度再生できます。"
         if not self.panel.board.get("mic"):
             return "マイクはオフだよ", "聞き取りには本体のマイクをオンにしてね。"
         if self.failed:
