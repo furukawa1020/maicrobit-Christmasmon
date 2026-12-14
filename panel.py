@@ -226,6 +226,8 @@ class _Panel:
     def typing(self, event):
         # Japanese IME composition can leave the entry temporarily empty.
         self.last_key = monotonic()
+        if event and (event.char or event.keysym in ("BackSpace", "Delete", "Kanji", "Process")):
+            self.commands.put(("typing", self.last_key))
 
     def can_show_melody(self):
         focus = self.root.focus_get()

@@ -1,6 +1,7 @@
 """Panel interactions with a withdrawn Tk window and synthetic telemetry."""
 
 from queue import Queue
+from types import SimpleNamespace
 import tkinter as tk
 import unittest
 from unittest.mock import patch
@@ -78,6 +79,15 @@ class PanelTests(unittest.TestCase):
             if data.get("mic"):
                 self.assertEqual(self.commands.get_nowait(), ("listen", None))
             self.assertTrue(self.commands.empty())
+
+    def test_entry_only_pauses_chatter_for_editing_keys(self):
+        with patch("panel.monotonic", return_value=123.5):
+            self.panel.typing(SimpleNamespace(char="", keysym="Left"))
+            self.panel.typing(SimpleNamespace(char="さ", keysym="s"))
+            self.panel.typing(SimpleNamespace(char="", keysym="Delete"))
+        for _ in range(2):
+            self.assertEqual(self.commands.get_nowait(), ("typing", 123.5))
+        self.assertTrue(self.commands.empty())
 
     def test_f8_respects_disabled_state_and_only_toggles_once_per_press(self):
         p = self.panel
