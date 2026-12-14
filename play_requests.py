@@ -11,6 +11,27 @@ class TimedPause:
     seconds: int
 
 
+@dataclass(frozen=True)
+class ChatterInterval:
+    minimum: int
+
+
+def interval_request(text):
+    key = request_key(text)
+    match = re.fullmatch(r"(?:自動おしゃべり|独り言)の?間隔を?"
+                         r"(長く|ゆっくり|普通に|元に|[0-9一二三四五六七八九十]+秒に)"
+                         r"(?:して|戻して)(?:ください|ね)?", key)
+    if not match:
+        return None
+    mode = match[1]
+    if mode in ("元に", "普通に"):
+        return ChatterInterval(0)
+    if mode in ("長く", "ゆっくり"):
+        return ChatterInterval(10)
+    seconds = short_number(mode[:-2])
+    return ChatterInterval(seconds if seconds and 3 <= seconds <= 60 else -1)
+
+
 def request_key(text):
     key = re.sub(r"[\s、。!！,.♪〜～]+", "", unicodedata.normalize("NFKC", text))
     return re.sub(r"^(?:ねえ|ねぇ)?(?:(?:サンタ|さんた)(?:もん|モン|さん))?", "", key)
