@@ -88,6 +88,101 @@ class BrainTests(unittest.TestCase):
         self.bot.reply("ありがとう")
         self.assertFalse(self.bot.last_error)
 
+    def test_slow_warmup_uses_synthetic_prompt_and_separate_deadline(self):
+        self.bot.reply("ありがとう")
+        self.result.read.return_value = b'{"done":true,"done_reason":"length"}'
+        self.assertTrue(self.bot.warmup())
+        self.http.assert_called_with("127.0.0.1", 11434, timeout=180)
+        payload = json.loads(self.connection.request.call_args.args[2])
+        self.assertEqual(payload["options"]["num_predict"], 1)
+        self.assertEqual(len(payload["messages"]), 2)
+        self.assertNotIn("ありがとう", payload["messages"][1]["content"])
+        self.result.read.return_value = json.dumps({"message": {"content": "赤が好きなのだ。"}}).encode()
+        self.assertEqual(self.bot.reply("何色が好き？"), "赤が好きなのだ。")
+        self.http.assert_called_with("127.0.0.1", 11434, timeout=4)
+        turns = json.loads(self.connection.request.call_args.args[2])["messages"]
+        self.assertEqual(len(turns), 4)
+        self.assertEqual(turns[1]["content"], "ありがとう")
+
+    def test_warmup_accepts_instant_replies_but_no_second_request(self):
+        with patch.object(self.bot, "_request") as request:
+            def during_load(*args, **kwargs):
+                self.assertFalse(self.bot.warmup())
+                self.assertIn("準備中", self.bot.reply("何色が好き？"))
+                self.assertIn("準備中", self.bot.last_error)
+                self.assertIn("ごきげん", self.bot.reply("どんな気分？", "機嫌はごきげん。"))
+                self.assertFalse(self.bot.last_error)
+                return {"done": True}
+            request.side_effect = during_load
+            self.assertTrue(self.bot.warmup())
+            request.assert_called_once()
+        self.assertIn("鈴の音", self.bot.reply("何色が好き？"))
+        self.assertFalse(self.bot.last_error)
+
+    def test_service_errors_have_different_recovery_steps(self):
+        self.result.status = 404
+        self.bot.reply("何色が好き？")
+        self.assertIn("ollama pull " + self.bot.model, self.bot.last_error)
+        self.result.status = 503
+        self.bot.reply("何色が好き？")
+        self.assertIn("HTTP 503", self.bot.last_error)
+        self.connection.getresponse.side_effect = ConnectionRefusedError("secret")
+        self.bot.reply("何色が好き？")
+        self.assertIn("起動", self.bot.last_error)
+        self.assertNotIn("secret", self.bot.last_error)
+        self.assertEqual(self.connection.close.call_count, 3)
+
+    def test_incomplete_and_oversized_replies_do_not_enter_history(self):
+        msg = {"content": "途中で切れた文"}
+        for raw in (b'[]', b'{}', b'not json', b'{"message":{"content":42}}',
+                    json.dumps({"message": msg, "done": False}).encode(),
+                    json.dumps({"message": msg, "done_reason": "length"}).encode(),
+                    json.dumps({"message": msg, "error": "secret"}).encode(),
+                    json.dumps({"message": msg}).encode().ljust(32769)):
+            with self.subTest(size=len(raw)):
+                self.result.read.return_value = raw
+                self.assertNotIn("途中で切れた文", self.bot.reply("何色が好き？"))
+                self.assertIn("もう一度", self.bot.last_error)
+                self.assertNotIn("secret", self.bot.last_error)
+        self.result.read.return_value = json.dumps({"message": {"content": "赤なのだ。"}}).encode()
+        self.assertEqual(self.bot.reply("何色が好き？"), "赤なのだ。")
+        self.assertFalse(self.bot.last_error)
+        self.assertEqual(len(json.loads(self.connection.request.call_args.args[2])["messages"]), 2)
+
+    @patch("brain.Thread")
+    @patch("brain.monotonic")
+    def test_reconnect_after_failed_warmup_is_throttled_and_unique(self, clock, thread):
+        clock.return_value = 1
+        self.connection.getresponse.side_effect = ConnectionRefusedError()
+        self.assertFalse(self.bot.warmup())
+        clock.return_value = 5
+        self.bot.reply("どんな飾りにしよう？")
+        self.assertIn("起動", self.bot.last_error)
+        self.assertIn("やっほー", self.bot.reply("こんにちは"))
+        self.http.assert_called_once()
+        thread.assert_not_called()
+        clock.return_value = 6
+        self.bot.reply("何色が好き？")
+        self.assertIn("準備中", self.bot.last_error)
+        self.bot.reply("どんな雪が好き？")
+        self.bot.clear()
+        self.assertFalse(self.bot.warmup())
+        thread.return_value.start.assert_called_once()
+        self.connection.getresponse.side_effect = TimeoutError()
+        self.assertFalse(thread.call_args.kwargs["target"]())
+        self.bot.reply("何色が好き？")
+        self.assertIn("TimeoutError", self.bot.last_error)
+        clock.return_value = 11
+        self.bot.reply("もうできた？")
+        self.assertEqual(thread.return_value.start.call_count, 2)
+        self.connection.getresponse.side_effect = None
+        self.result.read.return_value = b'{"done":true}'
+        self.assertTrue(thread.call_args.kwargs["target"]())
+        self.result.read.return_value = json.dumps({"message": {"content": "雪なのだ。"}}).encode()
+        self.assertEqual(self.bot.reply("白いものは？"), "雪なのだ。")
+        self.assertFalse(self.bot.last_error)
+        self.assertEqual(len(json.loads(self.connection.request.call_args.args[2])["messages"]), 2)
+
     def test_physical_sensors(self):
         context = "機嫌は目が回る。チップ温度は24度。明るさは128/255。磁場は50マイクロテスラ。振られた回数は3回。"
         for question, expected in [

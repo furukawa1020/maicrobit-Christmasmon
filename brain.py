@@ -6,6 +6,8 @@ from http.client import HTTPConnection, HTTPException
 import json
 import re
 import unicodedata
+from threading import Lock, Thread
+from time import monotonic
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -130,6 +132,10 @@ def _spoken(content):
     return text
 
 
+class _ServiceError(ValueError):
+    """A status message we compose locally, safe to display in the chat."""
+
+
 class Brain:
     """Keep only three exchanges in memory. No shell, redirects or cloud tools."""
 
@@ -137,6 +143,10 @@ class Brain:
 
     def __init__(self, timeout=25):
         self.timeout = timeout
+        self._state = Lock()
+        self._warming = False
+        self._retry_at = 0
+        self._connection_error = ""
         self.clear()
 
     def clear(self):
@@ -146,33 +156,94 @@ class Brain:
     def remember(self, question, response):
         self._turns.append((question[:220], response))
 
-    def _request(self, messages):
+    def _request(self, messages, *, warming=False):
         payload = {
             "model": self.model,
             "messages": messages,
             "think": False,
             "stream": False,
             "keep_alive": "10m",
-            "options": {"temperature": 0.65, "num_ctx": 2048, "num_predict": 100},
+            "options": {"temperature": 0.65, "num_ctx": 2048, "num_predict": 1 if warming else 100},
         }
-        conn = HTTPConnection("127.0.0.1", 11434, timeout=self.timeout)
+        conn = HTTPConnection("127.0.0.1", 11434, timeout=180 if warming else self.timeout)
         try:
             conn.request("POST", "/api/chat", json.dumps(payload).encode(),
                          {"Content-Type": "application/json"})
-            result = conn.getresponse()
-            if result.status != 200:
-                raise ValueError(f"Ollama HTTP {result.status} ({self.model})")
-            return json.loads(result.read(32768))
+            response = conn.getresponse()
+            if response.status == 404:
+                raise _ServiceError(f"モデルを確認してください。未導入なら ollama pull {self.model} を実行してください。")
+            if response.status != 200:
+                raise _ServiceError(f"Ollama が応答できません（HTTP {response.status}）。少し待ってからもう一度試してください。")
+            data = response.read(32769)
+            if len(data) > 32768:
+                raise ValueError("oversized response")
+            result = json.loads(data)
+            if (not isinstance(result, dict) or result.get("error")
+                    or result.get("done", True) is not True):
+                raise ValueError("incomplete response")
+            return result
         finally:
             conn.close()
 
+    def _failure(self, error):
+        if isinstance(error, _ServiceError):
+            return str(error)
+        if not isinstance(error, OSError):
+            return "返事を読み取れませんでした。短い質問でもう一度試してください。"
+        if isinstance(error, TimeoutError):
+            message = "返事の待ち時間を超えました（TimeoutError）。少し待って、もう一度話しかけてください。"
+        else:
+            message = "Ollama に接続できません。PCでOllamaを起動して、もう一度話しかけてください。"
+        with self._state:
+            self._connection_error = message
+            self._retry_at = monotonic() + 5
+        return message
+
     def warmup(self) -> bool:
-        """Optionally preload from a worker thread without adding a conversation turn."""
+        """Reserve the model once, without blocking sensor queries or greetings."""
+        with self._state:
+            if self._warming or monotonic() < self._retry_at:
+                return False
+            self._warming = True
+            self._retry_at = 0
+        return self._prepare()
+
+    def _prepare(self):
+        # Exercise the first token as well as loading the weights. No user
+        # input or session history is sent, and this turn is never remembered.
         try:
-            result = self._request([])
-            return isinstance(result, dict) and result.get("done") is True
-        except (OSError, HTTPException, ValueError):
+            result = self._request([{"role": "system", "content": PERSONA},
+                                    {"role": "user", "content": "あいさつして。"}], warming=True)
+            return result.get("done") is True
+        except (OSError, HTTPException, ValueError) as error:
+            self._failure(error)
             return False
+        finally:
+            with self._state:
+                self._warming = False
+
+    def _available(self):
+        preparing = "Qwen3 を準備中です。少し待って、もう一度話しかけてください。"
+        with self._state:
+            if self._warming:
+                self.last_error = preparing
+                return False
+            if not self._retry_at:
+                return True
+            if monotonic() < self._retry_at:
+                self.last_error = self._connection_error
+                return False
+            # Reserve one retry. Never replay the question that failed.
+            self._warming = True
+            self._retry_at = 0
+        self.last_error = preparing
+        try:
+            Thread(target=self._prepare, daemon=True).start()
+        except RuntimeError:
+            with self._state:
+                self._warming = False
+            self.last_error = "会話アプリを再起動してください。"
+        return False
 
     def reply(self, text: str, context: str = "") -> str:
         self.last_error = ""
@@ -182,18 +253,21 @@ class Brain:
         turns = self._turns
         answer = _instant(text, context)
         if not answer:
+            if not self._available():
+                return "お話の準備中なのだ。ちょっと待ってね！"
             messages = [{"role": "system", "content": PERSONA + "\n本体の様子：" + context[:160]}]
             for question, response in turns:
                 messages.append({"role": "user", "content": question})
                 messages.append({"role": "assistant", "content": response})
             messages.append({"role": "user", "content": text})
             try:
-                content = self._request(messages)["message"]["content"]
-                if not isinstance(content, str):
-                    raise ValueError("Ollama の応答形式を確認してください")
+                result = self._request(messages)
+                content = result["message"]["content"]
+                if not isinstance(content, str) or result.get("done_reason") == "length":
+                    raise ValueError("invalid or truncated reply")
                 answer = _spoken(content)
             except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
-                self.last_error = f"{type(error).__name__} {error}"
+                self.last_error = self._failure(error)
                 return "うーん、今はちょっと考えがまとまらないのだ。"
         self.remember(text, answer)
         return answer
