@@ -172,6 +172,22 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(self.view.player.playing)
         self.assertEqual(self.view.save["state"], "normal")
 
+    @patch("score_player.MidiPort")
+    def test_arrangement_speed_is_shared_by_preview_and_save(self, port):
+        self.finish_song([(0, 10, 60)])
+        view = self.view
+        view.preview.invoke()
+        view.arrange.speed_menu.invoke(0)
+        self.assertFalse(view.player.playing)
+        self.assertIn("50%", view.arrange.summary.get())
+        with patch.object(view.player, "play") as play:
+            view.preview.invoke()
+            self.assertEqual(play.call_args.args[1], 50)
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="test.mid"), \
+             patch("melody_view.Path.write_bytes") as write:
+            view.save.invoke()
+            self.assertEqual(write.call_args.args[0][26:29], bytes.fromhex("0f4240"))
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
