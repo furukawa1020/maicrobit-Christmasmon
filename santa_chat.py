@@ -550,6 +550,10 @@ class Chat:
             if now >= self.listen_until or len(self.manual_audio) >= self.manual_limit:
                 self.end_listen(submit=True)
             return
+        if frame.flags & 8:
+            # Thinking frames contain padding, not microphone samples.
+            self.phrases.reset()
+            return
         if (not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None
                 or now < self.auto_listen_after):
             return
