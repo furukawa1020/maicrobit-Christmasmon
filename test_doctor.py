@@ -158,6 +158,30 @@ class CommandTests(unittest.TestCase):
         for check in self.checks.values():
             check.assert_not_called()
 
+    def test_json_success_has_stable_keys_and_no_extra_output(self):
+        with redirect_stdout(self.output):
+            code = doctor.main(["--json"])
+        self.assertEqual(code, 0)
+        report = json.loads(self.output.getvalue())
+        self.assertIs(report["ok"], True)
+        self.assertEqual(set(report["checks"]), {"usb", "whisper", "voicevox", "ollama", "songs"})
+        self.assertEqual(report["checks"]["whisper"], {"ok": True, "detail": "recognition 正常"})
+
+    def test_json_has_only_selected_checks_and_matches_failure_code(self):
+        reason = '「モデル」がありません。\n"ollama pull" を確認'
+        self.checks["ollama"].return_value = (False, reason)
+        with redirect_stdout(self.output):
+            code = doctor.main(["--only", "songs", "--json", "--only", "ollama"])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(self.output.getvalue()), {
+            "ok": False,
+            "checks": {
+                "songs": {"ok": True, "detail": "songs 正常"},
+                "ollama": {"ok": False, "detail": reason},
+            },
+        })
+        self.checks["usb"].assert_not_called()
+
 
 class DoctorTests(unittest.TestCase):
     @patch("board.serial.Serial")
