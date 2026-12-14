@@ -141,16 +141,22 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--only", action="append", choices=checks,
                         help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")
+    parser.add_argument("--json", action="store_true", help="全体と各項目の診断結果をJSONで出力します。")
     args = parser.parse_args(argv)
 
-    print("実演前チェック（マイク・スピーカー・モデルの実動作は対象外）")
-    passed = True
+    if not args.json:
+        print("実演前チェック（マイク・スピーカー・モデルの実動作は対象外）")
+    results = {}
     for key, (title, check) in checks.items():
         if args.only and key not in args.only:
             continue
         ok, detail = check()
-        print(f"[{'OK' if ok else '要確認'}] {title}  {detail}")
-        passed &= ok
+        results[key] = {"ok": ok, "detail": detail}
+        if not args.json:
+            print(f"[{'OK' if ok else '要確認'}] {title}  {detail}")
+    passed = all(result["ok"] for result in results.values())
+    if args.json:
+        print(json.dumps({"ok": passed, "checks": results}))
     return 0 if passed else 1
 
 
