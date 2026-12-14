@@ -19,6 +19,13 @@ BELLS = Carol("b", "ジングルベル",
               "ジングルベル　ジングルベル　星の空\nそりに乗りこみ　ぼくも飛ぶのだ！", b"j")
 
 
+_BELLS_NAME = r"(?:ジングルベル|じんぐるべる|jinglebells?)"
+_SPARK_NAME = r"(?:スパクガレジの星|すぱくがれじのほし|(?:サンタ|さんた)(?:もん|モン)の歌|テマソング)"
+_TITLE = rf"(?:{_BELLS_NAME}|{_SPARK_NAME})"
+REPEAT_PATTERN = r"(?:もう(?:一|1)(?:回|かい|度|ど)|もういっ(?:回|かい)|もういち(?:度|ど)|もっかい)"
+_ENCORE = rf"(?:{REPEAT_PATTERN}|アンコル|同じ(?:曲|歌))"
+
+
 class Repertoire:
     def __init__(self):
         self.last = None
@@ -29,15 +36,22 @@ class Repertoire:
         key = re.sub(r"^(?:ねえ|ねぇ|おい)?(?:(?:さんた|サンタ)(?:もん|モン|さん)(?!の))?", "", key)
         key = re.sub("唄|うた|ウタ|謡", "歌", key)
         key = key.replace("歌歌", "歌").replace("歌を歌", "歌")
-        if re.search("ないで|なくて|やめ|止め|しない|いらない|要らない|禁止|歌わず|歌ったら|歌ってる|歌っていた", key):
+        # Only discard a negated title if another known title follows.
+        correction = re.match(rf"{_TITLE}(?:じゃ|では)なくて?", key)
+        if correction:
+            key = key[correction.end():]
+            if not re.match(_TITLE, key):
+                return None
+        if re.search("ないで|なくて|やめ|止め|しない|いらない|要らない|禁止|歌わず|歌ったら|歌ってる|歌っていた(?!だ)", key):
             return None
-        bells = re.search("ジングルベル|じんぐるべる|jinglebells?", key)
-        spark = re.search("スパクガレジの星|すぱくがれじのほし|(?:サンタ|さんた)(?:もん|モン)の歌|テマソング", key)
-        again = self.last and re.fullmatch("もう(?:一|1|いっ)(?:回|かい|度|ど)(?:お願い)?|アンコル|同じ曲", key)
+        bells = re.search(_BELLS_NAME, key)
+        spark = re.search(_SPARK_NAME, key)
+        again = self.last and re.fullmatch(rf"{_ENCORE}(?:お願い(?:します)?)?", key)
         request = re.search(
             r"(?:歌って|歌つて|歌おう|歌いましょう|歌え)(?:みて|みせて|みよう)?"
-            r"(?:下さい|ください|くれ(?:る|ない|ますか|ませんか)?|ほしい|欲しい|"
-            r"もら(?:える|えますか|えませんか|ってもいい)|ちょうだい|お願い(?:します)?)?(?:よ|ね|な|のだ|ですか)?$"
+            r"(?:(?:下さい|ください)(?:ませんか)?|くれ(?:(?:る|ない)(?:かな)?|ますか|ませんか)?|ほしい|欲しい|"
+            r"(?:いただ|頂)け(?:ますか|ませんか)|"
+            r"もら(?:える(?:かな)?|えますか|えませんか|ってもいい)|ちょうだい|お願い(?:します)?)?(?:よ|ね|な|のだ|ですか)?$"
             r"|(?:歌|曲|ソング|ジングルベル|の星)(?:を)?(?:聞かせて|聴かせて|きかせて|聞きたい|聴きたい|流して|お願い|演奏して|かけて)(?:ください|よ|ね|します)?$"
             r"|^(?:なんか|何か|なにか|クリスマスの?|お|サンタもんの)?(?:歌|一曲|1曲|もう一曲|もう1曲|別の曲|違う曲|もういっきょく|ソング)$",
             key)
@@ -49,6 +63,6 @@ class Repertoire:
             self.last = BELLS
         elif spark or "オリジナル" in key:
             self.last = SPARK
-        elif not self.last or not re.search("もう(?:一|1)(?:度|回)", key):
+        elif not self.last or not re.search(_ENCORE, key):
             self.last = BELLS if self.last == SPARK else SPARK
         return self.last

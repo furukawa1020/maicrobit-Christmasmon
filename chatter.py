@@ -6,7 +6,7 @@ import unicodedata
 
 from banter import LINES
 from board import FIRST_QUIP
-from carols import SPARK, BELLS
+from carols import SPARK, BELLS, REPEAT_PATTERN
 
 SONGS = {14: SPARK, 5: BELLS}
 QUIPS = dict(enumerate(LINES.values(), FIRST_QUIP))
@@ -19,17 +19,24 @@ def tune_request(text):
     if re.fullmatch(r"(?:(?:僕|ぼく|私|わたし)の)?(?:(?:鼻歌|はなうた|歌|メロディー?)を?)?"
                     r"(?:まね|真似|マネ)(?:して(?:みて)?|っこ(?:して)?)", key):
         return "mimic"
+    # Route an explicit melody reference before generic song requests.
+    play = r"(?:再生して|歌って|聞かせて|聴かせて|きかせて)"
     if re.fullmatch(r"(?:さっきの|今の)?(?:鼻歌|はなうた|メロディー?)を?"
-                    r"(?:もう(?:1|一)回|もう一度|再生して|歌って)", key):
+                    rf"(?:{REPEAT_PATTERN}{play}?|{play})", key):
         return "reprise"
     return None
 
 
 def mode_request(text):
-    key = unicodedata.normalize("NFKC", text)
+    key = unicodedata.normalize("NFKC", text).lower()
     key = re.sub(r"[\s、。!?！？,.…〜～♪ー]+", "", key)
     key = re.sub(r"^(?:ねえ|ねぇ|おい)?(?:(?:サンタ|さんた)(?:もん|モン|さん))?", "", key)
-    key = re.sub(r"(?:ください|下さい|お願い|ほしい|くれる|くれ|よ|ね)+$", "", key)
+    key = re.sub(r"(?:ください|下さい|お願い(?:します)?|ほしい|くれる|くれ|よ|ね)+$", "", key)
+    switch = re.fullmatch(r"(?:自動)?おしゃべりを?(オン|オフ|on|off)(にして|して|に|で)?", key)
+    if switch:
+        if not switch[2] and text.rstrip().endswith(("?", "？")):
+            return None
+        return switch[1] in ("オン", "on")
     # The beginning of a name can be lost while the speaker is stopping.
     # A complete closing imperative is enough even after a garbled call.
     if re.search(r"(?:静かにして|しずかにして|静かにし[ろて]|黙って|だまって|しゃべらないで|喋らないで)$", key):
@@ -42,7 +49,7 @@ def mode_request(text):
         return False
     if re.fullmatch(r"(?:また|もっと|どんどん|ずっと|勝手に|もう一度|もう1度|いっぱい|自由に)"
                     r"(?:しゃべって|喋って|話して|おしゃべりして|お話し?して)(?:いい|いいよ)?|"
-                    r"(?:自動)?おしゃべり(?:を)?(?:オン|再開|スタート)(?:して)?", key):
+                    r"(?:自動)?おしゃべり(?:を)?(?:再開|スタート)(?:して)?", key):
         return True
     return None
 
