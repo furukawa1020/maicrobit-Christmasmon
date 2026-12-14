@@ -10,6 +10,39 @@ from santa_chat import Chat
 from test_chat import receive, wire
 
 
+class QuizTests(unittest.TestCase):
+    def setUp(self):
+        self.games = Activities()
+        self.choose = patch("play_requests.random.choice", side_effect=lambda questions: questions[0])
+        self.choose.start()
+        self.addCleanup(self.choose.stop)
+
+    def test_choices_only_apply_to_one_pending_question(self):
+        say = self.games.reply
+        self.assertIsNone(say("２番"))
+        self.assertIn("2番、トナカイ", say("クリスマスクイズを出して！"))
+        self.assertIsNone(say("明るさは？"))
+        self.assertIn("どれか", say("4番"))
+        self.assertIn("正解", say("答えは二番です"))
+        self.assertIsNone(say("二番"))
+        say("三択クイズ")
+        self.assertIn("正解", say("トナカイだと思う"))
+        say("3択クイズ")
+        self.assertIn("おしい！答えは2番", say("1番"))
+
+    def test_quiz_and_number_game_never_consume_the_same_answer(self):
+        say = self.games.reply
+        say("数当てゲーム")
+        say("クリスマスクイズ")
+        self.assertIn("トナカイ", say("ギブアップ"))
+        self.assertIsNone(say("5"))
+        say("三択クイズ")
+        with patch("play_requests.random.randint", return_value=13):
+            say("数当てゲーム")
+        self.assertIn("13", say("ギブアップ"))
+        self.assertIsNone(say("1"))
+
+
 class NumberGameTests(unittest.TestCase):
     def test_one_answer_across_questions_and_valid_guesses_only(self):
         games = Activities()
