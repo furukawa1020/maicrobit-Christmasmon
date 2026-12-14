@@ -22,6 +22,7 @@ BELLS = Carol("b", "ジングルベル",
 _BELLS_NAME = r"(?:ジングルベル|じんぐるべる|jinglebells?)"
 _SPARK_NAME = r"(?:スパクガレジの星|すぱくがれじのほし|(?:サンタ|さんた)(?:もん|モン)の歌|テマソング)"
 _TITLE = rf"(?:{_BELLS_NAME}|{_SPARK_NAME})"
+_LYRIC_REQUEST = r"(?:(?:の|っていう|が入った)(?:曲|歌)|を歌って)"
 REPEAT_PATTERN = r"(?:もう(?:一|1)(?:回|かい|度|ど)|もういっ(?:回|かい)|もういち(?:度|ど)|もっかい)"
 _ENCORE = rf"(?:{REPEAT_PATTERN}|アンコル|同じ(?:曲|歌))"
 
@@ -62,6 +63,12 @@ class Repertoire:
         if bells:
             self.last = BELLS
         elif spark or "オリジナル" in key:
+            self.last = SPARK
+        # Use distinctive lines only in requests, after explicit song titles.
+        elif re.match(r"(?:(?:そり|ソリ|橇)に乗り(?:こ|込)み|(?:ぼく|僕)も飛ぶのだ|星の空)"
+                      + _LYRIC_REQUEST, key):
+            self.last = BELLS
+        elif re.match(r"(?:星が(?:ふ|降)る|(?:ぼく|僕)はサンタもん)" + _LYRIC_REQUEST, key):
             self.last = SPARK
         elif not self.last or not re.search(_ENCORE, key):
             self.last = BELLS if self.last == SPARK else SPARK
