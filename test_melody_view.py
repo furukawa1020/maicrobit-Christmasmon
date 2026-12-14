@@ -303,6 +303,25 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(practice.reference)
         self.assertIn("2音", practice.status["text"])
 
+    def test_reference_feedback_displays_worst_timing_and_count_mismatch(self):
+        data = self.finish_song([(0, 10, 60), (15, 10, 62), (30, 15, 64)])
+        practice = self.view.practice
+        practice.toggle.invoke()
+        listening = dict(data, tune=dict(phase=1, notes=[], frame=0))
+        self.panel.update_board(listening)
+        self.finish_song([(0, 10, 60), (20, 10, 62), (30, 15, 64)])
+        status = practice.status["text"]
+        self.assertIn("音程 100%", status)
+        self.assertIn("リズム 83%", status)
+        self.assertIn("2音目の入りが100ms遅い", status)
+        self.panel.update_board(listening)
+        self.finish_song([(0, 10, 60), (20, 10, 62)])
+        status = practice.status["text"]
+        self.assertIn("お手本3音", status)
+        self.assertIn("今回2音", status)
+        self.assertNotIn("リズム", status)
+        self.assertNotIn("遅い", status)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
