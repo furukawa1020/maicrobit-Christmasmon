@@ -10,6 +10,28 @@ from santa_chat import Chat
 from test_chat import receive, wire
 
 
+class NumberGameTests(unittest.TestCase):
+    def test_one_answer_across_questions_and_valid_guesses_only(self):
+        games = Activities()
+        with patch("play_requests.random.randint", return_value=13) as choose:
+            self.assertIsNone(games.reply("十"))
+            self.assertIn("1から20", games.reply("サンタもん、数当てゲーム！"))
+            self.assertIn("大きい", games.reply("１０"))
+            self.assertIsNone(games.reply("気温は何度？"))
+            self.assertIn("小さい", games.reply("二十かな？"))
+            self.assertIn("1から20", games.reply("21"))
+            self.assertIn("3回", games.reply("答えは十三です"))
+            self.assertIsNone(games.reply("13"))
+            choose.assert_called_once_with(1, 20)
+
+    def test_surrender_ends_round_and_discloses_the_number(self):
+        games = Activities()
+        with patch("play_requests.random.randint", return_value=7):
+            games.reply("数あてゲームを始めて")
+        self.assertIn("7", games.reply("ギブアップ"))
+        self.assertIsNone(games.reply("7"))
+
+
 class JankenTests(unittest.TestCase):
     def test_score_counts_each_draw_once_from_the_players_side(self):
         games = Activities()
