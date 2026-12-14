@@ -68,6 +68,37 @@ class ModelTests(unittest.TestCase):
         self.assertTrue(doctor.recognition()[0])
 
 
+class TorchPairTests(unittest.TestCase):
+    @patch("doctor.version")
+    def test_explicit_build_and_version_mismatch(self, version):
+        for other in ("2.9.1+cu130", "2.10.0+cpu", "2.10.0+cu128"):
+            with self.subTest(other=other):
+                version.side_effect = ["2.10.0+cu130", other]
+                ok, detail = doctor.torch_pair()
+                self.assertFalse(ok)
+                self.assertIn(other, detail)
+                self.assertIn("入れ直して", detail)
+
+    @patch("doctor.version")
+    def test_missing_distribution_and_unknown_build(self, version):
+        version.side_effect = ["2.10.0+cu130", doctor.PackageNotFoundError("torchaudio")]
+        ok, detail = doctor.torch_pair()
+        self.assertFalse(ok)
+        self.assertIn("torchaudio", detail)
+        for first in ("2.10.0", "2.10.0+local"):
+            version.side_effect = [first, "2.10.0+cu130"]
+            ok, detail = doctor.torch_pair()
+            self.assertTrue(ok)
+            self.assertIn("判別できません", detail)
+
+    @patch("doctor.version", return_value="2.10.0+cpu")
+    def test_same_pair_via_cli(self, _):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(doctor.main(["--only", "torch"]), 0)
+        self.assertIn("版と種類が一致", output.getvalue())
+
+
 class SongTests(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()

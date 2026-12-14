@@ -2,10 +2,12 @@
 
 import argparse
 from http.client import HTTPConnection, HTTPException
+from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import wave
 from zipfile import BadZipFile, ZipFile
@@ -64,6 +66,35 @@ def recognition():
     vad = all(find_spec(m) is not None for m in ("silero_vad", "onnxruntime", "torchaudio"))
     return True, f"モデルの構成を確認（{names}）。" + (
         "Silero VAD の依存あり。" if vad else "音声検出は音量判定に切り替わる場合があります。")
+
+
+def torch_pair():
+    installed = {}
+    for package in ("torch", "torchaudio"):
+        try:
+            value = version(package)
+        except PackageNotFoundError:
+            return False, f"{package} がありません。requirements.txt の同じ版の組を導入してください。"
+        except (OSError, ValueError):
+            return False, f"{package} の配布情報を読み取れません。仮想環境を確認してください。"
+        if not value:
+            return False, f"{package} のバージョンが不明です。仮想環境を確認してください。"
+        installed[package] = value
+    summary = f"torch {installed['torch']}、torchaudio {installed['torchaudio']}。"
+    releases = set()
+    builds = []
+    for value in installed.values():
+        release, _, local = value.lower().partition("+")
+        releases.add(release)
+        # Only compare explicit build markers. Untagged wheels can use either backend.
+        match = re.match(r"(cpu|cu\d+)(?:[._-]|$)", local)
+        if match:
+            builds.append(match[1])
+    if len(releases) > 1 or len(set(builds)) > 1:
+        return False, summary + "同じ配布元から版とCPU・CUDAの種類が一致する組を入れ直してください。"
+    if len(builds) != 2:
+        return True, summary + "版は一致。CPU・CUDAの種類は判別できません。"
+    return True, summary + "配布情報の版と種類が一致しました。"
 
 
 def voice():
@@ -178,6 +209,7 @@ def main(argv=None):
     defaults = tuple(checks)
     checks["firmware"] = ("配布用HEX", firmware)
     checks["clips"] = ("収録セリフ", clips)
+    checks["torch"] = ("Torchの組み合わせ", torch_pair)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--only", action="append", choices=checks,
                         help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")
