@@ -41,6 +41,7 @@ class MelodyView:
         self.notes = ()
         self.failed = False
         self.center = None
+        self.selected = None
 
     def update_board(self, data):
         tune = data.get("tune") or {}
@@ -57,6 +58,8 @@ class MelodyView:
         elif phase == 3:
             self.failed = True
             self.notes = ()
+        if not self.editable():
+            self.selected = None
         if started and self.window is None and self.panel.can_show_melody():
             self.show()
         elif self.window is not None:
@@ -101,8 +104,23 @@ class MelodyView:
         self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
         self.sheet.pack(fill="both", expand=True)
         self.sheet.bind("<Configure>", self.draw)
+        self.sheet.bind("<Button-1>", self.select_note)
         self.controls = None
         self.buttons()
+
+    def editable(self):
+        board = self.panel.board
+        return bool(self.phase == 0 and self.notes and board.get("mimic") and board.get("has_score"))
+
+    def select_note(self, event):
+        if not self.editable():
+            return
+        x, y = event.x, event.y
+        # The text label can cover an entire short note. Hit-test the line below it.
+        items = self.sheet.find_overlapping(x-2, y-2, x+2, y+2)
+        self.selected = next((int(tag[5:]) for item in reversed(items)
+                              for tag in self.sheet.gettags(item) if tag.startswith("note:")), None)
+        self.draw()
 
     def shortcut(self, event):
         key = event.keysym.lower()
@@ -168,12 +186,16 @@ class MelodyView:
         if self.phase == 1:
             return "鼻歌を聞いているよ", "最長 5 秒。歌い終わって少し静かにすると、まねするよ。"
         if self.notes and self.panel.board.get("has_score"):
+            if self.selected is not None:
+                start, duration, key = self.notes[self.selected]
+                return (f"{self.selected+1} 音目　{name(key)}",
+                        f"開始 {start/FPS:.2f} 秒　長さ {duration/FPS:.2f} 秒　空白をクリックして戻る")
             # Summarise the original score, before transposing it for playback.
             keys = [midi for _, _, midi in self.notes]
             low, high = min(keys), max(keys)
             extent = name(low) if low == high else f"{name(low)} 〜 {name(high)}"
             mic = "" if self.panel.board.get("mic") else "マイクはオフです。"
-            return "聞き取った鼻歌", f"音域　{extent}　　{mic}R キーでもう一度再生できます。"
+            return "聞き取った鼻歌", f"音域　{extent}　　{mic}R キーで再生。音符をクリックで詳細。"
         if not self.panel.board.get("mic"):
             return "マイクはオフだよ", "聞き取りには本体のマイクをオンにしてね。"
         if self.failed:
@@ -257,15 +279,15 @@ class MelodyView:
             pos = x(i * FPS)
             canvas.create_line(pos, top, pos, bottom, fill="#c1d6cb")
             label(pos, bottom+20*scale, f"{i} 秒", 15, PINE)
-        for start, duration, midi in notes:
+        for index, (start, duration, midi) in enumerate(notes):
             a, b = x(start), x(start+duration)
             active = playing and start <= frame < start+duration
-            color = RED if active else GREEN
+            color = RED if active or index == self.selected else GREEN
             if playing and start > frame:
                 color = "#507e70"
             radius = max(1, min(row*0.43, (b-a-3)/2))
             canvas.create_line(a+radius+1, y(midi), b-radius-1, y(midi),
-                               width=2*radius, capstyle="round", fill=color)
+                               width=2*radius, capstyle="round", fill=color, tags=(f"note:{index}",))
             if row >= 15*scale and b-a > 52*scale:
                 label((a+b)/2, y(midi), NAMES[(midi+shift) % 12], 13, WHITE, bold=True)
         if self.phase in (1, 2):

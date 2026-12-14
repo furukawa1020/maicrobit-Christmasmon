@@ -45,6 +45,41 @@ class ViewerTests(unittest.TestCase):
         windows.start()
         self.addCleanup(windows.stop)
 
+    def finish_song(self, notes):
+        data = dict(self.data, has_score=True)
+        self.panel.update_board(data)
+        self.panel.mimic.invoke()
+        sheet = self.view.sheet
+        sheet.winfo_width = lambda: 940
+        sheet.winfo_height = lambda: 520
+        tune = dict(phase=2, notes=notes, shift=0, frame=0)
+        self.panel.update_board(dict(data, tune=tune))
+        self.panel.update_board(data)
+        return data
+
+    def click_note(self, index):
+        sheet = self.view.sheet
+        left, y, right, _ = sheet.coords(f"note:{index}")
+        self.view.select_note(SimpleNamespace(x=(left+right)/2, y=y))
+
+    def test_inspect_original_note(self):
+        data = self.finish_song([(0, 25, 60), (27, 1, 61)])
+        view = self.view
+        self.assertTrue(view.sheet.bind("<Button-1>"))
+        self.click_note(0)
+        self.assertIn("ド4", view.caption(0)[0])
+        self.click_note(1)
+        title, detail = view.caption(0)
+        self.assertIn("ド♯4", title)
+        self.assertIn("開始 0.54 秒", detail)
+        self.assertIn("長さ 0.02 秒", detail)
+        view.select_note(SimpleNamespace(x=5, y=5))
+        self.assertIsNone(view.selected)
+        self.click_note(1)
+        self.panel.update_board(dict(data, tune=dict(phase=1, hz=0, notes=[], frame=0)))
+        self.assertIsNone(view.selected)
+        self.assertTrue(self.commands.empty())
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
