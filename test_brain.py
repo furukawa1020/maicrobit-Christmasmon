@@ -213,6 +213,19 @@ class BrainTests(unittest.TestCase):
             with self.subTest(question=question):
                 self.assertIn("鈴の音", self.bot.reply(question, context))
 
+    def test_room_temperature_is_not_the_chip_reading(self):
+        context = "チップ温度は-3度。"
+        for question in ("気温は？", "今の室温は何度ですか？", "部屋の温度を教えて", "外は何度？"):
+            with self.subTest(question=question):
+                answer = self.bot.reply(question, context)
+                self.assertIn("測れない", answer)
+                self.assertNotIn("-3", answer)
+        for question in ("チップの温度は？", "本体の温度", "いま何度？"):
+            self.assertIn("チップの温度は-3度", self.bot.reply(question, context))
+        self.assertIn("測れない", self.bot.reply("チップの温度は？", "本体は未接続。"))
+        self.http.assert_not_called()
+        self.assertIn("鈴の音", self.bot.reply("室温と気温の違いは？", context))
+
     def test_no_redirect_or_invalid_response(self):
         for status, body in [(307, b""), (404, b""), (200, b"{}"), (200, b"not json")]:
             self.result.status = status
