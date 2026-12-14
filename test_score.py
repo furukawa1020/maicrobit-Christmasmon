@@ -91,6 +91,22 @@ class PlaybackTests(unittest.TestCase):
 
 
 class ArrangementTests(unittest.TestCase):
+    def test_quantization_keeps_dense_notes_and_allows_shifting_earlier(self):
+        source = original([(12, 1, 60), (13, 1, 61), (14, 1, 62)])
+        # Placing the first note at its nearest grid point would push both
+        # followers much too late. The least-squares fit starts one cell earlier.
+        result = arrange(source, grid=125)
+        self.assertEqual([(n.start, n.end) for n in result], [(125, 250), (250, 375), (375, 500)])
+        self.assertEqual(arrange(result, grid=125), result)
+        self.assertEqual(arrange([], grid=250), [])
+
+    def test_grid_handles_a_full_score_of_short_repeated_notes(self):
+        source = original([(i, 1, 63) for i in range(36)])
+        result = arrange(source, grid=250, reverse=True)
+        self.assertEqual([n.source for n in result], list(reversed(range(36))))
+        self.assertEqual([n.start for n in result], [i*250 for i in range(36)])
+        self.assertTrue(all(n.end-n.start == 250 for n in result))
+
     def test_retrograde_reverses_gaps_without_changing_durations(self):
         score = original([(1, 2, 60), (6, 4, 62), (11, 3, 70)])
         backwards = arrange(score, reverse=True)

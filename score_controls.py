@@ -2,7 +2,7 @@
 
 import tkinter as tk
 
-from score import arrange
+from score import PPQ, arrange
 
 
 class ArrangementMenu(tk.Menubutton):
@@ -26,6 +26,12 @@ class ArrangementMenu(tk.Menubutton):
             self.key_menu.add_radiobutton(label=label, value=key, variable=self.key,
                                           columnbreak=key in (-4, 5), command=self.update_summary)
         self.menu.add_cascade(label="キー", menu=self.key_menu)
+        self.grid = tk.IntVar(self, 0)
+        self.grid_menu = tk.Menu(self.menu, tearoff=False)
+        for label, grid in (("補正なし", 0), ("16分音符", PPQ//4), ("8分音符", PPQ//2)):
+            self.grid_menu.add_radiobutton(label=label, value=grid, variable=self.grid,
+                                           command=self.update_summary)
+        self.menu.add_cascade(label="拍にそろえる", menu=self.grid_menu)
         self.reverse = self.option("逆行（終わりから）")
         self.refresh()
 
@@ -35,12 +41,15 @@ class ArrangementMenu(tk.Menubutton):
         return enabled
 
     def apply(self, notes):
-        return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get())
+        return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get(),
+                       grid=self.grid.get())
 
     def refresh(self):
         settings = [f"{self.speed.get()}%"]
         if self.key.get():
             settings.append(f"{self.key.get():+d} 半音")
+        if self.grid.get():
+            settings.append(f"{4*PPQ//self.grid.get()}分")
         if self.reverse.get():
             settings.append("逆行")
         self.summary.set("　".join(settings))

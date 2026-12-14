@@ -220,6 +220,18 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(view.player.playing)
         self.assertEqual(view.arrangement()[0].key, 60)
 
+    def test_quantization_can_be_switched_off_again(self):
+        self.finish_song([(1, 7, 60), (15, 8, 65)])
+        view = self.view
+        menu = view.arrange.grid_menu
+        menu.invoke("16分音符")
+        self.assertEqual([(n.start, n.end) for n in view.arrangement()], [(0, 125), (250, 500)])
+        self.assertIn("16分", view.arrange.summary.get())
+        menu.invoke("8分音符")
+        self.assertEqual(view.arrangement()[0].end, 250)
+        menu.invoke("補正なし")
+        self.assertEqual(view.arrangement()[0].start, 20)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

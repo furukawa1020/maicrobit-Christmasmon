@@ -30,9 +30,34 @@ def phrase(notes, selection=None):
     return [n._replace(start=n.start-offset, end=n.end-offset) for n in score[first:last+1]]
 
 
-def arrange(notes, semitones=0, reverse=False):
+def quantize(score, step):
+    """Snap to a grid, minimizing total squared timing error across the phrase."""
+    # Subtract one mandatory cell for each finished note. Now all we need is a
+    # nondecreasing sequence of boundaries. Pool adjacent blocks whose average
+    # times run backwards, so a cluster of short notes can shift *both* ways.
+    blocks = []
+    for index, note in enumerate(score):
+        for offset, tick in ((index, note.start), (index+1, note.end)):
+            total, count = tick - offset*step, 1
+            while blocks and blocks[-1][0]*count > total*blocks[-1][1]:
+                previous, size = blocks.pop()
+                total += previous
+                count += size
+            blocks.append((total, count))
+
+    boundaries = []
+    for total, count in blocks:
+        cell = max(0, round(total / (count*step)))
+        boundaries.extend([cell]*count)
+    return [note._replace(start=(boundaries[2*i]+i)*step, end=(boundaries[2*i+1]+i+1)*step)
+            for i, note in enumerate(score)]
+
+
+def arrange(notes, semitones=0, reverse=False, grid=0):
     # The board reports MIDI keys 40-84, so ±1 octave stays well inside 0-127.
     score = [n._replace(key=n.key + semitones) for n in notes]
+    if grid:
+        score = quantize(score, grid)
     if reverse and score:
         # Reflect the sounding phrase, keeping the count-in at the front.
         axis = score[0].start + score[-1].end
