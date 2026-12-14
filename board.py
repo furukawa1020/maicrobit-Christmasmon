@@ -14,6 +14,7 @@ from banter import LINES
 HEADER = struct.Struct("<4sHBBBbBB6h4H")
 MAGIC = b"ZD2~"
 SIZE = HEADER.size + 160
+REPORT_LIMIT = 256  # link.h tx buffer, including line ending
 NAMES = ["クリスマスの挨拶", "プレゼントが落ちそう", "雪がキラキラ", "空飛ぶそり",
          "星のベルのプレゼント", "ジングルベル", "目が回るのだ", "振りすぎなのだ",
          "なでなで", "仲直り", "呼んだのだ？", "うんうん、それで？", "おやすみ",
@@ -161,12 +162,12 @@ class Board:
             raise
 
     def _identify(self):
-        # A timed-out readline can still contain a plausible model prefix.
+        # Bound both total read time and bytes if a different image streams binary data.
         self.io.timeout = .4
         for _ in range(2):
             self.io.reset_input_buffer()
             self._write(b"?", "機種情報の要求")
-            line = self.io.readline()
+            line = self.io.read_until(b"\n", size=REPORT_LIMIT)
             fields = line.split()
             if (line.endswith(b"\n") and len(fields) >= 2 and
                     fields[0] in (b"SANTAMON4", b"SANTAMON3", b"ZUNDA2")):
