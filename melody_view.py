@@ -1,13 +1,16 @@
 """Display the score and playhead reported by the micro:bit, without recording audio."""
 
 from math import log2
+from pathlib import Path
 import tkinter as tk
+from tkinter import filedialog, messagebox
+
+from score import FPS, midi_file, original
 
 
 PINE, GREEN, MINT = "#10473e", "#18705c", "#abe9cd"
 SNOW, GOLD, WHITE, RED = "#f6f7f1", "#ffd485", "#ffffff", "#ae3940"
 NAMES = ("ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ")
-FPS = 50
 SECONDS = 5
 
 
@@ -101,6 +104,11 @@ class MelodyView:
         for button in (self.start, self.stop, self.replay, self.full):
             button.bind("<KeyPress-space>", self.shortcut)
         win.bind("<FocusOut>", lambda event: self.held_keys.clear())
+        self.tools = tk.Frame(win, bg=SNOW, padx=p(18))
+        self.tools.pack(side="bottom", fill="x")
+        self.save = panel.button(self.tools, "MIDI 保存", self.save_score)
+        self.save.pack(side="left")
+        self.save.bind("<KeyPress-space>", self.shortcut)
         self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
         self.sheet.pack(fill="both", expand=True)
         self.sheet.bind("<Configure>", self.draw)
@@ -111,6 +119,20 @@ class MelodyView:
     def editable(self):
         board = self.panel.board
         return bool(self.phase == 0 and self.notes and board.get("mimic") and board.get("has_score"))
+
+    def save_score(self):
+        if not self.editable():
+            return
+        # Take a snapshot before the modal dialog starts another Tk event loop.
+        data = midi_file(original(self.notes))
+        path = filedialog.asksaveasfilename(parent=self.window, title="鼻歌をMIDIで保存",
+                                           filetypes=[("MIDI", "*.mid")], defaultextension=".mid",
+                                           initialfile="サンタもんの鼻歌.mid")
+        if path:
+            try:
+                Path(path).write_bytes(data)
+            except OSError as exc:
+                messagebox.showerror("MIDI 保存", f"保存できませんでした。\n{exc}", parent=self.window)
 
     def select_note(self, event):
         if not self.editable():
@@ -165,6 +187,7 @@ class MelodyView:
         if self.controls == controls:
             return False
         self.controls = controls
+        self.save.configure(state="normal" if self.editable() else "disabled")
         busy = self.phase in (1, 2)
         self.start.configure(text="聞き取り開始" if mic or not ready else "マイクをオン")
         for btn, enabled, color in ((self.start, ready and not busy, GREEN),
