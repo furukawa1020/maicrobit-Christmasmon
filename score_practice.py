@@ -26,6 +26,32 @@ def pitch_match(reference, attempt):
     return round(100 * (worst-row[-1]) / worst)
 
 
+def rhythm_feedback(reference, attempt):
+    """Compare boundaries in the singer's tempo, omitting the count-in."""
+    count = len(reference)
+    if count != len(attempt) or count < 2:
+        return f"音数　お手本{count}音・今回{len(attempt)}音"
+    target_span = reference[-1].end - reference[0].start
+    sung_span = attempt[-1].end - attempt[0].start
+    deviations = []
+    for i, (ref, sung) in enumerate(zip(reference, attempt), 1):
+        for edge, before, after in (("入り", ref.start, sung.start), ("終わり", ref.end, sung.end)):
+            projected = (before - reference[0].start) * sung_span / target_span
+            delay = after - attempt[0].start - round(projected)
+            deviations.append((delay, i, edge))
+
+    # First onset and last release are fixed by normalization. Judge the rest
+    # relative to the average span per note, including rests between notes.
+    delays = deviations[1:-1]
+    mean_error = sum(abs(delay) for delay, _, _ in delays) / len(delays)
+    if not mean_error:
+        return "リズム 100%"
+    score = min(99, max(0, round(100 * (1 - mean_error * count / sung_span))))
+    delay, index, edge = max(delays, key=lambda item: abs(item[0]))
+    timing = "遅い" if delay > 0 else "早い"
+    return f"リズム {score}%　{index}音目の{edge}が{abs(delay)}ms{timing}"
+
+
 class Practice(tk.Frame):
     """Keep one reference score only while this window and board stay connected."""
 
@@ -64,6 +90,5 @@ class Practice(tk.Frame):
         if not self.attempted or not self.score:
             return f"お手本 {len(self.reference)}音　次の鼻歌は違うキーで歌ってもいいよ。"
         match = pitch_match(self.reference, self.score)
-        if match is None:
-            return "お手本とくらべるには2音以上で歌ってね。"
-        return f"音程 {match}%"
+        timing = rhythm_feedback(self.reference, self.score)
+        return timing if match is None else f"音程 {match}%　{timing}"

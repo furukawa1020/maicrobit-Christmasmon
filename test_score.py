@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from score import accompaniment, arrange, delta, events, midi_file, Note, original, phrase
 from score_player import MidiPort, Preview
-from score_practice import pitch_match
+from score_practice import pitch_match, rhythm_feedback
 
 
 class FileTests(unittest.TestCase):
@@ -161,6 +161,19 @@ class AccompanimentTests(unittest.TestCase):
 
 
 class PracticeTests(unittest.TestCase):
+    def test_whole_tempo_and_leading_delay_do_not_affect_rhythm(self):
+        song = original([(3, 10, 60), (18, 10, 62), (33, 15, 64)])
+        slower = original([(1, 20, 50), (31, 20, 52), (61, 30, 54)])
+        self.assertEqual(rhythm_feedback(song, slower), "リズム 100%")
+        self.assertEqual(rhythm_feedback(slower, song), "リズム 100%")
+
+    def test_early_release_in_attempt_milliseconds(self):
+        song = original([(0, 10, 60), (15, 10, 62), (30, 15, 64)])
+        shorter = original([(0, 10, 60), (15, 7, 62), (30, 15, 64)])
+        self.assertIn("2音目の終わりが60ms早い", rhythm_feedback(song, shorter))
+        self.assertIn("音数", rhythm_feedback(song, song[:1]))
+        self.assertIn("音数", rhythm_feedback(song, []))
+
     def tune(self, keys):
         return original([(i*10, 8, key) for i, key in enumerate(keys)])
 
