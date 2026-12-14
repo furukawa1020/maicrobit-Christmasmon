@@ -1,10 +1,11 @@
 """Spoken Japanese requests, with no microphone or synthesis engine."""
 
+import random
 import unittest
 from unittest.mock import patch
 
 from carols import BELLS, SPARK, Repertoire
-from chatter import mode_request, tune_request
+from chatter import QUIPS, Rotation, mode_request, tune_request
 
 
 class CommandTests(unittest.TestCase):
@@ -68,6 +69,22 @@ class CommandTests(unittest.TestCase):
         for phrase in ("鼻歌をもう一回歌わないで", "もう一回歌って", "ジングルベルを歌って"):
             self.assertIsNone(tune_request(phrase))
         self.assertEqual(tune_request("鼻歌をまねして"), "mimic")
+
+    def test_questions_and_callouts_leave_room_for_a_reply(self):
+        with patch("chatter.random", random.Random(14)):
+            rotation = Rotation()
+            previous_prompt = False
+            for _ in range(12):
+                clips = []
+                while len(clips) < len(QUIPS):
+                    clip = rotation.next_clip()
+                    text = QUIPS.get(clip, "")
+                    is_prompt = "？" in text or "言ってね" in text
+                    self.assertFalse(previous_prompt and is_prompt)
+                    previous_prompt = is_prompt
+                    if clip in QUIPS:
+                        clips.append(clip)
+                self.assertCountEqual(clips, QUIPS.keys())
 
     def test_chatter_switches_require_a_command(self):
         for phrase in ("自動おしゃべりをオフにして", "おしゃべりをOFFにしてください",

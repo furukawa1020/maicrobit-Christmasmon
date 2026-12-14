@@ -63,19 +63,33 @@ class Rotation:
         self.until_song = 2
         self.song = 14
 
+    def _refill(self):
+        # Reserve distinct slots after statements so the listener gets a turn,
+        # including across the boundary between two runs through the quips.
+        prompts, lines = [], []
+        for clip, text in QUIPS.items():
+            if "？" in text or "言ってね" in text:
+                prompts.append(clip)
+            else:
+                lines.append(clip)
+        random.shuffle(lines)
+        if self.previous is None:
+            lines.remove(FIRST_QUIP)
+            lines.insert(0, FIRST_QUIP)
+        elif lines[0] == self.previous:
+            lines.reverse()
+        slots = random.sample(range(1, len(lines) + 1), len(prompts))
+        for index, prompt in sorted(zip(slots, prompts), reverse=True):
+            lines.insert(index, prompt)
+        self.remaining = lines[::-1]
+
     def next_clip(self):
         if not self.until_song:
             self.until_song = random.choice((2, 3))
             clip, self.song = self.song, 5 if self.song == 14 else 14
             return clip
         if not self.remaining:
-            self.remaining = list(QUIPS)
-            random.shuffle(self.remaining)
-            if self.previous is None:
-                self.remaining.remove(FIRST_QUIP)
-                self.remaining.append(FIRST_QUIP)
-            elif self.remaining[-1] == self.previous:
-                self.remaining.reverse()
+            self._refill()
         self.until_song -= 1
         self.previous = self.remaining.pop()
         return self.previous
