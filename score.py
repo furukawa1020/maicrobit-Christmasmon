@@ -55,9 +55,14 @@ def delta(ticks):
     return bytes(reversed(parts))
 
 
-def midi_file(notes):
+def tempo(speed):
+    """Microseconds per quarter note at a selected percentage of the original speed."""
+    return round(TEMPO * 100 / speed)
+
+
+def midi_file(notes, speed=100):
     """Return one format-0 track, including the leading and intermediate rests."""
-    track = bytearray(b"\x00\xff\x51\x03" + TEMPO.to_bytes(3, "big"))
+    track = bytearray(b"\x00\xff\x51\x03" + tempo(speed).to_bytes(3, "big"))
     previous = 0
     for event in events(notes):
         track.extend(delta(event.tick - previous))

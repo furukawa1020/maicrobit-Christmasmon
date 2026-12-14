@@ -5,7 +5,7 @@ import ctypes
 import sys
 from time import monotonic
 
-from score import events
+from score import PPQ, events, tempo
 
 
 class MidiPort:
@@ -40,13 +40,14 @@ class Preview:
     def playing(self):
         return self.port is not None
 
-    def play(self, notes):
+    def play(self, notes, speed=100):
         self.stop()
         try:
             self.port = MidiPort()
         except OSError:
             self.failed()
             return
+        self.ms_per_tick = tempo(speed) / (PPQ * 1000)
         self.pending = deque(events(notes))
         self.start = monotonic()
         self.advance()
@@ -55,7 +56,7 @@ class Preview:
         self.timer = None
         elapsed = round((monotonic() - self.start) * 1000)
         while self.pending:
-            delay = self.pending[0].tick - elapsed
+            delay = round(self.pending[0].tick * self.ms_per_tick) - elapsed
             if delay > 0:
                 self.timer = self.root.after(delay, self.advance)
                 self.changed()

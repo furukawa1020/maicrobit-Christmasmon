@@ -64,6 +64,21 @@ class PlaybackTests(unittest.TestCase):
         failed.assert_not_called()
 
     @patch("score_player.MidiPort")
+    @patch("score_player.monotonic", return_value=0)
+    def test_tempo_changes_durations_and_not_notes(self, clock, port):
+        notes = original([(0, 15, 67)])
+        baseline = midi_file(notes)
+        for speed, expected in ((50, 600), (75, 400), (100, 300), (125, 240), (150, 200)):
+            root = Mock()
+            player = Preview(root, Mock(), Mock())
+            player.play(notes, speed)
+            self.assertEqual(root.after.call_args.args[0], expected)
+            data = midi_file(notes, speed)
+            self.assertEqual(data[29:], baseline[29:])
+            self.assertEqual(round(int.from_bytes(data[26:29], "big") * .0006), expected)
+            player.stop()
+
+    @patch("score_player.MidiPort")
     def test_stop_after_output_error(self, port):
         port.return_value.send.side_effect = OSError
         root, changed, failed = Mock(), Mock(), Mock()

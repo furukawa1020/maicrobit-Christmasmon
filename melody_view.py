@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from score import FPS, midi_file, phrase
+from score_controls import ArrangementMenu
 from score_player import Preview
 
 
@@ -114,6 +115,12 @@ class MelodyView:
         for button in (self.preview, self.save):
             button.pack(side="left", padx=(0, p(9)))
             button.bind("<KeyPress-space>", self.shortcut)
+        self.arrange = ArrangementMenu(self.tools, panel, self.player.stop)
+        self.arrange.pack(side="left", padx=(0, p(9)))
+        self.arrange.bind("<KeyPress-space>", self.shortcut)
+        summary = panel.label(self.tools, "", 10, GREEN, True)
+        summary.configure(textvariable=self.arrange.summary)
+        summary.pack(side="left", fill="x", expand=True)
         self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
         self.sheet.pack(fill="both", expand=True)
         self.sheet.bind("<Configure>", self.draw)
@@ -134,7 +141,7 @@ class MelodyView:
         if self.player.playing:
             self.player.stop()
         elif self.editable():
-            self.player.play(phrase(self.notes, self.selection()))
+            self.player.play(phrase(self.notes, self.selection()), self.arrange.speed.get())
 
     def preview_changed(self):
         if self.window is not None:
@@ -150,7 +157,7 @@ class MelodyView:
         if not self.editable():
             return
         # Take a snapshot before the modal dialog starts another Tk event loop.
-        data = midi_file(phrase(self.notes, self.selection()))
+        data = midi_file(phrase(self.notes, self.selection()), self.arrange.speed.get())
         path = filedialog.asksaveasfilename(parent=self.window, title="鼻歌をMIDIで保存",
                                            filetypes=[("MIDI", "*.mid")], defaultextension=".mid",
                                            initialfile="サンタもんの鼻歌.mid")
@@ -231,7 +238,7 @@ class MelodyView:
         if self.controls == controls:
             return False
         self.controls = controls
-        for button in (self.save, self.preview):
+        for button in (self.save, self.preview, self.arrange):
             button.configure(state="normal" if self.editable() else "disabled")
         busy = self.phase in (1, 2)
         self.start.configure(text="聞き取り開始" if mic or not ready else "マイクをオン")
