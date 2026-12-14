@@ -37,3 +37,48 @@ def wish_reply(key, wishes):
         wishes.append(item)
         return f"{item}をリストに入れたのだ！"
     return None
+
+
+class ChristmasStory:
+    """One opening, two paths and four endings. Unrelated questions can interrupt."""
+
+    scenes = {
+        "start": ("スパークガレージの星が消えたのだ！森と屋根、どっちを探す？",
+                  ((r"(?:森|もり)", "forest"), (r"(?:屋根|やね)", "roof"))),
+        "forest": ("森の奥で星が迷子なのだ。鈴と歌、どっちで呼ぶ？",
+                   ((r"(?:鈴|すず)(?:を鳴らす)?", "bell"), (r"(?:歌|うた)(?:を歌う)?", "song"))),
+        "roof": ("屋根の先に星が引っかかったのだ！そりとはしご、どっちで助ける？",
+                 ((r"(?:そり|ソリ|橇)", "sleigh"), (r"(?:はしご|ハシゴ|梯子)", "ladder"))),
+    }
+    endings = {
+        "bell": "ちりん！鈴の音を追って、星がぼくの帽子に帰ってきたのだ。",
+        "song": "きみの歌に星がハモったのだ！森じゅうの木がツリーになったよ。",
+        "sleigh": "そりで星をすくったのだ！そのまま天の川までひとっ飛び！",
+        "ladder": "きみがはしごを支えて、ぼくが星を取ったのだ！ツリーに飾ろう。",
+    }
+
+    def __init__(self):
+        self.scene = None
+
+    def reply(self, key):
+        if re.fullmatch(r"(?:(?:クリスマス|サンタもん)の|選べる)(?:物語|お話|おはなし)"
+                        r"(?:を?(?:聞かせて|きかせて|始めて|して|読んで)(?:ください|ね)?)?", key):
+            self.scene = "start"
+            return self.scenes[self.scene][0]
+        if not self.scene:
+            return None
+        if re.fullmatch(r"(?:物語|お話|おはなし)(?:は|を)?(?:やめて|おしまい|終わり|中止して)", key):
+            self.scene = None
+            return "お話はここまでなのだ。また遊ぼうね！"
+        prompt, choices = self.scenes[self.scene]
+        if key in ("お話の続き", "物語の続き", "どっちだっけ", "選択肢を教えて"):
+            return prompt
+        for index, (word, target) in enumerate(choices):
+            if (key in (("1番", "一番"), ("2番", "二番"))[index]
+                    or re.fullmatch(word + r"(?:で|にする|へ行く|に行く|を探す|を使う|がいい|だよ)?", key)):
+                if target in self.endings:
+                    self.scene = None
+                    return self.endings[target]
+                self.scene = target
+                return self.scenes[target][0]
+        return None
