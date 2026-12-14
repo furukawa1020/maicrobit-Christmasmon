@@ -98,6 +98,10 @@ def convert_voice(wav):
     rate, data = wavfile.read(io.BytesIO(wav))
     if rate != 24000 or data.ndim != 1:
         raise ValueError("24kHz mono WAV が必要です")
+    if data.dtype.kind != "i" or data.dtype.itemsize != 2:
+        raise ValueError("16ビット符号付きPCMのWAVが必要です")
+    if not data.size:
+        raise ValueError("WAVに音声データがありません")
     x = signal.resample_poly(data.astype(float) / 32768, 125, 384)
     x = signal.sosfilt(signal.butter(2, 235, "high", fs=7812.5, output="sos"), x)
     power = signal.fftconvolve(x*x, np.ones(512)/512, mode="same")
