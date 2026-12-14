@@ -475,7 +475,10 @@ class Chat:
                 self.started_live = True
             elif self.started_live or now > self.live_until:
                 self.resume()
-        if self.busy or not frame.mic or frame.playing or now < self.resume_at:
+        # F8 is an explicit request. Only automatic recognition needs the
+        # post-playback delay that prevents the board hearing itself.
+        if (self.busy or not frame.mic or frame.playing or
+                (self.manual_audio is None and now < self.resume_at)):
             self.phrases.reset()
             return
         # Only the explicit button bypasses the automatic speech detector.
