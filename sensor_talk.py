@@ -1,6 +1,8 @@
 """本体の測定値について、会話の生成モデルを通さずに答える。"""
 
 from dataclasses import dataclass
+from decimal import Decimal
+import operator
 import re
 
 
@@ -40,3 +42,28 @@ def pair_reply(key, context):
     if first == second:
         return first.describe(context) + "。"
     return first.describe(context) + "。" + second.describe(context) + "。"
+
+
+_COMPARISONS = {
+    "以上": operator.ge, "以下": operator.le, "未満": operator.lt,
+    "より低い": operator.lt, "より高い": operator.gt,
+    "超えた": operator.gt, "超えてる": operator.gt, "超えている": operator.gt,
+}
+
+
+def threshold_reply(key, context):
+    match = re.fullmatch(
+        rf"({_NAME})は?(マイナス|[-−])?([0-9]+(?:\.[0-9]+)?)(度|回|マイクロテスラ)?"
+        rf"(?:を)?({'|'.join(_COMPARISONS)})(?:なの|の)?", key)
+    if not match:
+        return None
+    name, sign, number, unit, comparison = match.groups()
+    sensor = _BY_NAME[name]
+    if unit and unit != sensor.unit:
+        return None
+    value = sensor.read(context)
+    if value is None:
+        return f"今は{sensor.label}を測れないのだ。"
+    limit = Decimal(("-" if sign else "") + number)
+    verdict = "うん" if _COMPARISONS[comparison](value, limit) else "ううん"
+    return f"{verdict}、{sensor.label}は{value}{sensor.unit}なのだ。"
