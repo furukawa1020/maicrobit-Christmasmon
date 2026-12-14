@@ -98,7 +98,25 @@ def ollama():
     return True, f"{Brain.model} を一覧で確認しました。"
 
 
-def _song_problem(path):
+def _signal_problem(wav):
+    # Catch a silent or constant signal and flat-topped peaks. A single peak is OK.
+    first = None
+    changed = False
+    clipped = 0
+    while block := wav.readframes(4096):
+        for value, in struct.iter_unpack("<h", block):
+            if first is None:
+                first = value
+            changed |= value != first
+            clipped = clipped + 1 if value in (-32768, 32767) else 0
+            if clipped >= 8:
+                return "振幅が8サンプル以上連続で上限または下限に達しています"
+    if not changed:
+        return "無音または一定値です"
+    return None
+
+
+def _wav_problem(path, *, check_signal=False):
     try:
         with wave.open(str(path), "rb") as wav:
             if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (24000, 1, 2):
@@ -110,6 +128,9 @@ def _song_problem(path):
             wav.setpos(count - 1)
             if len(wav.readframes(1)) != 2:
                 return "音声データが途中で切れています"
+            if check_signal:
+                wav.rewind()
+                return _signal_problem(wav)
     except FileNotFoundError:
         return "ファイルがありません"
     except (OSError, EOFError, wave.Error, struct.error, RuntimeError):
@@ -121,12 +142,28 @@ def songs():
     problems = []
     for song in (SPARK, BELLS):
         path = SONG_DIR / (song.stem + ".wav")
-        problem = _song_problem(path)
+        problem = _wav_problem(path)
         if problem:
             problems.append(f"「{song.title}」（voices/{path.name}）{problem}。")
     if problems:
         return False, "".join(problems) + "該当するWAVを復元してください。"
     return True, "2曲のWAVを確認しました（24kHz・モノラル・16ビットPCM）。"
+
+
+def clips():
+    from banter import LINES as quips
+    from make_voice import LINES as lines
+
+    problems = []
+    for folder, names in ((SONG_DIR, lines), (SONG_DIR / "banter", quips)):
+        for name in names:
+            path = folder / (name + ".wav")
+            problem = _wav_problem(path, check_signal=True)
+            if problem:
+                problems.append(f"{path.relative_to(SONG_DIR).as_posix()} は{problem}。")
+    if problems:
+        return False, "".join(problems) + "該当する音声を復元または再合成してください。"
+    return True, f"操作用のセリフ{len(lines)}本、独り言{len(quips)}本を確認しました。"
 
 
 def main(argv=None):
@@ -140,6 +177,7 @@ def main(argv=None):
     # Checks for preparing a release are opt-in for a normal conversation demo.
     defaults = tuple(checks)
     checks["firmware"] = ("配布用HEX", firmware)
+    checks["clips"] = ("収録セリフ", clips)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--only", action="append", choices=checks,
                         help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")

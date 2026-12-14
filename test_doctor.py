@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
+import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -113,6 +114,30 @@ class SongTests(unittest.TestCase):
         ok, detail = doctor.songs()
         self.assertFalse(ok)
         self.assertIn("途中", detail)
+
+    def write_signal(self, path, values):
+        with wave.open(str(path), "wb") as wav:
+            wav.setparams((1, 2, 24000, 0, "NONE", ""))
+            wav.writeframes(struct.pack(f"<{len(values)}h", *values))
+
+    @patch("make_voice.LINES", {"hello": None, "shake1": None})
+    @patch("banter.LINES", {"hey": None})
+    def test_clip_quality_reports_all_problems_including_chunk_boundary(self):
+        (self.root / "banter").mkdir()
+        self.write_signal(self.root / "hello.wav", [0] * 4096)
+        self.write_signal(self.root / "banter/hey.wav", [0] * 4092 + [-32768] * 8)
+        ok, detail = doctor.clips()
+        self.assertFalse(ok)
+        self.assertIn("hello.wav は無音", detail)
+        self.assertIn("shake1.wav はファイルがありません", detail)
+        self.assertIn("banter/hey.wav は振幅", detail)
+
+    @patch("make_voice.LINES", {"hello": None})
+    @patch("banter.LINES", {})
+    def test_isolated_peak_does_not_fail_clip_check(self):
+        self.write_signal(self.root / "hello.wav", [0, 32767, 0, -32768, 0])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(doctor.main(["--only", "clips"]), 0)
 
 
 class CommandTests(unittest.TestCase):
