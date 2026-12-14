@@ -84,15 +84,13 @@ USB給電でも電池ボックスでも動きます。マイクは声や音の�
 
 ## 入れ直すとき
 
-会話画面を閉じてUSBで接続し、エクスプローラーの **MICROBIT** ドライブに下記のいずれか1つをコピーします。背面の書き込みランプが点滅している間は、USBを抜かずに待ってください。コピーすると、その時点で本体に入っているプログラムが置き換わります。
+配布版の [zunda-santa-v2.hex](zunda-santa-v2.hex) は鼻歌機能を含む **micro:bit V2 専用** のファームウェアです。書き込むと本体のプログラムが置き換わります。元のプログラムに戻したい場合は、そのHEXファイルをあらかじめ手元に保管してください。
 
-- [zunda-santa-v2.hex](zunda-santa-v2.hex) で鼻歌対応版を入れ直せます。micro:bit V2 専用です。
-- [backup/santamon-before-mimic.hex](backup/santamon-before-mimic.hex) は鼻歌機能を追加する前の最大音量版です。
-- [backup/santamon-standard.hex](backup/santamon-standard.hex) で音量を上げる前の自動おしゃべり版に戻せます。
-- [backup/santamon-songs.hex](backup/santamon-songs.hex) は自動おしゃべりを追加する前の歌えるサンタもんです。
-- [backup/zunda-santa-chat.hex](backup/zunda-santa-chat.hex) は歌を追加する前のずんだサンタ会話版です。
-- [backup/zunda-santa-v1.hex](backup/zunda-santa-v1.hex) は前回の6セリフ版です。こちらもmicro:bit V2 専用です。
-- [backup/original.hex](backup/original.hex) で今回の書き込み前の状態に戻せます。この本体専用のバックアップなので、手元で保管してください。
+1. 会話画面を閉じ、micro:bit をUSBで接続します。
+2. エクスプローラーで **MICROBIT** ドライブに `zunda-santa-v2.hex` をコピーします。
+3. 背面の書き込みランプの点滅が終わるまで、USBを抜かずに待ちます。
+
+旧版や元のプログラムを入れ直すときは、手元に保存した対応するHEXファイルを同じ手順でコピーします。`backup/` は個人用の保管場所で、GitHubの配布内容には含まれません。
 
 ## セリフを変えたいとき
 
@@ -112,31 +110,56 @@ USB給電でも電池ボックスでも動きます。マイクは声や音の�
 
 LEDと反応の切り替えは [santa.c](santa.c)、振り判定は [motion.h](motion.h)、センサーは [sensor.h](sensor.h) と [extra.h](extra.h)、マイクは [mic.h](mic.h) にあります。会話の性格や即答は [brain.py](brain.py)、声の聞き取りは [hearing.py](hearing.py)、画面は [panel.py](panel.py) です。
 
-別のPCでビルドする場合は Python 3.11 と `python -m pip install numpy scipy ziglang==0.14.1` が必要です。音声の再合成にはVOICEVOXを使います。インストール先が異なる場合は環境変数 `VOICEVOX_ENGINE_EXE` にエンジンの `run.exe` を指定します。
+HEXを自分でビルドする場合は、下記の仮想環境に追加で `.\.venv\Scripts\python.exe -m pip install ziglang==0.14.1` を実行します。上記の `python` はその仮想環境の `.\.venv\Scripts\python.exe` を使ってください。音声の再合成にはVOICEVOXを使います。インストール先が異なる場合は環境変数 `VOICEVOX_ENGINE_EXE` にエンジンの `run.exe` を指定します。
 
 ## 会話アプリを別のWindows PCに移すとき
 
-このPCでは準備済みです。別のPCでは Python 3.11、VOICEVOX と Ollama を入れ、プロジェクトのフォルダーで次を実行します。初回のみモデルのダウンロードが必要です。
+Python 3.11（Tk対応）、VOICEVOX、Ollama を用意します。プロジェクトのフォルダーで PowerShell を開いて、[会話アプリ用の依存パッケージ](requirements.txt) をインストールします。CPU版でも使えます。CUDAを使う場合は、使用するGPUに対応する同じ配布元の `torch` と `torchaudio`（ともに 2.10.0）を仮想環境に先に入れてください。
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install numpy==2.3.5 scipy pyserial openai-whisper==20250625 silero-vad==6.2.0 onnxruntime
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\start_santa.cmd --check
+```
+
+`--check` は起動に必要なファイルの有無だけを確認して終了します。会話画面は開きません。`pythonw.exe` がない場合は上の仮想環境の作成とインストールをやり直してください。`santa_chat.py` がない場合は、プロジェクト一式を取得し直してください。
+
+初回はモデルをダウンロードします。Ollama を起動して次を実行します。
+
+```powershell
 .\.venv\Scripts\python.exe -c "import whisper; whisper.load_model('base', device='cpu')"
 # CUDAが使えるPCで高精度版も利用する場合
 .\.venv\Scripts\python.exe -c "import whisper; whisper.load_model('small', device='cpu')"
 ollama pull qwen3:4b-instruct
 ```
 
-Ollamaが起動している状態で `start_santa.cmd` を開きます。会話時はローカルのOllamaとVOICEVOXだけを呼び出します。
+準備が済んだら、Ollamaを起動したまま `start_santa.cmd` を開きます。会話時はローカルのOllamaとVOICEVOXだけを呼び出します。
+
+環境を確認するには `.\.venv\Scripts\python.exe doctor.py` を実行します。USBの接続候補の台数、Whisper、VOICEVOX、Ollamaの状態が分かります。モデルをまだ入れていない場合や、micro:bit が手元にない場合も診断できます。
 
 ## 動作確認
 
-音程と合成のテストは `gcc -std=c11 -O2 test_mimic.c -lm -o build/test_mimic.exe` のあと `.\build\test_mimic.exe` を実行します。`test_pitch.c` と `test_singer.c` も同様です。PCアプリ側は `.\.venv\Scripts\python.exe -m unittest discover` で確認できます。
+### PCだけでテストする
+
+WindowsでPython 3.11（Tk対応）とGCCを用意し、PowerShellから `gcc --version` を実行できることを確認します。会話アプリの環境があれば、下の準備は省略できます。テストだけ行う場合は [テスト用の依存パッケージ](requirements-test.txt) で足ります。実機、音声モデル、VOICEVOX、Ollama、Zigは使いません。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+```
+
+次の1コマンドで [run_tests.py](run_tests.py) がPythonの単体テストを実行し、続いて振り判定、音程検出、歌声合成、鼻歌の4つのCテストをコンパイルして実行します。
+
+```powershell
+.\.venv\Scripts\python.exe run_tests.py
+```
+
+実行ファイルは自動で作られる `build/` に出力します。失敗するとその時点で停止し、終了コードは0以外になります。Pythonだけを確認する場合は `.\.venv\Scripts\python.exe -m unittest discover` を使います。
+
+### micro:bit でテストする
 
 実機の無音テストでは、会話アプリを閉じてUSBシリアルを115200 bpsで開き、発声が終わったら `D` を送ります。直前の楽譜はテスト用に置き換わります。約3秒後に `i` を送り、`test=1` と `notes=55,59,62,67` が返れば、基板内で作った4音を復元できています。`max_us` は音程検出と採譜、`render_us` は512サンプルの合成にかかった最長時間で、単位はマイクロ秒です。マイクやスピーカーを通さない試験です。`P` は再演、`Y` は鼻歌開始、`C` は中止です。
 
 会話画面を閉じ、USBシリアルを115200 bpsで開いて半角の `?` を送ると各センサーの値や再生状態が返ります。`h` は挨拶、`s` は振り、`p` はロゴタッチ、`a` と `b` は各ボタンを模擬します。会話と通信、音量の単体テストは `.\.venv\Scripts\python.exe -m unittest -v test_brain test_chat test_volume` です。
-
-振り判定のテストは `gcc test_motion.c -o build/test_motion.exe -lm` でコンパイルし、`.\build\test_motion.exe` で実行できます。
 
 配線は [micro:bit V2の回路資料](https://tech.microbit.org/hardware/schematic/) と [I²Cの仕様](https://tech.microbit.org/hardware/i2c/)、スピーカー出力は [Nordic nRF52833のPWM仕様](https://docs.nordicsemi.com/r/bundle/ps_nrf52833/page/pwm.html) を参照しました。
