@@ -9,7 +9,7 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
-from santa_skills import ChristmasStory, wish_reply
+from santa_skills import ChristmasStory, share_reply, wish_reply
 from sensor_talk import change_reply, pair_reply, threshold_reply
 
 
@@ -332,6 +332,7 @@ class Brain:
             return previous
         answer = (self._story.reply(key)
                   or wish_reply(key, self._wishes)
+                  or share_reply(key)
                   or change_reply(key, context, self._baselines)
                   or _instant(key, context))
         if not answer:
