@@ -90,3 +90,22 @@ def change_reply(key, context, baselines):
         return f"{sensor.label}は{value}{sensor.unit}のままなのだ。"
     direction = "増えた" if delta > 0 else "減った"
     return f"{sensor.label}は{abs(delta)}{sensor.unit}{direction}のだ。今は{value}{sensor.unit}だよ！"
+
+
+def capabilities_reply(key, context):
+    if re.fullmatch(r"(?:何(?:が|を)(?:測れる|はかれる|測れますか)(?:の)?|"
+                    r"(?:使える|測れる)センサーは?(?:何|どれ)?|測れるものは?)", key):
+        labels = [sensor.label for sensor in SENSORS if sensor.read(context) is not None]
+        if not labels:
+            if "未接続" in context:
+                return "まだ本体がつながっていないのだ。USBでつないでね！"
+            return "今は本体の測定値が届いていないのだ。"
+        return "今わかるのは" + "、".join(labels) + "なのだ！"
+    if re.fullmatch(r"(?:磁場|地磁気|磁力)(?:の強さ)?(?:は|を|が)?(?:測れる|わかる)(?:の)?", key):
+        field = _BY_NAME["磁場"].read(context)
+        if field is None:
+            return "今は磁場のデータが届いていないのだ。"
+        return f"磁場の強さは約{field}マイクロテスラなのだ！"
+    if re.fullmatch(r"方角(?:は|が)?(?:わかる|分かる|測れる)?(?:の)?|北は?(?:どっち|どの方向|どこ)", key):
+        return "磁場の強さだけでは方角はわからないのだ。"
+    return None

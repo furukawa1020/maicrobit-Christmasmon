@@ -10,7 +10,7 @@ from threading import Lock, Thread
 from time import monotonic
 
 from santa_skills import ChristmasStory, share_reply, wish_reply
-from sensor_talk import change_reply, pair_reply, threshold_reply
+from sensor_talk import capabilities_reply, change_reply, pair_reply, threshold_reply
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -54,7 +54,8 @@ def _sensor_reply(key, context):
     # Read the actual numbers for direct questions. Never guess a missing reading.
     key = re.sub(r"^(?:(?:いま|今|君|きみ|あなた|周り|本体|マイクロビット)[はの]?)+", "", key)
     key = re.sub(r"(?:を?教えて(?:ください)?|なの|かな|ですか|でしょうか|だよね|だっけ|だい)$", "", key)
-    answer = pair_reply(key, context) or threshold_reply(key, context)
+    answer = (pair_reply(key, context) or threshold_reply(key, context)
+              or capabilities_reply(key, context))
     if answer:
         return answer
     if re.fullmatch(r"(?:ご?機嫌|どんな気分|気分|調子|元気|大丈夫|怒ってる|おこってる)(?:は?どう|は)?", key):
