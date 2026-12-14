@@ -1,5 +1,6 @@
 """実演前の読み取り専用チェック。録音、モデルのロード、外部通信はしない。"""
 
+import argparse
 from http.client import HTTPConnection, HTTPException
 from importlib.util import find_spec
 import json
@@ -129,11 +130,24 @@ def songs():
     return True, "2曲のWAVを確認しました（24kHz・モノラル・16ビットPCM）。"
 
 
-def main():
+def main(argv=None):
+    checks = {
+        "usb": ("USB", usb),
+        "whisper": ("Whisper", recognition),
+        "voicevox": ("VOICEVOX", voice),
+        "ollama": ("Ollama", ollama),
+        "songs": ("歌", songs),
+    }
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--only", action="append", choices=checks,
+                        help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")
+    args = parser.parse_args(argv)
+
     print("実演前チェック（マイク・スピーカー・モデルの実動作は対象外）")
     passed = True
-    for title, check in (("USB", usb), ("Whisper", recognition), ("VOICEVOX", voice),
-                         ("Ollama", ollama), ("歌", songs)):
+    for key, (title, check) in checks.items():
+        if args.only and key not in args.only:
+            continue
         ok, detail = check()
         print(f"[{'OK' if ok else '要確認'}] {title}  {detail}")
         passed &= ok

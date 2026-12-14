@@ -1,11 +1,13 @@
 """The preflight check must not open serial ports or generate speech."""
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 import wave
 from zipfile import ZipFile
 
@@ -111,6 +113,50 @@ class SongTests(unittest.TestCase):
         ok, detail = doctor.songs()
         self.assertFalse(ok)
         self.assertIn("途中", detail)
+
+
+class CommandTests(unittest.TestCase):
+    def setUp(self):
+        checks = patch.multiple(doctor, usb=DEFAULT, recognition=DEFAULT,
+                                voice=DEFAULT, ollama=DEFAULT, songs=DEFAULT)
+        self.checks = checks.start()
+        self.addCleanup(checks.stop)
+        for name, check in self.checks.items():
+            check.return_value = (True, f"{name} 正常")
+        self.output = io.StringIO()
+
+    def test_all_checks_by_default(self):
+        with redirect_stdout(self.output):
+            self.assertEqual(doctor.main([]), 0)
+        for check in self.checks.values():
+            check.assert_called_once_with()
+        self.assertEqual(self.output.getvalue().count("[OK]"), 5)
+
+    def test_only_usb_does_not_contact_ollama(self):
+        self.checks["ollama"].return_value = (False, "停止中")
+        with redirect_stdout(self.output):
+            self.assertEqual(doctor.main(["--only", "usb"]), 0)
+        self.checks["usb"].assert_called_once_with()
+        for name in ("ollama", "recognition", "voice", "songs"):
+            self.checks[name].assert_not_called()
+        self.assertIn("[OK] USB", self.output.getvalue())
+
+    def test_multiple_selections_run_once_and_share_status(self):
+        self.checks["recognition"].return_value = (False, "未導入")
+        with redirect_stdout(self.output):
+            code = doctor.main(["--only", "whisper", "--only", "voicevox", "--only", "whisper"])
+        self.assertEqual(code, 1)
+        self.checks["recognition"].assert_called_once_with()
+        self.checks["voice"].assert_called_once_with()
+        self.assertIn("[要確認] Whisper", self.output.getvalue())
+        self.assertIn("[OK] VOICEVOX", self.output.getvalue())
+
+    def test_invalid_selection_does_not_run_checks(self):
+        with redirect_stderr(self.output), self.assertRaises(SystemExit) as error:
+            doctor.main(["--only", "typo"])
+        self.assertEqual(error.exception.code, 2)
+        for check in self.checks.values():
+            check.assert_not_called()
 
 
 class DoctorTests(unittest.TestCase):
