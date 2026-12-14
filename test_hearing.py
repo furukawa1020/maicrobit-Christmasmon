@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from hearing import Hearing, _prepare, _ULAW
+from hearing import Hearing, _clean, _prepare, _ULAW
 
 
 def encode(samples):
@@ -37,6 +37,18 @@ class HearingTests(unittest.TestCase):
                 with self.assertRaisesRegex(FileNotFoundError, r"base\.pt.*small\.pt"):
                     Hearing()
             whisper.load_model.assert_not_called()
+
+    def test_background_captions_do_not_trigger_dialogue(self):
+        decoded = Mock(no_speech_prob=.05, avg_logprob=-.4, compression_ratio=1.0)
+        for caption in ("（拍手）", "[音楽]", "【歓声】 ［笑い声］", "( BGM )", "[Music] [applause]"):
+            with self.subTest(caption=caption):
+                decoded.text = caption
+                self.assertEqual(_clean(decoded), "")
+        decoded.text = "（拍手） サンタもん、何回振られた？ [音楽]"
+        self.assertEqual(_clean(decoded), "サンタもん、何回振られた？")
+        for phrase in ("拍手して！", "音楽は好き？", "あの曲（ジングルベル）を歌って"):
+            decoded.text = phrase
+            self.assertEqual(_clean(decoded), phrase)
 
     def test_feedback_distinguishes_no_signal_and_unrecognized_speech(self):
         hearing = Hearing.__new__(Hearing)

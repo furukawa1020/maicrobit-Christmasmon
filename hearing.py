@@ -78,11 +78,19 @@ def _prepare(audio):
     return resample_poly(x, 2, 1).astype(np.float32, copy=False)
 
 
+# Whisper sometimes transcribes background sounds as closed captions.
+# Restrict removal to named sounds so parentheses in real requests survive.
+_SOUND_CAPTION = re.compile(
+    r"[（(［【\[]\s*(?:音楽|拍手|笑い声|歓声|雑音|無音|BGM|music|applause|laughter)\s*[）)］】\]]",
+    re.IGNORECASE,
+)
+
+
 def _clean(result):
     if (result.no_speech_prob > 0.72 or result.avg_logprob < -1.12
             or result.compression_ratio > 2.0):
         return ""
-    text = result.text.strip()
+    text = _SOUND_CAPTION.sub("", result.text).strip()
     key = re.sub(r"[\s。、!?！？.,♪〜～…・]+", "", text)
     if not re.search(r"[ぁ-んァ-ヶ一-龥A-Za-z0-9]", key):
         return ""
