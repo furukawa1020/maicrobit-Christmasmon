@@ -34,7 +34,18 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.add_cascade(label="拍にそろえる", menu=self.grid_menu)
         self.reverse = self.option("逆行（終わりから）")
         self.canon = self.option("輪唱（2拍遅れ）")
+        self.chords = self.option("コード伴奏")
+        self.menu.add_separator()
+        self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
+
+    def reset(self):
+        self.speed.set(100)
+        self.key.set(0)
+        self.grid.set(0)
+        for option in (self.reverse, self.canon, self.chords):
+            option.set(False)
+        self.update_summary()
 
     def option(self, label):
         enabled = tk.BooleanVar(self)
@@ -55,6 +66,8 @@ class ArrangementMenu(tk.Menubutton):
             settings.append("逆行")
         if self.canon.get():
             settings.append("輪唱")
+        if self.chords.get():
+            settings.append("伴奏")
         self.summary.set("  ".join(settings))
 
     def update_summary(self):

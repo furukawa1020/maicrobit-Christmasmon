@@ -69,6 +69,41 @@ def arrange(notes, semitones=0, reverse=False, grid=0, canon=False):
     return score
 
 
+CHORD_NAMES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+TRIADS = tuple((root, third) for root in range(12) for third in (4, 3))
+
+
+def accompaniment(melody):
+    """Choose major/minor triads by the time their pitch classes sound in each two beats."""
+    notes, names = [], []
+    length = max((n.end for n in melody), default=0)
+    span = 2 * PPQ
+    for left in range(0, length, span):
+        right = left + span
+        weights = [0] * 12
+        start, end = right, left
+        for n in melody:
+            a, b = max(left, n.start), min(right, n.end)
+            if a < b:
+                weights[n.key % 12] += b - a
+                start, end = min(start, a), max(end, b)
+        if start >= end:
+            names.append("休")
+            continue
+
+        def fit(triad):
+            root, third = triad
+            covered = weights[root] + weights[(root+third) % 12] + weights[(root+7) % 12]
+            return covered, weights[root]
+
+        root, third = max(TRIADS, key=fit)
+        names.append(CHORD_NAMES[root] + ("m" if third == 3 else ""))
+        # Use negative source indices for chord highlights, distinct from melody notes.
+        for interval in (0, third, 7):
+            notes.append(Note(start, end, 48+root+interval, -len(names), channel=2))
+    return notes, names
+
+
 class Event(NamedTuple):
     tick: int
     on: bool
@@ -78,7 +113,7 @@ class Event(NamedTuple):
 
     def message(self):
         status = (0x90 if self.on else 0x80) | self.channel
-        velocity = 80 if self.channel == 0 else 64
+        velocity = (80, 64, 48)[self.channel]
         return bytes((status, self.key, velocity if self.on else 0))
 
 

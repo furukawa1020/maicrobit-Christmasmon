@@ -254,6 +254,25 @@ class ViewerTests(unittest.TestCase):
             self.assertFalse(view.player.playing)
             self.assertTrue(self.commands.empty())
 
+    @patch("score_player.MidiPort")
+    def test_chord_progression_matches_preview_and_midi(self, port):
+        self.finish_song([(0, 12, 60), (12, 10, 64), (22, 24, 67), (50, 10, 62)])
+        view = self.view
+        view.arrange.menu.invoke("コード伴奏")
+        self.assertIn("C ｜ D", view.heading())
+        view.preview.invoke()
+        self.assertIn("【C】", view.heading())
+        messages = [c.args[0] for c in port.return_value.send.call_args_list if c.args[0][0] == 0x92]
+        self.assertEqual([m[1] for m in messages], [48, 52, 55])
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="test.mid"), \
+             patch("melody_view.Path.write_bytes") as write:
+            view.save.invoke()
+            for message in messages:
+                self.assertIn(message, write.call_args.args[0])
+        view.arrange.menu.invoke("元の演奏に戻す")
+        self.assertNotIn("伴奏", view.heading())
+        self.assertFalse(view.player.playing)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
