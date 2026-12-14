@@ -83,9 +83,36 @@ class Activities:
 
     def __init__(self):
         self.results = [0, 0, 0]
+        self.secret = None
+        self.guesses = 0
+
+    def guess(self, key):
+        if key in ("ギブアップ", "答えを教えて", "数当てをやめる", "数当て終了"):
+            answer, self.secret = self.secret, None
+            return f"正解は{answer}だったのだ。また遊ぼうね！"
+        match = re.fullmatch(r"(?:答えは|じゃあ)?([0-9〇一二三四五六七八九十]+)(?:番|だ|です|かな)?", key)
+        if not match:
+            return None
+        number = short_number(match[1])
+        if number is None or not 1 <= number <= 20:
+            return "1から20の数を言ってほしいのだ。"
+        self.guesses += 1
+        if number == self.secret:
+            self.secret = None
+            return f"正解は{number}！{self.guesses}回で当てたのだ！"
+        hint = "大きい" if number < self.secret else "小さい"
+        return f"{number}よりも{hint}のだ！"
 
     def reply(self, text):
         key = request_key(text).rstrip("?")
+        if re.fullmatch(r"(?:数当て|かずあて|数あて)ゲーム(?:を?(?:始めて|やろう|しよう|開始))?", key):
+            self.secret = random.randint(1, 20)
+            self.guesses = 0
+            return "1から20で、ぼくが選んだ数を当ててね！"
+        if self.secret is not None:
+            result = self.guess(key)
+            if result:
+                return result
         if re.fullmatch(r"(?:じゃんけん|ジャンケン)の?(?:成績|勝敗|結果|戦績)(?:は|を教えて)?", key):
             draws, losses, wins = self.results
             if not sum(self.results):
