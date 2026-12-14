@@ -8,6 +8,12 @@ from unittest.mock import call, patch
 import usb_probe
 
 
+def mic_report(level=30, threshold=300, clip=None):
+    if clip is None:
+        clip = len(usb_probe.NAMES) - 1
+    return f"SANTAMON4 mic=1 lvl={level}/{threshold} clip={clip}\r\n".encode()
+
+
 class ProbeTests(unittest.TestCase):
     def setUp(self):
         selected = patch("usb_probe.selected_port", return_value="COM4")
@@ -66,3 +72,27 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("SANTA_PORT", text)
         self.serial.assert_not_called()
+
+    @patch("usb_probe.time.sleep")
+    def test_mic_excludes_playback_and_uses_each_threshold(self, _):
+        self.stream.read_until.side_effect = [
+            mic_report(5000, clip=0), mic_report(310, 400), mic_report(300, 290),
+        ] + [mic_report()] * 22
+        code, text = self.probe("--mic")
+        self.assertEqual(code, 0)
+        self.assertIn("最大音量 310", text)
+        self.assertIn("1/24", text)
+        self.assertIn("再生中の 1 回", text)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 25)
+
+    @patch("usb_probe.time.sleep")
+    def test_mic_off_quiet_and_invalid_samples(self, _):
+        cases = [(b"SANTAMON4 mic=0\n", "OFF"), (b"SANTAMON4 mic=1 lvl=abc clip=0\n", "音量情報"),
+                 (mic_report(300), "近づいて"), (mic_report(800, clip=2), "止まってから"),
+                 (mic_report(100, 0), "準備中")]
+        for line, detail in cases:
+            with self.subTest(line=line):
+                self.stream.read_until.return_value = line
+                code, text = self.probe("--mic")
+                self.assertEqual(code, 1)
+                self.assertIn(detail, text)

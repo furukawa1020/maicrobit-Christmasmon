@@ -2,10 +2,11 @@
 
 import argparse
 from contextlib import closing
+import time
 
 import serial
 
-from board import MODELS, REPORT_LIMIT, selected_port
+from board import MODELS, NAMES, REPORT_LIMIT, selected_port
 
 
 def query(stream, command=b"?", identities=MODELS):
@@ -38,13 +39,48 @@ def features(stream):
     return True, summary
 
 
+def microphone(stream):
+    print("約3秒間、基板から10〜20cmの距離で話してください。音声は録音しません。", flush=True)
+    samples = []
+    playing = 0
+    for index in range(25):
+        if index:
+            time.sleep(.1)
+        model, data = query(stream)
+        if model != "SANTAMON4" or data.get("mic") not in ("0", "1"):
+            return False, "マイク状態を確認できません。最新版のHEXを確認してください。"
+        if data["mic"] == "0":
+            return False, "マイクはOFFです。AとBを約1.3秒長押ししてオンにしてください。"
+        try:
+            clip = int(data["clip"])
+            level, threshold = map(int, data["lvl"].split("/"))
+            if not 0 <= clip < len(NAMES) or min(level, threshold) < 0:
+                raise ValueError
+        except (ValueError, KeyError):
+            return False, "本体の音量情報を読み取れません。USB接続とHEXを確認してください。"
+        if clip != len(NAMES) - 1:
+            playing += 1
+        elif threshold:
+            samples.append((level, threshold))
+    if not samples:
+        return False, "再生中またはマイクの準備中です。本体の音声が止まってから再測定してください。"
+    peak, threshold = max(samples)
+    hits = sum(level > limit for level, limit in samples)
+    summary = (f"マイクON。最大音量 {peak}（その時のしきい値 {threshold}）。"
+               f"しきい値超過 {hits}/{len(samples)} 回。再生中の {playing} 回を除外。")
+    if hits:
+        return True, summary + "入力を検出しました。音声認識は別に確認してください。"
+    return False, summary + "静かな場所でマイクに近づいて再測定してください。"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.parse_args(argv)
+    parser.add_argument("--mic", action="store_true", help="マイクの音量としきい値を数値で確認します。")
+    args = parser.parse_args(argv)
     try:
         port = selected_port()
         with closing(serial.Serial(port, 115200, timeout=.4, write_timeout=1)) as stream:
-            ok, detail = features(stream)
+            ok, detail = microphone(stream) if args.mic else features(stream)
     except serial.SerialException:
         print("USBポートを使用できません。会話画面やシリアル端末を閉じ、接続を確認してください。")
         return 1
