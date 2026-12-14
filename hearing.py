@@ -86,6 +86,19 @@ def _prepare(audio):
     return resample_poly(x, 2, 1).astype(np.float32, copy=False)
 
 
+def _sustained_clipping(audio):
+    # Inspect the original signal, before automatic gain. A tap can span
+    # two frames. Look for at least 5% full-scale samples in each of five
+    # consecutive 20 ms frames, with both polarities to exclude flat data.
+    length = min(len(audio), 80000) // 160 * 160
+    if length < 5 * 160:
+        return False
+    pcm = _ULAW[np.frombuffer(audio, dtype=np.uint8, count=length)].reshape(-1, 160)
+    peaks = np.count_nonzero(np.abs(pcm) == _ULAW[128], axis=1)
+    clipped = (peaks >= 8) & (pcm.min(axis=1) < 0) & (pcm.max(axis=1) > 0)
+    return np.any(np.convolve(clipped, np.ones(5, dtype=np.int32), mode="valid") == 5)
+
+
 # Whisper sometimes transcribes background sounds as closed captions.
 # Restrict removal to named sounds so parentheses in real requests survive.
 _SOUND_CAPTION = re.compile(
@@ -197,17 +210,21 @@ class Hearing:
     def transcribe(self, audio: bytes) -> str:
         self.last_hint = ""
         pcm = _prepare(audio)
-        if pcm is None:
+        if pcm is not None:
+            try:
+                text = self._decode(pcm)
+            except RuntimeError:
+                # A local language model may temporarily exhaust the GPU memory.
+                if self.device == "cpu":
+                    raise
+                self._use_cpu()
+                text = self._decode(pcm)
+            if text:
+                return text
+        if _sustained_clipping(audio):
+            self.last_hint = "音が大きく、音割れの可能性があります。本体のマイクから少し離れて話してね。"
+        elif pcm is None:
             self.last_hint = "声の区間が見つかりません。本体のマイクから10〜20cmで話してね。"
-            return ""
-        try:
-            text = self._decode(pcm)
-        except RuntimeError:
-            # A local language model may temporarily exhaust the GPU memory.
-            if self.device == "cpu":
-                raise
-            self._use_cpu()
-            text = self._decode(pcm)
-        if not text:
+        else:
             self.last_hint = "音は届きましたが、言葉を聞き取れませんでした。短い言葉でもう一度どうぞ。"
-        return text
+        return ""

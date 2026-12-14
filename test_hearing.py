@@ -96,6 +96,27 @@ class HearingTests(unittest.TestCase):
         self.assertEqual(hearing.transcribe(audio), "こんにちは")
         self.assertEqual(hearing.last_hint, "")
 
+    def test_clipping_advice_requires_sustained_peaks_and_failed_recognition(self):
+        hearing = Hearing.__new__(Hearing)
+        hearing._decode = Mock(return_value="")
+        clipped = 48000 * np.sin(2 * np.pi * 200 * np.arange(2400) / 8000)
+        # Steady loud input can fail the pre-Whisper gate.
+        self.assertEqual(hearing.transcribe(encode(clipped)), "")
+        self.assertIn("離れて", hearing.last_hint)
+        hearing._decode.assert_not_called()
+        # With quiet padding the same input reaches the recognizer.
+        padded = encode(np.r_[np.zeros(2000), clipped, np.zeros(1600)])
+        self.assertEqual(hearing.transcribe(padded), "")
+        self.assertIn("音割れ", hearing.last_hint)
+        hearing._decode.assert_called_once()
+        for flat_or_tap in (bytes(8000), bytes([255]) * 8000,
+                            encode(np.r_[np.zeros(2000), clipped[:240], np.zeros(1600)])):
+            self.assertEqual(hearing.transcribe(flat_or_tap), "")
+            self.assertNotIn("音割れ", hearing.last_hint)
+        hearing._decode.return_value = "メリークリスマス"
+        self.assertEqual(hearing.transcribe(padded), "メリークリスマス")
+        self.assertEqual(hearing.last_hint, "")
+
     def test_short_call_in_eight_seconds(self):
         # 300 ms at a time. The noisy case has a mean absolute background
         # level around 290 and a combined level around 490 during the call.
