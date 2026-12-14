@@ -16,6 +16,7 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
+from play_requests import TimedPause, pause_seconds
 
 
 class Phrases:
@@ -94,6 +95,8 @@ class Chat:
         self.status = ""
         self.can_hear = False
         self.auto = True
+        self.pause_until = 0
+        self.typing_until = 0
         self.rotation = Rotation()
         self.auto_at = self.listen_until = 0
         self.guarded_auto_at = None
@@ -165,6 +168,12 @@ class Chat:
                     control = tune_request(text)
                     if control:
                         song = control
+                        continue
+                    pause = pause_seconds(text)
+                    if pause is not None:
+                        # Deliver the action with this turn's result, before
+                        # the next queued question can advance the turn.
+                        song = TimedPause(pause)
                         continue
                     mode = mode_request(text)
                     if mode is not None:
@@ -241,6 +250,10 @@ class Chat:
             self.board.io.write(b"R")
 
     def speak(self, wav, pcm, song=None):
+        if isinstance(song, TimedPause):
+            self.resume()
+            self.pause_for(song.seconds)
+            return
         if song in ("mimic", "reprise"):
             self.resume()
             self.tune_control(song, True)
@@ -362,6 +375,18 @@ class Chat:
         self.board.io.write(b"P" if key == "reprise" else b"Y")
         self.tune_pending = time.monotonic() + .85
 
+    def pause_for(self, seconds):
+        if not seconds:
+            self.emit("info", "お休みは1秒から5分まででお願いね。")
+        elif self.auto or self.pause_until:
+            self.pause_until = time.monotonic() + seconds
+            self.auto = False
+            self.emit("auto", False)
+            self.emit("info", f"自動おしゃべりを{seconds}秒お休みします。")
+            self.make_room(seconds)
+        else:
+            self.emit("info", "自動おしゃべりはすでにOFFです。")
+
     def controls(self):
         while not self.commands.empty():
             key, value = self.commands.get_nowait()
@@ -381,6 +406,7 @@ class Chat:
                 self.make_room(5)
                 self.resume()
             if key == "auto":
+                self.pause_until = 0
                 self.auto = bool(value)
                 self.emit("auto", self.auto)
                 if self.manual_audio is None:
@@ -390,9 +416,9 @@ class Chat:
                 self.start_listen()
             if key == "cancel_listen":
                 self.cancel_listen()
-            if key == "typing" and self.auto:
+            if key == "typing":
                 # Timestamp the keystroke, not the time the queue was read.
-                self.auto_at = max(self.auto_at, value + 3)
+                self.typing_until = max(self.typing_until, value + 3)
             if key == "speaker":
                 self.speaker = value
             if key in ("mimic", "reprise"):
@@ -512,6 +538,11 @@ class Chat:
             self.request(audio)
 
     def idle(self):
+        if self.pause_until and time.monotonic() >= self.pause_until:
+            self.pause_until = 0
+            self.auto = True
+            self.emit("auto", True)
+            self.emit("info", "お休みが終わりました。自動おしゃべりを再開します。")
         if self.busy or self.tune_pending or (self.frame and self.frame.tune):
             return
         # The board already has the quips and songs. Only a conversation
@@ -563,6 +594,10 @@ class Chat:
                 title, detail = "なになに？ 聞いてるのだ！", "本体のマイクに向かって話しかけてね。"
             else:
                 title, detail = "自動おしゃべりを一時停止中", "声の聞き取りはお休み中です。文字で話しかけてね。"
+        elif self.pause_until:
+            left = max(1, ceil(self.pause_until - now))
+            title = f"自動おしゃべりはあと{left}秒お休み"
+            detail = "質問や歌のリクエストはいつでもどうぞ。ONで今すぐ再開できます。"
         elif self.auto and not self.board.chatter:
             title, detail = "本体の更新が必要です", "自動おしゃべりには最新版の zunda-santa-v2.hex を使ってね。"
         elif self.auto and not self.frame.mic and not self.board.auto_muted:
@@ -576,7 +611,7 @@ class Chat:
                 title, detail = "自動おしゃべり中", "声の聞き取りがお休みの間も、独り言と歌を続けます。"
             else:
                 title, detail = "話しかけてみてね", "本体のマイクから10〜20cmで、「ねえ、サンタもん」と呼んでみてね。"
-            if (now >= max(self.resume_at, self.auto_at) and self.frame.mood < 2 and
+            if (now >= max(self.resume_at, self.auto_at, self.typing_until) and self.frame.mood < 2 and
                     not self.phrases.active and not self.frame.flags & (8 | 16) and
                     now - self.last_seen < .15):
                 # Give early syllables a chance to trigger the detector before
