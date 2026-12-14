@@ -206,6 +206,20 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("PC", view.caption(0)[0])
         self.assertTrue(self.commands.empty())
 
+    @patch("score_player.MidiPort")
+    def test_retrograde_highlights_original_last_note_first(self, port):
+        self.finish_song([(0, 8, 60), (10, 10, 64), (22, 10, 67)])
+        view = self.view
+        menu = view.arrange.menu
+        menu.invoke("逆行（終わりから）")
+        self.assertIn("逆行", view.arrange.summary.get())
+        view.preview.invoke()
+        self.assertEqual(view.player.active, {2})
+        self.assertEqual(port.return_value.send.call_args.args[0][1], 67)
+        menu.invoke("逆行（終わりから）")
+        self.assertFalse(view.player.playing)
+        self.assertEqual(view.arrangement()[0].key, 60)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
