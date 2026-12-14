@@ -61,7 +61,7 @@ HAND_INDEX = {
 }
 
 
-def janken_reply(text):
+def janken_reply(text, results=None):
     key = request_key(text)
     match = re.fullmatch(
         r"(?:最初はグー)?(?:じゃんけん|ジャンケン|じゃん拳)(?:ぽん|ポン)?"
@@ -71,8 +71,27 @@ def janken_reply(text):
     player = HAND_INDEX[match[1]]
     santa = random.randrange(len(HANDS))
     # Each hand beats the one that follows it, including paper vs rock.
-    result = ("あいこ", "ぼくの勝ち", "きみの勝ち")[(player - santa) % 3]
+    outcome = (player - santa) % 3
+    if results is not None:
+        results[outcome] += 1
+    result = ("あいこ", "ぼくの勝ち", "きみの勝ち")[outcome]
     return f"ぼくは{HANDS[santa]}！{result}なのだ！"
+
+
+class Activities:
+    """Per-conversation games. Owned by the single speech worker."""
+
+    def __init__(self):
+        self.results = [0, 0, 0]
+
+    def reply(self, text):
+        key = request_key(text).rstrip("?")
+        if re.fullmatch(r"(?:じゃんけん|ジャンケン)の?(?:成績|勝敗|結果|戦績)(?:は|を教えて)?", key):
+            draws, losses, wins = self.results
+            if not sum(self.results):
+                return "まだ対戦していないのだ。じゃんけん、グーって言ってね！"
+            return f"きみは{wins}勝{losses}敗、あいこは{draws}回なのだ！"
+        return janken_reply(text, self.results)
 
 
 class LightGame:

@@ -5,12 +5,24 @@ from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 from carols import Repertoire
-from play_requests import TimedPause, janken_reply, light_request, pause_seconds
+from play_requests import Activities, TimedPause, janken_reply, light_request, pause_seconds
 from santa_chat import Chat
 from test_chat import receive, wire
 
 
 class JankenTests(unittest.TestCase):
+    def test_score_counts_each_draw_once_from_the_players_side(self):
+        games = Activities()
+        self.assertIn("まだ", games.reply("じゃんけんの成績は？"))
+        with patch("play_requests.random.randrange", return_value=0) as choose:
+            for hand in ("グー", "パー", "パー", "チョキ"):
+                games.reply("じゃんけん、" + hand)
+            for _ in range(2):
+                self.assertEqual(games.reply("ジャンケンの勝敗を教えて"), "きみは2勝1敗、あいこは1回なのだ！")
+            self.assertEqual(choose.call_count, 4)
+        self.assertIsNone(games.reply("今日は何曜日？"))
+        self.assertIn("まだ", Activities().reply("じゃんけんの結果"))
+
     def test_all_hands_from_the_players_perspective(self):
         wins = {"グー": "チョキ", "チョキ": "パー", "パー": "グー"}
         for index, santa in enumerate(wins):
