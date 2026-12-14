@@ -107,11 +107,16 @@ def convert_voice(wav):
     return audio.ljust((len(audio)+1023)//1024*1024, b"\x00")
 
 
+def microbit_ports():
+    """List V2 candidates without taking the serial port away from the app."""
+    return [p.device for p in comports() if (p.vid, p.pid) == (0x0D28, 0x0204)
+            and (p.serial_number or "").startswith(("9903", "9904", "9905", "9906"))]
+
+
 class Board:
     def __init__(self, port=None):
         if port is None:
-            found = [p.device for p in comports() if (p.vid, p.pid) == (0x0D28, 0x0204)
-                     and (p.serial_number or "").startswith(("9903", "9904", "9905", "9906"))]
+            found = microbit_ports()
             if len(found) != 1:
                 raise OSError("micro:bit V2 を1台つないでください")
             port = found[0]
