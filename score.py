@@ -113,7 +113,10 @@ class Event(NamedTuple):
 
     def message(self):
         status = (0x90 if self.on else 0x80) | self.channel
-        velocity = (80, 64, 48)[self.channel]
+        if self.channel == 9:
+            velocity = 90 if self.key == 76 else 60
+        else:
+            velocity = (80, 64, 48)[self.channel]
         return bytes((status, self.key, velocity if self.on else 0))
 
 

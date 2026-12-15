@@ -5,7 +5,20 @@ import ctypes
 import sys
 from time import monotonic
 
-from score import PPQ, events, tempo
+from score import Note, PPQ, events, tempo
+
+
+def with_click(notes):
+    """Prepend four beats per practice pass. GM channel ten carries wood blocks."""
+    if not notes:
+        return []
+    lead = 4 * PPQ
+    result = [n._replace(start=n.start+lead, end=n.end+lead) for n in notes]
+    end = max(n.end for n in result)
+    for tick in range(0, end, PPQ):
+        key = 76 if tick % lead == 0 else 77
+        result.append(Note(tick, min(end, tick+50), key, -1, channel=9))
+    return result
 
 
 class MidiPort:
@@ -38,13 +51,13 @@ class Preview:
 
     @property
     def active(self):
-        return {source for _, _, source in self.sounding}
+        return {source for channel, _, source in self.sounding if channel != 9}
 
     @property
     def playing(self):
         return self.port is not None
 
-    def play(self, notes, speed=100, *, loop=False):
+    def play(self, notes, speed=100, *, loop=False, click=False):
         self.stop()
         try:
             self.port = MidiPort()
@@ -52,7 +65,7 @@ class Preview:
             self.failed()
             return
         self.ms_per_tick = tempo(speed) / (PPQ * 1000)
-        self.sequence = events(notes)
+        self.sequence = events(with_click(notes) if click else notes)
         self.pending = deque(self.sequence)
         self.offset = 0
         self.period = self.sequence[-1].tick if loop and self.sequence else 0
