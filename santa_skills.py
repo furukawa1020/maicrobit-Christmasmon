@@ -2,6 +2,8 @@
 
 import re
 
+from sensor_talk import light_level
+
 
 _LIST = r"(?:(?:欲しい|ほしい)(?:物|もの)|プレゼント)(?:の)?リスト"
 _ADD = r"(?:追加して|入れて|書いて)"
@@ -77,7 +79,7 @@ class ChristmasStory:
     def __init__(self):
         self.scene = None
 
-    def reply(self, key):
+    def reply(self, key, context=""):
         if re.fullmatch(r"(?:(?:クリスマス|サンタもん)の|選べる)(?:物語|お話|おはなし)"
                         r"(?:を?(?:聞かせて|きかせて|始めて|して|読んで)(?:ください|ね)?)?", key):
             self.scene = "start"
@@ -90,6 +92,13 @@ class ChristmasStory:
         prompt, choices = self.scenes[self.scene]
         if key in ("お話の続き", "物語の続き", "どっちだっけ", "選択肢を教えて"):
             return prompt
+        if key in ("明るさでどう選ぶ", "明るさで選ぶ方法を教えて"):
+            return "暗いと一番、明るいと二番。「明るさで選んで」と言ってね！"
+        if key in ("明るさで選んで", "光で選んで", "明るさで決めて"):
+            light = light_level(context)
+            if light is None:
+                return "明るさがわからないのだ。一番か二番で教えてね！"
+            key = "一番" if light < 128 else "二番"
         for index, (word, target) in enumerate(choices):
             if (key in (("1番", "一番"), ("2番", "二番"))[index]
                     or re.fullmatch(word + r"(?:で|にする|へ行く|に行く|を探す|を使う|がいい|だよ)?", key)):
