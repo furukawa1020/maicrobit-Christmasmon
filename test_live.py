@@ -157,6 +157,28 @@ class LiveTests(unittest.TestCase):
         self.assertIn([c.rotation.next_clip(c.auto_content) for _ in range(3)][-1], SONGS)
         self.assertFalse(c.auto)
 
+    def test_magnetic_game_requires_working_magnetometer_and_only_rewards_once(self):
+        c = self.chat
+        c.request("サンタもん、宝探しゲームを始めて！")
+        result, synth, _ = self.process()
+        synth.assert_not_called()
+        self.assertEqual(result[-1], "magnetic_game")
+        self.frame.flags &= ~32
+        c.speak(*result[1:])
+        self.assertIsNone(c.sensor_game)
+        self.frame.flags |= 32
+        with patch("santa_chat.time.monotonic", return_value=0) as clock:
+            c.speak(*result[1:])
+            self.assertEqual(c.sensor_game.title, "宝探しゲーム")
+            for index, value in enumerate([50] * 4 + [85] * 4):
+                clock.return_value = .26 * index
+                self.frame.mx = value
+                c.update(self.frame)
+                c.idle()
+        self.assertIsNone(c.sensor_game)
+        self.assertIn("歌って", c.jobs.get_nowait()[1])
+        self.assertTrue(c.jobs.empty())
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
