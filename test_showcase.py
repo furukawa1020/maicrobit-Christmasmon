@@ -79,3 +79,18 @@ class ShowcaseTests(unittest.TestCase):
             view.update("サンタもんの長い歌詞です\n" * 8)
             self.assertGreater(short, 30)
             self.assertLessEqual(view.body.winfo_reqheight(), 224)
+
+    def test_ctrl_f8_key_repeat_and_focus_loss(self):
+        p = self.p
+        p.hold_press(None)
+        self.assertTrue(p.commands.empty())
+        p.update_board(dict(mic=True, port="TEST"))
+        for action, expected in ((p.listen_release, "send"), (p.focus_lost, "cancel")):
+            p.hold_press(None)
+            p.hold_press(None)
+            p.listen_press(None)
+            action(None)
+            p.listen_release(None)
+            self.assertEqual(p.commands.get_nowait(), ("hold", "begin"))
+            self.assertEqual(p.commands.get_nowait(), ("hold", expected))
+            self.assertTrue(p.commands.empty())

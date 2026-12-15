@@ -77,11 +77,13 @@ class _Panel:
                                   GOLD, PINE)
         self.listen.grid(row=0, column=1, padx=p(10))
         self.listen_held = False
+        self.push_to_talk = False
+        root.bind("<Control-KeyPress-F8>", self.hold_press)
         root.bind("<F7>", lambda _: self.commands.put(("replay_reply", None)))
         root.bind("<KeyPress-F8>", self.listen_press)
         root.bind("<KeyRelease-F8>", self.listen_release)
         root.bind("<Escape>", lambda _: self.commands.put(("cancel_listen", None)), add="+")
-        root.bind("<FocusOut>", self.listen_release, add="+")
+        root.bind("<FocusOut>", self.focus_lost, add="+")
         self.auto_hint = self.label(chatter, "", 10)
         self.auto_hint.grid(row=0, column=2, sticky="e")
         self.mic = self.button(controls, "マイク  OFF", self.toggle_mic)
@@ -238,7 +240,21 @@ class _Panel:
             self.listen.invoke()  # Tk ignores invocations of a disabled button.
         return "break"
 
+    def hold_press(self, event):
+        if not self.listen_held and self.listen["state"] == "normal":
+            self.listen_held = self.push_to_talk = True
+            self.commands.put(("hold", "begin"))
+        return "break"
+
+    def focus_lost(self, event):
+        if self.push_to_talk:
+            self.commands.put(("hold", "cancel"))
+        self.push_to_talk = self.listen_held = False
+
     def listen_release(self, event):
+        if self.push_to_talk:
+            self.commands.put(("hold", "send"))
+            self.push_to_talk = False
         self.listen_held = False
 
     def typing(self, event):

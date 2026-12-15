@@ -112,6 +112,7 @@ class Chat:
         self.retry_until = 0
         self.retry_hint = ""
         self.manual_audio = None
+        self.holding = False
         self.manual_limit = 0
         self.waiting_audio = None
         self.last_spoken = None
@@ -371,6 +372,7 @@ class Chat:
     def end_listen(self, submit=False):
         """Submit or discard one listening window, including its lead-in."""
         audio, self.manual_audio = self.manual_audio, None
+        self.holding = False
         if audio is None:
             return
         self.emit("capture", False)
@@ -463,7 +465,7 @@ class Chat:
     def controls(self):
         while not self.commands.empty():
             key, value = self.commands.get_nowait()
-            if self.sensor_game and key in ("clear", "listen", "mimic", "reprise", "stop", "cancel_listen"):
+            if self.sensor_game and key in ("clear", "listen", "hold", "mimic", "reprise", "stop", "cancel_listen"):
                 if key == "cancel_listen":
                     self.emit("info", f"{self.sensor_game.title}をやめました。")
                 self.sensor_game = None
@@ -492,6 +494,14 @@ class Chat:
                     self.make_room(1.1)
             if key == "listen":
                 self.start_listen()
+            if key == "hold":
+                if value == "begin" and self.manual_audio is None:
+                    self.start_listen()
+                    self.holding = self.manual_audio is not None
+                elif self.holding and value == "send":
+                    self.end_listen(submit=True)
+                elif self.holding and value == "cancel":
+                    self.cancel_listen()
             if key == "replay_reply":
                 self.replay_reply()
             if key == "cancel_listen":
@@ -696,6 +706,8 @@ class Chat:
             left = max(0, ceil(self.listen_until - now))
             title = "今、聞いているのだ！"
             detail = f"残り{left}秒　話し終わったらF8かボタンで送信。Escで取り消せます。"
+            if self.holding:
+                detail = f"残り{left}秒　F8を離すと送信します。Escで取り消せます。"
         elif self.phrases.words:
             self.retry_until = 0
             title, detail = "聞いているのだ", "話し終わったら、ひと呼吸おいてね。"
