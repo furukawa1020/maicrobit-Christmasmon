@@ -182,3 +182,31 @@ class DialogTests(unittest.TestCase):
         self.assertIn("残っていない", say("今なんて言った？"))
         self.request.assert_not_called()
         self.assertEqual(say("さっき誰に聞いた？"), "雑談なのだ。")
+
+    def test_only_plain_assistant_messages_reach_speech_or_history(self):
+        text = "これは聞き手の発言です。"
+        for result in (
+            {"message": {"role": "user", "content": text}},
+            {"message": {"role": "tool", "content": text}},
+            {"message": {"role": None, "content": text}},
+            {"message": {"role": "assistant", "content": text, "tool_calls": [{"name": "test"}]}},
+            {"message": {"content": text}, "tool_calls": [{}]},
+            {"message": {"content": text, "function_call": {"name": "test"}}},
+            {"message": {"content": text}, "role": "user"},
+            {"message": {"content": text, "role": "assistant"}, "role": "tool"},
+            {"message": {"content": text}, "function_call": {"name": "test"}},
+            {"message": {"content": text}, "done_reason": "tool_calls"},
+            {"message": {"content": text}, "finish_reason": "function_call"},
+            {"message": {"content": text, "done_reason": "tool_call"}},
+            {"message": text},
+        ):
+            with self.subTest(result=result):
+                self.request.return_value = result
+                self.assertNotIn(text, self.bot.reply("好きな音は？"))
+                self.assertIn("もう一度", self.bot.last_error)
+                self.assertFalse(self.bot._turns)
+        for fields in ({"role": "assistant", "tool_calls": []}, {}):
+            self.request.return_value = {"message": {"content": "鈴の音なのだ！", **fields},
+                                         "role": "assistant", "done_reason": "stop"}
+            self.assertEqual(self.bot.reply("どんな音？"), "鈴の音なのだ！")
+            self.assertFalse(self.bot.last_error)
