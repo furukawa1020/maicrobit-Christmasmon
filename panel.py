@@ -8,6 +8,7 @@ from time import monotonic
 
 from melody_view import MelodyView
 from play_help import PlayHelp
+from showcase import Captions
 
 
 PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
@@ -119,6 +120,8 @@ class _Panel:
         line.grid(row=0, column=0, columnspan=2, sticky="ew", padx=p(12),
                   pady=p(2 if compact else 6))
         self.guide = PlayHelp(self)
+        self.captions = Captions(self)
+        root.bind("<F2>", self.captions.toggle)
         root.bind("<F1>", self.guide.show)
         self.button(line, "遊び方  F1", self.guide.show).pack(side="left")
         self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
@@ -286,6 +289,7 @@ class _Panel:
         return "break"
 
     def clear(self):
+        self.captions.update("")
         self.reset_unread()
         if self.recall_index is not None and self.draft.get() == self.sent_texts[self.recall_index]:
             self.draft.set(self.saved_draft)
@@ -316,6 +320,8 @@ class _Panel:
         self.reset_unread()
 
     def message(self, role, text):
+        if role == "santa":
+            self.captions.update(str(text).strip())
         # Tk preserves the visible text even when earlier lines expire.
         follow = not self.message_lines or self.log.yview()[1] >= 1.0
         self.hint.place_forget()
