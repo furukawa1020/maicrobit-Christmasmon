@@ -65,6 +65,9 @@ def make_clip(name):
     rate, data = wavfile.read(directory / f"{name}.wav")
     if data.ndim != 1 or data.dtype != np.int16 or rate != 24000:
         raise ValueError(f"{name}: expected mono 24 kHz PCM16")
+    # At least one sample must remain between the two silent endpoints.
+    if data.size * 125 <= 2 * 384:
+        raise ValueError(f"{name}.wav は短すぎます。24kHzで7サンプル以上必要です。")
     song = name in SONGS
     x = signal.resample_poly(data.astype(float) / 32768, 125, 384)
     # Keep the consonants clear on the small speaker. Use a soft
@@ -74,9 +77,9 @@ def make_clip(name):
         x * x, np.ones(1024) / 1024, mode="same")))
     x = np.tanh(x * (0.42 / np.maximum(0.035, envelope))) * 0.93
 
-    fade = np.linspace(0, 1, 160)
-    x[:160] *= fade
-    x[-160:] *= fade[::-1]
+    fade = np.linspace(0, 1, min(160, x.size // 2))
+    x[:fade.size] *= fade
+    x[-fade.size:] *= fade[::-1]
     pcm = np.rint(128 + 127 * np.clip(x, -1, 1)).astype(np.uint8)
     # Ramp duty cycle to/from idle to avoid a click when PWM starts/stops.
     ramp = np.arange(128, dtype=np.uint8).repeat(2)
