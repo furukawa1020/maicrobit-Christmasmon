@@ -179,6 +179,23 @@ class LiveTests(unittest.TestCase):
         self.assertIn("歌って", c.jobs.get_nowait()[1])
         self.assertTrue(c.jobs.empty())
 
+    def test_reaction_false_start_ends_game_without_reward(self):
+        c = self.chat
+        c.request("反応ゲーム")
+        result, synth, _ = self.process()
+        self.assertEqual(result[-1], "reaction_game")
+        synth.assert_not_called()
+        with patch("santa_chat.time.monotonic", return_value=0) as clock:
+            c.speak(*result[1:])
+            for index, value in enumerate([100] * 4 + [10]):
+                clock.return_value = .26 * index
+                self.frame.light = value
+                c.update(self.frame)
+                c.idle()
+        self.assertTrue(any("フライング" in s for k, s in c.events.queue if k == "info"))
+        self.assertIsNone(c.sensor_game)
+        self.assertTrue(c.jobs.empty())
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
