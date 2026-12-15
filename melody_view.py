@@ -127,12 +127,14 @@ class MelodyView:
         for button in (self.preview, self.save):
             button.pack(side="left", padx=(0, p(9)))
             button.bind("<KeyPress-space>", self.shortcut)
-        self.edit_menu = EditMenu(self.tools, panel, self.edit)
+        self.edit_menu = EditMenu(self.tools, panel, self.edit, self.restore)
         self.edit_menu.pack(side="left", padx=(0, p(9)))
         self.edit_menu.bind("<KeyPress-space>", self.shortcut)
         win.bind("<Up>", lambda event: self.edit(raise_note))
         win.bind("<Down>", lambda event: self.edit(lower_note))
         win.bind("<Delete>", lambda event: self.edit(make_rest))
+        win.bind("<Control-z>", lambda event: self.restore(False))
+        win.bind("<Control-y>", lambda event: self.restore(True))
         self.arrange = ArrangementMenu(self.tools, panel, self.arrangement_changed)
         self.arrange.pack(side="left", padx=(0, p(9)))
         self.arrange.bind("<KeyPress-space>", self.shortcut)
@@ -157,6 +159,14 @@ class MelodyView:
     def edit(self, operation):
         if self.editable():
             result = self.editor.apply(operation, self.selection())
+            if result is not None:
+                self.selected, self.end_note = result
+                self.arrangement_changed()
+        return "break"
+
+    def restore(self, redo):
+        if self.editable():
+            result = self.editor.restore(redo)
             if result is not None:
                 self.selected, self.end_note = result
                 self.arrangement_changed()
