@@ -99,15 +99,26 @@ class ProbeTests(unittest.TestCase):
 
     @patch("usb_probe.time.sleep")
     def test_mic_excludes_playback_and_uses_each_threshold(self, _):
-        self.stream.read_until.side_effect = [
-            mic_report(5000, clip=0), mic_report(310, 400), mic_report(300, 290),
-        ] + [mic_report()] * 22
+        self.stream.read_until.side_effect = [mic_report()] * 10 + [
+            mic_report(5000, clip=0), mic_report(310, 400), mic_report(300, 290), mic_report(299, 290),
+        ] + [mic_report()] * 21
         code, text = self.probe("--mic")
         self.assertEqual(code, 0)
         self.assertIn("最大音量 310", text)
-        self.assertIn("1/24", text)
+        self.assertIn("2/24", text)
         self.assertIn("再生中の 1 回", text)
-        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 25)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 35)
+
+    @patch("usb_probe.time.sleep")
+    def test_mic_distinguishes_background_and_a_single_bump(self, _):
+        for levels, reason in [([500] * 35, "環境音との差"),
+                               ([30] * 20 + [900] + [30] * 14, "単発"),
+                               ([30] * 10 + [400] * 2 + [30] * 23, "入力を検出")]:
+            with self.subTest(reason=reason):
+                self.stream.read_until.side_effect = [mic_report(value) for value in levels]
+                code, text = self.probe("--mic")
+                self.assertEqual(code, 0 if reason == "入力を検出" else 1)
+                self.assertIn(reason, text)
 
     @patch("usb_probe.time.sleep")
     def test_mic_off_quiet_and_invalid_samples(self, _):

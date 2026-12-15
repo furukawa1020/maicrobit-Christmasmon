@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+from statistics import median
 import time
 
 import serial
@@ -36,10 +37,15 @@ def features(stream):
 
 
 def microphone(stream):
-    print("約3秒間、基板から10〜20cmの距離で話してください。音声は録音しません。", flush=True)
+    print("まず約1秒間、静かにしてください。環境音の音量だけを測ります。", flush=True)
+    quiet = []
     samples = []
     playing = 0
-    for index in range(25):
+    for index in range(35):
+        if index == 10:
+            if len(quiet) < 5:
+                return False, "再生中またはマイクの準備中です。本体の音声が止まってから再測定してください。"
+            print("今から約3秒間、基板から10〜20cmの距離で話してください。音声は録音しません。", flush=True)
         if index:
             time.sleep(.1)
         model, data = query(stream)
@@ -57,15 +63,25 @@ def microphone(stream):
         if clip != len(NAMES) - 1:
             playing += 1
         elif threshold:
-            samples.append((level, threshold))
-    if not samples:
+            if index < 10:
+                quiet.append(level)
+            else:
+                samples.append((level, threshold))
+    if len(samples) < 3:
         return False, "再生中またはマイクの準備中です。本体の音声が止まってから再測定してください。"
+    floor = median(quiet)
     peak, threshold = max(samples)
-    hits = sum(level > limit for level, limit in samples)
-    summary = (f"マイクON。最大音量 {peak}（その時のしきい値 {threshold}）。"
-               f"しきい値超過 {hits}/{len(samples)} 回。再生中の {playing} 回を除外。")
-    if hits:
+    # Require a rise over both the board's changing threshold and the ambient level.
+    hits = sum(level > max(limit, 1.6 * floor) for level, limit in samples)
+    summary = (f"マイクON。環境音の中央値 {floor:g}、最大音量 {peak}（その時のしきい値 {threshold}）。"
+               f"環境音の1.6倍としきい値の両方を超えた回数 {hits}/{len(samples)}。"
+               f"再生中の {playing} 回を除外。")
+    if hits >= 2:
         return True, summary + "入力を検出しました。音声認識は別に確認してください。"
+    if hits == 1:
+        return False, summary + "単発の音です。少し長めに話して再測定してください。"
+    if any(level > limit for level, limit in samples):
+        return False, summary + "環境音との差が小さいため、静かな場所で再測定してください。"
     return False, summary + "静かな場所でマイクに近づいて再測定してください。"
 
 
