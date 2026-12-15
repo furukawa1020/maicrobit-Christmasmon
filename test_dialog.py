@@ -163,3 +163,22 @@ class DialogTests(unittest.TestCase):
         self.assertIn("明日のその時刻まであと1分", self.bot.reply("午前零時まで何分？"))
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("午後3時半まで何をしよう？"), "雑談なのだ。")
+
+    def test_repeat_input_reports_the_question_and_never_evicts_it(self):
+        say = self.bot.reply
+        self.assertIn("残っていない", say("さっき何て聞いた？"))
+        answer = say("チップの温度は何度？", "チップ温度は23度。")
+        for request in ("ぼくさっき何て言った？", "今なんて聞こえた？", "サンタもん、さっき何と聞き取ったの？"):
+            result = say(request)
+            self.assertIn("チップの温度は何度？", result)
+            self.assertNotIn("23度", result)
+        self.assertEqual(say("もう一度言って"), answer)
+        self.assertEqual(len(self.bot._turns), 1)
+        self.bot.remember("雪だるま" * 20, "やっほー！")
+        long_input = say("さっき何て聞いた？")
+        self.assertIn("最初の部分", long_input)
+        self.assertLessEqual(len(long_input), 40)
+        self.bot.clear()
+        self.assertIn("残っていない", say("今なんて言った？"))
+        self.request.assert_not_called()
+        self.assertEqual(say("さっき誰に聞いた？"), "雑談なのだ。")
