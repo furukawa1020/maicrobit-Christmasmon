@@ -16,6 +16,8 @@ MAGIC = b"ZD2~"
 SIZE = HEADER.size + 160
 REPORT_LIMIT = 256  # link.h tx buffer, including line ending
 MODELS = (b"SANTAMON4", b"SANTAMON3", b"ZUNDA2")
+VOICE_BLOCKS = 96
+RAMP_SAMPLES = 128
 NAMES = ["クリスマスの挨拶", "プレゼントが落ちそう", "雪がキラキラ", "空飛ぶそり",
          "星のベルのプレゼント", "ジングルベル", "目が回るのだ", "振りすぎなのだ",
          "なでなで", "仲直り", "呼んだのだ？", "うんうん、それで？", "おやすみ",
@@ -115,9 +117,9 @@ class Frame:
 
 
 def convert_voice(wav):
+    """Prepare onboard playback. An empty result routes the original WAV to the PC."""
     import numpy as np
     from scipy.io import wavfile
-    from scipy import signal
 
     rate, data = wavfile.read(io.BytesIO(wav))
     if rate != 24000 or data.ndim != 1:
@@ -126,6 +128,10 @@ def convert_voice(wav):
         raise ValueError("16ビット符号付きPCMのWAVが必要です")
     if not data.size:
         raise ValueError("WAVに音声データがありません")
+    samples = (data.size * 125 + 383) // 384
+    if samples + 2 * RAMP_SAMPLES > VOICE_BLOCKS * 1024:
+        return b""
+    from scipy import signal
     x = signal.resample_poly(data.astype(float) / 32768, 125, 384)
     x = signal.sosfilt(signal.butter(2, 235, "high", fs=7812.5, output="sos"), x)
     power = signal.fftconvolve(x*x, np.ones(512)/512, mode="same")
@@ -135,7 +141,7 @@ def convert_voice(wav):
     fade = np.linspace(0, 1, min(32, (x.size + 1) // 2))
     x[:fade.size] *= fade
     x[-fade.size:] *= fade[::-1]
-    ramp = np.arange(128, dtype=np.uint8)
+    ramp = np.arange(RAMP_SAMPLES, dtype=np.uint8)
     audio = np.r_[ramp, np.rint(128 + x*127).astype(np.uint8), ramp[::-1]].tobytes()
     return audio.ljust((len(audio)+1023)//1024*1024, b"\x00")
 
@@ -278,7 +284,7 @@ class Board:
     def send_voice(self, data, stopping=lambda: False):
         """Stream unsigned 7812.5 Hz PCM. Return after the final block is queued."""
         blocks = len(data) // 1024
-        if not 1 <= blocks <= 96 or len(data) % 1024:
+        if not 1 <= blocks <= VOICE_BLOCKS or len(data) % 1024:
             raise ValueError("音声の長さが本体の上限を超えました")
         if stopping():
             raise InterruptedError()
