@@ -322,6 +322,28 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("リズム", status)
         self.assertNotIn("遅い", status)
 
+    def test_note_keyboard_selection_and_bounds(self):
+        data = self.finish_song([(0, 1, 60), (2, 1, 62), (4, 1, 64)])
+        view = self.view
+
+        def press(key, shift=False):
+            self.assertTrue(view.window.bind(f"<{key}>"))
+            self.assertEqual(view.navigate(SimpleNamespace(keysym=key, state=int(shift))), "break")
+            return view.selection()
+
+        self.assertEqual(press("Right"), (0, 0))
+        self.assertEqual(press("Left"), (0, 0))
+        self.assertEqual(press("Right"), (1, 1))
+        self.assertEqual(press("End", True), (1, 2))
+        self.assertEqual(press("Left", True), (1, 1))
+        self.assertEqual(press("Home", True), (0, 1))
+        view.clear_selection(None)
+        self.assertIsNone(view.selection())
+        self.assertEqual(press("Left"), (2, 2))
+        self.panel.update_board(dict(data, tune=dict(phase=1, hz=0, notes=[], frame=0)))
+        self.assertIsNone(press("Right"))
+        self.assertTrue(self.commands.empty())
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
