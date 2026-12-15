@@ -56,6 +56,32 @@ class SpeechDetector:
         return self.score
 
 
+def _voiced_motion(frames, rms):
+    """Look for a changing vocal period when a recording has no quiet margin."""
+    if np.median(rms) < 40:
+        return False
+    # 40 ms windows, 20 ms apart. Use normalized autocorrelation to test
+    # periods of roughly 80–440 Hz, independent of the voice's amplitude.
+    windows = np.lib.stride_tricks.sliding_window_view(frames.ravel(), 320)[::160]
+    windows = windows - windows.mean(axis=1, keepdims=True)
+    lags = np.arange(18, 101)
+    power = np.abs(np.fft.rfft(windows, n=640, axis=1)) ** 2
+    dots = np.fft.irfft(power, n=640, axis=1)[:, lags]
+    sums = np.cumsum(windows * windows, axis=1, dtype=np.float64)
+    left = sums[:, 319 - lags]
+    right = sums[:, -1:] - sums[:, lags - 1]
+    scores = dots / np.sqrt(np.maximum(left * right, 1))
+    # Favour the first strong peak over its multiples. A steady fan or
+    # tone can be periodic too, so require variation across voiced frames.
+    best = (scores - lags * .002).argmax(axis=1)
+    voiced = scores[np.arange(len(best)), best] >= .72
+    periods = lags[best[voiced]]
+    if len(periods) < max(6, len(windows) // 2):
+        return False
+    low, high = np.percentile(periods, [20, 80])
+    return high >= low * 1.10
+
+
 def _prepare(audio):
     # One 8 kHz mono utterance, capped at 10 seconds. The caller handles VAD.
     if len(audio) < 1600:
@@ -71,10 +97,13 @@ def _prepare(audio):
     active = rms >= max(40, 1.35 * floor)
     counts = np.convolve(active, np.ones(10, dtype=np.int32), mode="valid")
     windows = np.flatnonzero(counts >= 6)
-    if not windows.size:
+    if windows.size:
+        # Keep half a second of context on either side, including soft syllables.
+        start, end = max(0, windows[0] - 25), windows[-1] + 10 + 25
+    elif _voiced_motion(frames, rms):
+        start, end = 0, len(frames)
+    else:
         return None
-    # Keep half a second of context on either side, including soft syllables.
-    start, end = max(0, windows[0] - 25), windows[-1] + 10 + 25
     x = x[start * 160:end * 160]
     # A short tap can straddle two frames. Exclude only extreme outliers
     # from the gain estimate, preserving all samples and their timing.
