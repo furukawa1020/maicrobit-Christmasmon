@@ -54,6 +54,20 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(search.query.get(), "")
         self.assertFalse(p.log.tag_ranges("chosen"))
 
+    def test_filtered_guide_uses_selected_phrase_not_unfiltered_index(self):
+        guide = self.p.guide
+        guide.show()
+        guide.win.withdraw()
+        guide.term.set("存在しないことば")
+        guide.choose()
+        self.assertEqual(self.p.draft.get(), "")
+        self.assertIn("該当なし", guide.note["text"])
+        guide.term.set("独り言　１０秒")
+        self.assertEqual(guide.choices.size(), 1)
+        guide.choose()
+        self.assertEqual(self.p.draft.get(), "独り言の間隔を10秒にして")
+        self.assertTrue(self.p.commands.empty())
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()

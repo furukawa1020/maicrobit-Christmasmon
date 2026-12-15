@@ -1,6 +1,7 @@
 """よく使う実演例を、送信前に確認できる入力欄へ移す。"""
 
 import tkinter as tk
+import unicodedata
 
 
 EXAMPLES = (
@@ -40,6 +41,14 @@ class PlayHelp:
         p.label(w, "F7  返事を再生　 F8  聞き取り・送信　 Esc  取り消し", 10).pack(anchor="w")
         self.note = p.label(w, "例文を選んで入力欄に入れたら、編集して送信できます。", 10)
         self.note.pack(anchor="w", pady=p.px(7))
+        line = tk.Frame(w, bg=w["bg"])
+        line.pack(fill="x", pady=(0, p.px(7)))
+        p.label(line, "例文を検索　", 10).pack(side="left")
+        self.term = tk.StringVar(master=w)
+        self.filter = tk.Entry(line, textvariable=self.term, font=p.face(11))
+        self.filter.pack(side="left", fill="x", expand=True)
+        self.filter.bind("<Return>", self.choose)
+        self.filter.bind("<Down>", lambda _: self.choices.focus_set())
         box = tk.Frame(w)
         box.pack(fill="both", expand=True)
         self.choices = tk.Listbox(box, width=50, height=9, font=p.face(11), bd=0,
@@ -49,21 +58,37 @@ class PlayHelp:
         self.choices.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.choices.pack(fill="both", expand=True)
-        for name, text in EXAMPLES:
-            self.choices.insert("end", f"  {name}　「{text}」")
+        self.term.trace_add("write", self.refresh)
+        self.refresh()
         self.choices.bind("<Double-Button-1>", self.choose)
         self.choices.bind("<Return>", self.choose)
-        self.choices.selection_set(0)
-        self.choices.focus_set()
+        self.filter.focus_set()
         p.button(w, "入力欄に入れる", self.choose).pack(anchor="e", pady=(p.px(8), 0))
         return "break"
+
+    def refresh(self, *_):
+        def normalize(value):
+            return unicodedata.normalize("NFKC", value).casefold()
+
+        terms = normalize(self.term.get()).split()
+        self.visible = [(name, phrase) for name, phrase in EXAMPLES
+                        if all(t in normalize(name + " " + phrase) for t in terms)]
+        self.choices.delete(0, "end")
+        for name, phrase in self.visible:
+            self.choices.insert("end", f"  {name}　「{phrase}」")
+        if self.visible:
+            self.choices.selection_set(0)
+            self.choices.activate(0)
+            self.note.configure(text=f"{len(self.visible)}件　例文を選ぶと入力欄で編集できます。")
+        else:
+            self.note.configure(text="該当なし。別の言葉で探してみてね。")
 
     def choose(self, event=None):
         selection = self.choices.curselection()
         if self.panel.draft.get():
             self.note.configure(text="下書きが残っています。入力欄を空にしてから選んでね。")
         elif selection:
-            self.panel.draft.set(EXAMPLES[selection[0]][1])
+            self.panel.draft.set(self.visible[selection[0]][1])
             self.panel.entry.icursor("end")
             self.close()
         return "break"
