@@ -128,6 +128,7 @@ class _Panel:
         self.captions = Captions(self)
         root.bind("<F2>", self.captions.toggle)
         root.bind("<F1>", self.guide.show)
+        root.bind("<F3>", self.guide.next_example)
         self.button(line, "遊び方  F1", self.guide.show).pack(side="left")
         self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
         self.button(line, "♪ 歌って", lambda: self.commands.put(("text", "歌って！"))).pack(side="right")
@@ -314,6 +315,7 @@ class _Panel:
         return "break"
 
     def clear(self):
+        self.guide.clear_plan()
         self.captions.update("")
         self.search.close()
         self.reset_unread()
