@@ -1,5 +1,6 @@
 """本体の測定値について、会話の生成モデルを通さずに答える。"""
 
+from collections import deque
 from dataclasses import dataclass
 from decimal import Decimal
 import operator
@@ -130,3 +131,30 @@ def light_percent_reply(key, context):
         prefix = "うん、" if passed else "ううん、"
     percent = f"{value * 100 / 255:.1f}".removesuffix(".0")
     return f"{prefix}明るさの目盛りは最大の約{percent}%なのだ。"
+
+
+def sample_reply(key, context, samples):
+    match = re.fullmatch(
+        rf"(?:(?:今|いま)の)?({_NAME})(?:を|の)?(メモして|サンプルに追加して|平均|平均値|"
+        r"測定結果|測定メモを消して|メモを消して)(?:は|を教えて|ください|ね)?", key)
+    if not match:
+        return None
+    sensor, action = _BY_NAME[match[1]], match[2]
+    if sensor.unit == "回":
+        return "回数は合計なのだ。明るさや温度をメモしてね！"
+    if action.endswith("消して"):
+        samples.pop(sensor, None)
+        return f"{sensor.label}の測定メモを消したのだ。"
+    if action in ("メモして", "サンプルに追加して"):
+        value = sensor.read(context)
+        if value is None:
+            return f"今は{sensor.label}が届かないので、メモできないのだ。"
+        values = samples.setdefault(sensor, deque(maxlen=5))
+        values.append(value)
+        return f"{sensor.label}は{value}{sensor.unit}。直近{len(values)}回をメモしたのだ！"
+    if sensor not in samples:
+        return f"「{sensor.label}をメモして」で測定を始めてね！"
+    values = samples[sensor]
+    mean = f"{sum(values) / len(values):.2f}".rstrip("0").rstrip(".")
+    return (f"{len(values)}回の平均は{mean}{sensor.unit}。"
+            f"最小{min(values)}、最大{max(values)}なのだ。")

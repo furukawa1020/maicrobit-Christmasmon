@@ -51,3 +51,23 @@ class DialogTests(unittest.TestCase):
         self.assertIn("100パーセント", say("明るさは101%以上？", "明るさは255/255。"))
         self.request.assert_not_called()
         self.assertEqual(say("明るさを50%にして", "明るさは128/255。"), "雑談なのだ。")
+
+    def test_only_explicit_samples_enter_the_last_five_stats_per_sensor(self):
+        say = self.bot.reply
+        self.assertIn("測定を始めて", say("明るさの平均は？", "明るさは120/255。"))
+        self.assertIn("1回", say("今の明るさをメモして", "明るさは0/255。"))
+        say("明るさを覚えて", "明るさは127/255。")
+        say("温度をメモして", "チップ温度は-3度。")
+        self.assertIn("メモできない", say("明るさをメモして", "本体は未接続。"))
+        say("明るさをサンプルに追加して", "明るさは25/255。")
+        self.assertIn("2回の平均は12.5。最小0、最大25", say("明るさの平均値を教えて"))
+        for reading in (50, 75, 100, 125):
+            say("明るさをメモして", f"明るさは{reading}/255。")
+        self.assertIn("5回の平均は75。最小25、最大125", say("明るさの測定結果"))
+        say("明るさのメモを消して")
+        self.assertIn("測定を始めて", say("明るさの平均は？"))
+        self.assertIn("平均は-3度", say("チップ温度の平均は？"))
+        self.assertIn("127のまま", say("明るさは変わった？", "明るさは127/255。"))
+        self.bot.clear()
+        self.assertIn("測定を始めて", say("温度の平均は？"))
+        self.request.assert_not_called()

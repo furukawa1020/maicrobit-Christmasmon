@@ -10,7 +10,8 @@ from threading import Lock, Thread
 from time import monotonic
 
 from santa_skills import ChristmasStory, share_reply, wish_reply
-from sensor_talk import capabilities_reply, change_reply, light_percent_reply, pair_reply, threshold_reply
+from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
+                         sample_reply, threshold_reply)
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -276,6 +277,7 @@ class Brain:
         self._turns = deque(maxlen=3)
         self._measurement_key = None
         self._baselines = {}
+        self._samples = {}
         self._wishes = []
         self._story = ChristmasStory()
         self.last_error = ""
@@ -401,6 +403,7 @@ class Brain:
         answer = (reading or self._story.reply(key)
                   or wish_reply(key, self._wishes)
                   or share_reply(key)
+                  or sample_reply(key, context, self._samples)
                   or change_reply(key, context, self._baselines)
                   or _instant(key, context))
         if not answer:
