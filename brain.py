@@ -408,7 +408,7 @@ class Brain:
             turns.clear()
             turns.extend(retained)
         self._nickname = nickname
-        answer = (reading or greeting or self._story.reply(key)
+        answer = (reading or greeting or self._story.reply(key, context)
                   or wish_reply(key, self._wishes)
                   or share_reply(key)
                   or sample_reply(key, context, self._samples)

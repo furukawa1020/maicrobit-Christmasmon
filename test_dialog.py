@@ -124,3 +124,19 @@ class DialogTests(unittest.TestCase):
         self.assertIn("絵本、ロボット、靴下", say("欲しいものリストを読んで"))
         self.request.assert_not_called()
         self.assertEqual(say("2番目を鉛筆にして"), "雑談なのだ。")
+
+    def test_light_can_guide_both_choices_but_only_during_a_story(self):
+        say = self.bot.reply
+        for first, second, place, ending in [(0, 127, "森", "帽子"), (127, 128, "森", "ハモった"),
+                                              (128, 0, "屋根", "天の川"), (255, 255, "屋根", "ツリー")]:
+            opening = say("クリスマスの物語を聞かせて")
+            self.assertIn("暗いと一番", say("明るさでどう選ぶ？"))
+            self.assertIn("わからない", say("明るさで選んで", "本体は未接続。"))
+            self.assertEqual(say("お話の続き"), opening)
+            next_scene = say("サンタもん、明るさで選んで", f"明るさは{first}/255。")
+            self.assertIn(place, next_scene)
+            self.assertIn("わからない", say("光で選んで", "明るさは300/255。"))
+            self.assertEqual(say("お話の続き"), next_scene)
+            self.assertIn(ending, say("光で選んで", f"明るさは{second}/255。"))
+        self.request.assert_not_called()
+        self.assertEqual(say("明るさで選んで", "明るさは90/255。"), "雑談なのだ。")
