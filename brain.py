@@ -9,7 +9,7 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
-from santa_skills import ChristmasStory, share_reply, wish_reply
+from santa_skills import ChristmasStory, nickname_reply, share_reply, wish_reply
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          sample_reply, threshold_reply)
 
@@ -278,6 +278,7 @@ class Brain:
         self._measurement_key = None
         self._baselines = {}
         self._samples = {}
+        self._nickname = None
         self._wishes = []
         self._story = ChristmasStory()
         self.last_error = ""
@@ -400,7 +401,14 @@ class Brain:
             measurement_key = self._measurement_key
         self._measurement_key = None
         reading = _measurement(measurement_key, context)
-        answer = (reading or self._story.reply(key)
+        greeting, nickname = nickname_reply(key, self._nickname)
+        if self._nickname and self._nickname != nickname:
+            # Stop the old name from being sent back in the next model prompt.
+            retained = [(q, a) for q, a in turns if self._nickname not in q and self._nickname not in a]
+            turns.clear()
+            turns.extend(retained)
+        self._nickname = nickname
+        answer = (reading or greeting or self._story.reply(key)
                   or wish_reply(key, self._wishes)
                   or share_reply(key)
                   or sample_reply(key, context, self._samples)
