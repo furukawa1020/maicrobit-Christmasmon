@@ -50,12 +50,14 @@ _SHAKE_QUESTION = (
 )
 
 
-def _sensor_reply(key, context):
-    # Read the actual numbers for direct questions. Never guess a missing reading.
+def _sensor_subject(key):
     key = re.sub(r"^(?:(?:いま|今|君|きみ|あなた|周り|本体|マイクロビット)[はの]?)+", "", key)
-    key = re.sub(r"(?:を?教えて(?:ください)?|なの|かな|ですか|でしょうか|だよね|だっけ|だい)$", "", key)
-    answer = (pair_reply(key, context) or threshold_reply(key, context)
-              or capabilities_reply(key, context))
+    return re.sub(r"(?:を?教えて(?:ください)?|なの|かな|ですか|でしょうか|だよね|だっけ|だい)$", "", key)
+
+
+def _sensor_reply(key, context):
+    key = _sensor_subject(key)
+    answer = threshold_reply(key, context) or capabilities_reply(key, context)
     if answer:
         return answer
     if re.fullmatch(r"(?:ご?機嫌|どんな気分|気分|調子|元気|大丈夫|怒ってる|おこってる)(?:は?どう|は)?", key):
@@ -66,6 +68,13 @@ def _sensor_reply(key, context):
     if re.fullmatch(r"(?:(?:室温|外?気温|(?:この部屋|部屋|室内|外|空気)の温度)は?"
                     r"(?:何度(?:くらい)?|どのくらい|どれくらい)?|(?:この部屋|部屋|室内|外)は?何度)", key):
         return "気温や室温は測れないのだ。チップの温度ならわかるよ！"
+    return None
+
+
+def _measurement(key, context):
+    pair = pair_reply(key, context)
+    if pair:
+        return pair
     readings = (
         (r"(?:チップの?)?温度は?(?:何度|どのくらい|どれくらい)?|何度", r"チップ温度は(-?\d+)度",
          "チップの温度は{}度なのだ。"),
@@ -265,12 +274,14 @@ class Brain:
 
     def clear(self):
         self._turns = deque(maxlen=3)
+        self._measurement_key = None
         self._baselines = {}
         self._wishes = []
         self._story = ChristmasStory()
         self.last_error = ""
 
     def remember(self, question, response):
+        self._measurement_key = None
         self._turns.append((question[:220], response))
 
     def _request(self, messages, *, warming=False):
@@ -380,7 +391,14 @@ class Brain:
             if re.fullmatch(r"「[^」]+」を歌ったのだ！", previous):
                 return "さっきは歌なのだ。「アンコール」でまた歌うよ！"
             return previous
-        answer = (self._story.reply(key)
+        # Repeat the sensor question, never the previous value. An unrelated
+        # request, including a song remembered by the caller, ends the topic.
+        measurement_key = _sensor_subject(key)
+        if self._measurement_key and key in ("今は", "いまは", "今はどう", "いまはどう", "もう一度測って"):
+            measurement_key = self._measurement_key
+        self._measurement_key = None
+        reading = _measurement(measurement_key, context)
+        answer = (reading or self._story.reply(key)
                   or wish_reply(key, self._wishes)
                   or share_reply(key)
                   or change_reply(key, context, self._baselines)
@@ -403,4 +421,6 @@ class Brain:
                 self.last_error = self._failure(error)
                 return "うーん、今はちょっと考えがまとまらないのだ。"
         self.remember(text, answer)
+        if reading:
+            self._measurement_key = measurement_key
         return answer
