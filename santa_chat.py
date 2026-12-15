@@ -196,9 +196,11 @@ class Chat:
                         song = control
                         continue
                     if light_request(text):
+                        activities.memory = ""
                         song = "light_game"
                         continue
                     if balance_request(text):
+                        activities.memory = ""
                         song = "balance_game"
                         continue
                     interval = interval_request(text)
