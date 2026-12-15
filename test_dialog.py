@@ -108,3 +108,19 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(say("大きな声で呼んで"), "雑談なのだ。")
         self.assertEqual(say("もっと呼んで"), "雑談なのだ。")
         self.assertEqual(say("ぼくをゆきって呼んでほしくない"), "雑談なのだ。")
+
+    def test_numbered_wishes_are_replaced_in_place_and_only_after_validation(self):
+        say = self.bot.reply
+        self.assertIn("まだ何も", say("欲しいものリストの一番目は？"))
+        for item in ("絵本", "鈴", "靴下"):
+            say(f"欲しいものリストに{item}を追加して")
+        self.assertIn("鈴", say("プレゼントリストの２番は何？"))
+        self.assertIn("変えた", say("欲しいものリストの二番目をロボットに変えて"))
+        self.assertIn("ロボット", say("ほしいものリストの2番目を教えて"))
+        self.assertIn("もうリストにある", say("プレゼントリストの2番を絵本にして"))
+        self.assertIn("まだ何も", say("プレゼントリストの0番目をケーキにして"))
+        self.assertIn("まだ何も", say("プレゼントリストの4番目をケーキにして"))
+        self.assertIn("8文字", say("欲しいものリストの二番をおおきなおおきな雪だるまにして"))
+        self.assertIn("絵本、ロボット、靴下", say("欲しいものリストを読んで"))
+        self.request.assert_not_called()
+        self.assertEqual(say("2番目を鉛筆にして"), "雑談なのだ。")

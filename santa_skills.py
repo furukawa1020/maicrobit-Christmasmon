@@ -6,6 +6,7 @@ import re
 _LIST = r"(?:(?:欲しい|ほしい)(?:物|もの)|プレゼント)(?:の)?リスト"
 _ADD = r"(?:追加して|入れて|書いて)"
 _REMOVE = r"(?:消して|外して|削除して)"
+_WISH_NAME = re.compile(r"[ぁ-んァ-ヶー一-龥々A-Za-z0-9・]{1,8}")
 
 
 def wish_reply(key, wishes):
@@ -16,6 +17,22 @@ def wish_reply(key, wishes):
     if re.fullmatch(rf"{_LIST}を?(?:全部)?(?:消して|空にして|リセットして)", key):
         wishes.clear()
         return "欲しいものリストを空にしたのだ。"
+    slot = re.fullmatch(
+        rf"{_LIST}の?([0-9]{{1,2}}|[一二三四五六七八九])番(?:目)?"
+        r"(?:(?:は|は何|を教えて)|を(.+?)に(?:変えて|替えて|して|変更して)(?:ください|ね)?)", key)
+    if slot:
+        position = _count(slot[1])
+        if not 1 <= position <= len(wishes):
+            return f"{position}番目にはまだ何も入っていないのだ。"
+        item = slot[2]
+        if not item:
+            return f"{position}番目は{wishes[position-1]}なのだ！"
+        if not _WISH_NAME.fullmatch(item):
+            return "プレゼントの名前を8文字以内で教えてね。"
+        if item in wishes:
+            return f"{item}はもうリストにあるのだ。"
+        wishes[position-1] = item
+        return f"{position}番目を{item}に変えたのだ！"
     # Require a complete list command. Never infer a wish from general chat.
     for adding, particle, action in ((True, "に", _ADD), (False, "から", _REMOVE)):
         match = (re.fullmatch(rf"{_LIST}{particle}(.+?)を{action}(?:ください|ね)?", key)
@@ -23,7 +40,7 @@ def wish_reply(key, wishes):
         if not match:
             continue
         item = match[1]
-        if not re.fullmatch(r"[ぁ-んァ-ヶー一-龥々A-Za-z0-9・]{1,8}", item):
+        if not _WISH_NAME.fullmatch(item):
             return "プレゼントの名前を8文字以内で教えてね。"
         if not adding:
             if item not in wishes:
