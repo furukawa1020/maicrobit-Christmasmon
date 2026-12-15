@@ -50,6 +50,7 @@ class MelodyView:
         self.center = None
         self.selected = self.end_note = None
         self.editor = Editor()
+        self.previewing_reference = False
         self.player = Preview(panel.root, self.preview_changed, self.preview_error)
 
     def update_board(self, data):
@@ -73,7 +74,9 @@ class MelodyView:
             self.editor.reset(self.notes)
         if not self.editable():
             self.selected = self.end_note = None
-            self.player.stop()
+            # A saved reference can still play after an unsuccessful attempt.
+            if phase or not data.get("mimic") or not self.previewing_reference:
+                self.player.stop()
         if started and self.window is None and self.panel.can_show_melody():
             self.show()
         elif self.window is not None:
@@ -118,7 +121,8 @@ class MelodyView:
         for button in (self.start, self.stop, self.replay, self.full):
             button.bind("<KeyPress-space>", self.shortcut)
         win.bind("<FocusOut>", lambda event: self.held_keys.clear())
-        self.practice = Practice(win, panel, self.shortcut)
+        self.practice = Practice(win, panel, self.shortcut, self.toggle_reference_preview,
+                                 self.player.stop)
         self.practice.pack(side="bottom", fill="x", pady=(p(8), 0))
         self.tools = tk.Frame(win, bg=SNOW, padx=p(18))
         self.tools.pack(side="bottom", fill="x")
@@ -193,12 +197,22 @@ class MelodyView:
         return self.parts()[0]
 
     def heading(self):
+        if self.previewing_reference:
+            return "♪　お手本をPCで再生中　　下の譜面は今回の鼻歌です。"
         if self.editable() and self.arrange.chords.get():
             _, names = self.parts()
             active = self.player.active
             labels = [f"【{chord}】" if -1-i in active else chord for i, chord in enumerate(names)]
             return "♪　伴奏コード（2拍ずつ）　" + " ｜ ".join(labels)
         return "♪   サンタもん   ／   micro:bit　　　Space  聞き取り・停止　　　R  再演"
+
+    def toggle_reference_preview(self):
+        if self.previewing_reference:
+            self.player.stop()
+        elif not self.phase and self.practice.reference:
+            self.player.stop()
+            self.previewing_reference = True
+            self.player.play(self.practice.reference)
 
     def toggle_preview(self):
         if self.player.playing:
@@ -208,12 +222,16 @@ class MelodyView:
                              loop=self.arrange.loop.get(), click=self.arrange.click.get())
 
     def preview_changed(self):
+        if not self.player.playing:
+            self.previewing_reference = False
         if self.window is not None:
             self.buttons()
+            self.practice.listen.configure(text="お手本停止" if self.previewing_reference else "聴く")
             self.preview.configure(text="試聴停止" if self.player.playing else "PC 試聴")
             self.draw()
 
     def preview_error(self):
+        self.previewing_reference = False
         messagebox.showerror("PC 試聴", "WindowsのMIDI音源を利用できません。MIDI保存は使えます。",
                              parent=self.window)
 
@@ -451,7 +469,7 @@ class MelodyView:
             canvas.create_line(pos, top, pos, bottom, fill="#c1d6cb")
             label(pos, bottom+20*scale, f"{i} 秒", 15, PINE)
         selected = self.selection()
-        sounding = self.player.active
+        sounding = set() if self.previewing_reference else self.player.active
         for index, (start, duration, midi) in enumerate(notes):
             a, b = x(start), x(start+duration)
             active = playing and start <= frame < start+duration
