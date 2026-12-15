@@ -88,6 +88,29 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(c.turn, turn)
         self.assertTrue(c.busy)
 
+    def test_only_the_last_waiting_question_is_removed(self):
+        c = self.chat
+        c.ready.clear()
+        for text in ("一", "二", "三"):
+            self.do("text", text)
+            c.idle()
+        self.assertTrue(c.jobs.empty())
+        c.ready.set()
+        c.idle()
+        self.assertEqual(c.jobs.get_nowait()[1], "一")
+        self.do("drop_pending")
+        self.assertTrue(c.busy)
+        self.assertEqual(list(c.pending), ["二"])
+        c.resume()
+        c.idle()
+        self.assertEqual(c.jobs.get_nowait()[1], "二")
+        self.do("drop_pending")
+        self.assertEqual([n for key, n in c.events.queue if key == "pending"], [1, 2, 3, 2, 1, 0])
+        self.do("text", "四")
+        self.do("clear")
+        self.assertFalse(c.pending)
+        self.assertEqual([n for key, n in c.events.queue if key == "pending"][-1], 0)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
