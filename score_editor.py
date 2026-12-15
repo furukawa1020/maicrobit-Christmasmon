@@ -1,5 +1,6 @@
 """Frame-accurate local edits. Never mutate a board message or its practice score."""
 
+from collections import deque
 import tkinter as tk
 
 
@@ -55,6 +56,8 @@ class Editor:
 
     def reset(self, notes=()):
         self.original = self.notes = tuple(notes)
+        self.undo = deque(maxlen=128)
+        self.redo = deque(maxlen=128)
 
     @property
     def modified(self):
@@ -64,12 +67,22 @@ class Editor:
         if selection is not None:
             result = operation(self.notes, *selection)
             if result is not None:
+                self.undo.append(((self.notes, selection), result))
+                self.redo.clear()
                 self.notes, selected = result
                 return selected
 
+    def restore(self, redo):
+        source, target = (self.redo, self.undo) if redo else (self.undo, self.redo)
+        if source:
+            before, after = source.pop()
+            target.append((before, after))
+            self.notes, selected = after if redo else before
+            return selected
+
 
 class EditMenu(tk.Menubutton):
-    def __init__(self, parent, panel, edit):
+    def __init__(self, parent, panel, edit, restore):
         super().__init__(parent, text="編集 ▾", font=panel.face(10, True), bg="white",
                          fg="#10473e", bd=0, cursor="hand2", padx=panel.px(10), pady=panel.px(6))
         self.menu = tk.Menu(self, tearoff=False)
@@ -84,7 +97,13 @@ class EditMenu(tk.Menubutton):
         for label, key, operation in self.actions:
             self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
 
+        self.menu.add_separator()
+        self.menu.add_command(label="元に戻す", accelerator="Ctrl+Z", command=lambda: restore(False))
+        self.menu.add_command(label="やり直す", accelerator="Ctrl+Y", command=lambda: restore(True))
+
     def refresh(self, editor, selection):
+        for label, history in (("元に戻す", editor.undo), ("やり直す", editor.redo)):
+            self.menu.entryconfigure(label, state="normal" if history else "disabled")
         for index, (_, _, operation) in enumerate(self.actions):
             valid = selection is not None and operation(editor.notes, *selection) is not None
             self.menu.entryconfigure(index, state="normal" if valid else "disabled")

@@ -409,6 +409,26 @@ class ViewerTests(unittest.TestCase):
         self.click_note(1, extend=True)
         self.assertEqual(menu.entrycget("休符にする", "state"), "disabled")
 
+    def test_history_restores_selection_and_resets_on_new_song(self):
+        data = self.finish_song([(0, 5, 60), (6, 5, 64), (11, 9, 67)])
+        view = self.view
+        self.assertTrue(view.window.bind("<Control-z>"))
+        self.assertTrue(view.window.bind("<Control-y>"))
+        self.click_note(2)
+        self.click_note(1, extend=True)
+        menu = view.edit_menu.menu
+        menu.invoke("休符にする")
+        self.assertEqual(len(view.displayed_notes()), 1)
+        menu.invoke("元に戻す")
+        self.assertEqual(view.selection(), (1, 2))
+        menu.invoke("やり直す")
+        self.assertIsNone(view.selection())
+        self.panel.update_board(dict(data, tune=dict(phase=1, hz=0, notes=[], frame=0)))
+        self.finish_song([(0, 10, 67)])
+        self.assertEqual(menu.entrycget("元に戻す", "state"), "disabled")
+        self.assertEqual(view.restore(False), "break")
+        self.assertEqual(view.displayed_notes(), ((0, 10, 67),))
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

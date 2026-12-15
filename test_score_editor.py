@@ -38,6 +38,31 @@ class EditTests(unittest.TestCase):
         self.assertEqual(self.editor.notes, ((19, 8, 67),))
         self.assertIsNone(self.editor.apply(make_rest, (0, 0)))
 
+    def test_multiple_undo_redo_restore_before_and_after_selection(self):
+        self.assertIsNone(self.editor.restore(False))
+        self.editor.apply(split_note, (0, 0))
+        split = self.editor.notes
+        self.editor.apply(merge_notes, (1, 3))
+        merged = self.editor.notes
+        self.assertEqual(self.editor.restore(False), (1, 3))
+        self.assertEqual(self.editor.notes, split)
+        self.assertEqual(self.editor.restore(False), (0, 0))
+        self.assertFalse(self.editor.modified)
+        self.assertEqual(self.editor.restore(True), (1, 1))
+        self.assertEqual(self.editor.restore(True), (1, 1))
+        self.assertEqual(self.editor.notes, merged)
+
+    def test_only_committed_edits_invalidate_redo(self):
+        self.editor.apply(make_rest, (1, 2))
+        self.editor.restore(False)
+        self.editor.apply(make_rest, (0, 2))
+        self.assertEqual(self.editor.restore(True), (None, None))
+        self.editor.restore(False)
+        self.editor.apply(raise_note, (2, 2))
+        self.assertIsNone(self.editor.restore(True))
+        self.editor.reset(self.song)
+        self.assertIsNone(self.editor.restore(False))
+
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))
         self.assertEqual(self.editor.apply(lower_note, (1, 2)), (1, 2))
