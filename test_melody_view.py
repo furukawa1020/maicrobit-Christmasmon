@@ -368,6 +368,19 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(view.editor.modified)
         self.assertEqual(view.arrangement()[1].key, 62)
 
+    def test_split_selects_second_half_for_pitch_correction(self):
+        self.finish_song([(1, 7, 60), (9, 1, 62)])
+        self.click_note(0)
+        view = self.view
+        menu = view.edit_menu.menu
+        menu.invoke("中央で二音に分ける")
+        self.assertEqual(view.selection(), (1, 1))
+        menu.invoke("半音上げる")
+        view.clear_selection(None)
+        self.assertEqual([n.key for n in view.arrangement()], [60, 61, 62])
+        self.click_note(2)
+        self.assertEqual(menu.entrycget("中央で二音に分ける", "state"), "disabled")
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
