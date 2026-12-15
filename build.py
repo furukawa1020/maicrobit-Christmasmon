@@ -7,13 +7,14 @@ import shutil
 import struct
 import subprocess
 import sys
+from tempfile import NamedTemporaryFile
 import wave
 
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
 from banter import LINES
-from firmware_check import FLASH_SIZE
+from firmware_check import FLASH_SIZE, check_image
 
 
 ROOT = Path(__file__).resolve().parent
@@ -157,9 +158,37 @@ def hex_line(kind, addr, data):
     return ":" + body.hex().upper() + f"{-sum(body) & 255:02X}\n"
 
 
+def write_hex(f, binary):
+    for offset in range(0, len(binary), 16):
+        if offset % 65536 == 0:
+            f.write(hex_line(4, 0, struct.pack(">H", offset >> 16)))
+        f.write(hex_line(0, offset & 65535, binary[offset:offset+16]))
+    # V2 board reset switch on P0.18. Keep the edge pins in GPIO mode.
+    f.write(hex_line(4, 0, b"\x10\x00"))
+    f.write(hex_line(0, 0x1200, struct.pack("<4I", 18, 18, 0xffffffff, 0xfffffffe)))
+    f.write(hex_line(1, 0, b""))
+
+
+def publish_hex(binary, target):
+    """Validate a closed temporary file on the same volume before publishing it."""
+    if not 28 <= len(binary) <= FLASH_SIZE:
+        raise ValueError("V2のファームウェアのサイズが範囲外です。")
+    staging = None
+    try:
+        with NamedTemporaryFile("w", encoding="ascii", newline="\n", dir=target.parent,
+                                prefix=target.name + ".", delete=False) as stream:
+            staging = Path(stream.name)
+            write_hex(stream, binary)
+        if check_image(staging) != len(binary):
+            raise ValueError("書き出したHEXのデータ長が一致しません。")
+        staging.replace(target)
+    finally:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
+
+
 def build():
     check_budget()
-    os.chdir(ROOT)
     OUT.mkdir(exist_ok=True)
     pack_clips()
     zig = zig_command()
@@ -168,23 +197,13 @@ def build():
         "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-ffreestanding",
         "-fno-stack-protector", "-nostdlib", "-Wl,-T,microbit.ld", "-Ibuild",
         "santa.c", "-o", "build/santa.elf",
-    ], check=True)
-    subprocess.run(zig + ["objcopy", "-O", "binary", "build/santa.elf", "build/santa.bin"], check=True)
+    ], cwd=ROOT, check=True)
+    subprocess.run(zig + ["objcopy", "-O", "binary", "build/santa.elf", "build/santa.bin"],
+                   cwd=ROOT, check=True)
     binary = (OUT / "santa.bin").read_bytes()
-    sp, pc = struct.unpack_from("<II", binary)
-    assert sp == 0x20020000 and pc & 1 and pc < len(binary) <= 512 * 1024
-    assert all(v & 1 and v < len(binary) for v in struct.unpack_from("<3I", binary, 16))
     hexfile = ROOT / "zunda-santa-v2.hex"
-    with hexfile.open("w", encoding="ascii", newline="\n") as f:
-        for offset in range(0, len(binary), 16):
-            if offset % 65536 == 0:
-                f.write(hex_line(4, 0, struct.pack(">H", offset >> 16)))
-            f.write(hex_line(0, offset & 65535, binary[offset:offset+16]))
-        # V2 board reset switch on P0.18. Keep the edge pins in GPIO mode.
-        f.write(hex_line(4, 0, b"\x10\x00"))
-        f.write(hex_line(0, 0x1200, struct.pack("<4I", 18, 18, 0xffffffff, 0xfffffffe)))
-        f.write(hex_line(1, 0, b""))
-    print(f"{hexfile.name}: {len(binary)} / 524288 bytes")
+    publish_hex(binary, hexfile)
+    print(f"{hexfile.name}: {len(binary)} / {FLASH_SIZE} bytes")
 
 
 if __name__ == "__main__":

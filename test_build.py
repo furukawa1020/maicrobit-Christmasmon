@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 import io
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,40 @@ from unittest.mock import patch
 import numpy as np
 
 import build
+
+
+class PublishTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.target = Path(temp.name) / "santa.hex"
+        self.target.write_bytes(b"old release")
+        self.binary = struct.pack("<8I", 0x20020000, 29, 29, 29, 29, 29, 29, 0)
+
+    def assert_previous_release(self):
+        self.assertEqual(self.target.read_bytes(), b"old release")
+        self.assertEqual(list(self.target.parent.iterdir()), [self.target])
+
+    def test_validated_replacement(self):
+        build.publish_hex(self.binary, self.target)
+        self.assertEqual(build.check_image(self.target), len(self.binary))
+        self.assertEqual(list(self.target.parent.iterdir()), [self.target])
+
+    def test_invalid_boot_vector_preserves_release(self):
+        with self.assertRaisesRegex(ValueError, "ベクター"):
+            build.publish_hex(bytes(32), self.target)
+        self.assert_previous_release()
+
+    def test_interrupted_write_cleans_up_partial_output(self):
+        with patch("build.hex_line", side_effect=["unfinished\n", OSError("disk full")]), \
+                self.assertRaises(OSError):
+            build.publish_hex(self.binary, self.target)
+        self.assert_previous_release()
+
+    def test_locked_target_preserves_release(self):
+        with patch.object(Path, "replace", side_effect=PermissionError()), self.assertRaises(PermissionError):
+            build.publish_hex(self.binary, self.target)
+        self.assert_previous_release()
 
 
 class ClipTests(unittest.TestCase):
