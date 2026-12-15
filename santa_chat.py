@@ -241,6 +241,8 @@ class Chat:
                     if turn != self.turn or self.stop.is_set():
                         continue
                     self.emit("santa", reply)
+                    if self.speaker == "captions":
+                        continue
                     self.emit("status", "返事の声を作っているのだ")
                     self.emit("detail", "文字の返事を先に表示しました。少し待ってね。")
                     try:
@@ -331,13 +333,13 @@ class Chat:
             self.resume()
             self.tune_control(song, True)
             return
-        if not wav:
+        if not wav or (not song and self.speaker == "captions"):
             self.resume()
             return
         if not song:
             self.last_spoken = (wav, pcm)
         self.emit("status", "♪ 歌っているのだ" if song else "おしゃべり中")
-        if self.board and self.speaker == "board" and pcm and len(pcm) <= 98304:
+        if self.board and self.speaker in ("board", "captions") and pcm and len(pcm) <= 98304:
             if self.frame and self.frame.playing:
                 self.answers.put((self.turn, wav, pcm, song))
                 return
@@ -521,6 +523,9 @@ class Chat:
                 self.typing_until = max(self.typing_until, value + 3)
             if key == "speaker":
                 self.speaker = value
+                if value == "captions":
+                    self.last_spoken = None
+                    self.emit("info", "返事は字幕で表示します。歌と自動おしゃべりは音が出ます。")
             if key in ("mimic", "reprise"):
                 self.tune_control(key, value)
             if key == "mic" and self.board:
