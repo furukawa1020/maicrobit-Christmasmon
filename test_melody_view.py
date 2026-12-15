@@ -473,6 +473,17 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(view.previewing_reference)
         self.assertTrue(self.commands.empty())
 
+    def test_feedback_points_to_outlier_after_removing_key_change(self):
+        data = self.finish_song([(0, 10, 60), (15, 10, 62), (25, 12, 64)])
+        practice = self.view.practice
+        practice.toggle.invoke()
+        self.panel.update_board(dict(data, tune=dict(phase=1, notes=[], frame=0)))
+        self.finish_song([(0, 10, 65), (15, 10, 66), (25, 12, 69)])
+        self.assertIn("2音目が半音低い", practice.status["text"])
+        self.assertIn("リズム 100%", practice.status["text"])
+        practice.toggle.invoke()
+        self.assertNotIn("低い", practice.status["text"])
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

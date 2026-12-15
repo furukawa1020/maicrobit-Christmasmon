@@ -26,6 +26,26 @@ def pitch_match(reference, attempt):
     return round(100 * (worst-row[-1]) / worst)
 
 
+def pitch_hint(reference, attempt):
+    """Ignore a constant transposition, then identify the largest pitch error."""
+    if len(reference) != len(attempt) or len(reference) < 2:
+        return ""
+    shifts = [sung.key - ref.key for ref, sung in zip(reference, attempt)]
+    ordered = sorted(shifts)
+    # Any integer between the middle two minimizes total absolute error.
+    # In a tie, prefer the shift closest to the singer's first note.
+    low, high = ordered[(len(shifts)-1)//2], ordered[len(shifts)//2]
+    shift = min(high, max(low, shifts[0]))
+    errors = [s-shift for s in shifts]
+    index = max(range(len(errors)), key=lambda i: abs(errors[i]))
+    error = errors[index]
+    if not error:
+        return ""
+    direction = "高い" if error > 0 else "低い"
+    distance = "半音" if abs(error) == 1 else f"{abs(error)}半音"
+    return f"{index+1}音目が{distance}{direction}"
+
+
 def rhythm_feedback(reference, attempt):
     """Compare boundaries in the singer's tempo, omitting the count-in."""
     count = len(reference)
@@ -100,4 +120,9 @@ class Practice(tk.Frame):
             return f"お手本 {len(self.reference)}音　次の鼻歌は違うキーで歌ってもいいよ。"
         match = pitch_match(self.reference, self.score)
         timing = rhythm_feedback(self.reference, self.score)
-        return timing if match is None else f"音程 {match}%　{timing}"
+        if match is None:
+            return timing
+        hint = pitch_hint(self.reference, self.score)
+        if hint:
+            return f"音程 {match}%　{hint}\n{timing}"
+        return f"音程 {match}%　{timing}"

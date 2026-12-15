@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from score import accompaniment, arrange, delta, events, midi_file, Note, original, phrase
 from score_player import MidiPort, Preview, with_click
-from score_practice import pitch_match, rhythm_feedback
+from score_practice import pitch_hint, pitch_match, rhythm_feedback
 
 
 class FileTests(unittest.TestCase):
@@ -259,6 +259,19 @@ class AccompanimentTests(unittest.TestCase):
 
 
 class PracticeTests(unittest.TestCase):
+    def test_pitch_hint_ignores_transposition_and_missing_notes(self):
+        reference = self.tune([60, 61, 62])
+        self.assertEqual(pitch_hint(reference, self.tune([65, 66, 67])), "")
+        self.assertEqual(pitch_hint(reference, self.tune([60, 61])), "")
+        self.assertEqual(pitch_hint(reference[:1], self.tune([70])), "")
+        self.assertEqual(pitch_hint(reference, self.tune([70, 66, 67])), "1音目が5半音高い")
+        self.assertEqual(pitch_hint(reference, self.tune([59, 59, 57])), "3音目が3半音低い")
+
+    def test_tied_pitch_hint_anchors_to_first_note(self):
+        reference = self.tune([64, 70])
+        self.assertEqual(pitch_hint(reference, self.tune([64, 69])), "2音目が半音低い")
+        self.assertEqual(pitch_hint(reference, self.tune([60, 68])), "2音目が2半音高い")
+
     def test_whole_tempo_and_leading_delay_do_not_affect_rhythm(self):
         song = original([(3, 10, 60), (18, 10, 62), (33, 15, 64)])
         slower = original([(1, 20, 50), (31, 20, 52), (61, 30, 54)])
