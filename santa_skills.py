@@ -116,3 +116,30 @@ def share_reply(key):
         unit = "個"
     remainder = f"{left}{unit}余るのだ。" if left else "ぴったり分けられたのだ！"
     return f"ひとり{share}{unit}ずつ。{remainder}"
+
+
+_GREETING = {
+    "こんにちは": "こんにちは", "こんばんは": "こんばんは", "おはよう": "おはよう",
+    "おはようございます": "おはよう", "メリークリスマス": "メリークリスマス",
+}
+
+
+def nickname_reply(key, nickname):
+    """Return the local answer and the requested name. Never infer it from introductions."""
+    if key in ("呼び名を忘れて", "あだ名を忘れて", "私の名前を忘れて", "ぼくの名前を忘れて"):
+        return "呼び名を忘れたのだ。", None
+    if re.fullmatch(r"(?:(?:ぼく|僕|私|わたし)の)?(?:あだ名|呼び名)(?:は|は何|を教えて)", key):
+        if not nickname:
+            return "好きな呼び名のあとに「って呼んで」と言ってね！", None
+        return f"{nickname}って呼んでいるのだ！", nickname
+    if nickname and key in _GREETING:
+        return f"{_GREETING[key]}、{nickname}！会えてうれしいのだ。", nickname
+    match = re.fullmatch(
+        r"(?:これから)?((?:ぼく|僕|私|わたし)(?:のこと)?(?:を|は))?"
+        r"(.+?)(って|と)呼んで(?:ください|ね)?", key)
+    if not match or (not match[1] and match[3] == "と"):
+        return None, nickname
+    name = match[2]
+    if not re.fullmatch(r"[ぁ-んァ-ヶー一-龥々A-Za-z0-9]{1,8}", name):
+        return "呼び名は8文字以内で教えてね。", nickname
+    return f"わかったのだ。これからは{name}って呼ぶね！", name

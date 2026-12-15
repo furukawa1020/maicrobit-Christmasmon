@@ -85,3 +85,26 @@ class DialogTests(unittest.TestCase):
         self.assertIn("2回増えた", say("振った回数は変わった？", "振られた回数は3回。"))
         self.assertIn("100減った", say("明るさは変わった？", "明るさは0/255。"))
         self.request.assert_not_called()
+
+    def test_nickname_persists_until_changed_forgotten_or_cleared(self):
+        say = self.bot.reply
+        self.assertIn("ゆき", say("サンタもん、ぼくのことはゆきって呼んでね"))
+        for _ in range(4):
+            say("ありがとう")
+        self.assertIn("ゆき", say("おはよう！"))
+        self.assertIn("ゆき", say("ぼくの呼び名は？"))
+        self.assertIn("ひかり", say("私をひかりと呼んでください"))
+        self.assertNotIn("ゆき", str(self.bot._turns))
+        self.assertIn("8文字", say("とてもとても長い呼び名って呼んで"))
+        self.assertIn("ひかり", say("メリークリスマス！"))
+        self.assertIn("忘れた", say("呼び名を忘れて"))
+        self.assertNotIn("ひかり", say("こんにちは"))
+        self.request.assert_not_called()
+        say("星の色は？")
+        self.assertNotIn("ひかり", str(self.request.call_args))
+        say("ソラって呼んで")
+        self.bot.clear()
+        self.assertNotIn("ソラ", say("こんばんは"))
+        self.assertEqual(say("大きな声で呼んで"), "雑談なのだ。")
+        self.assertEqual(say("もっと呼んで"), "雑談なのだ。")
+        self.assertEqual(say("ぼくをゆきって呼んでほしくない"), "雑談なのだ。")
