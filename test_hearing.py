@@ -169,6 +169,26 @@ class HearingTests(unittest.TestCase):
         np.testing.assert_allclose(mixed[tail], original[tail], atol=.02)
         self.assertGreater(np.max(np.abs(mixed[tail])), .5)
 
+    def test_short_voiced_input_without_silent_padding_can_reach_whisper(self):
+        hearing = Hearing.__new__(Hearing)
+        hearing._decode = Mock(return_value="おはよう")
+        # No silence. Most 20 ms frames have nearly identical energy.
+        for low, high in ((130, 180), (310, 225)):
+            hz = np.linspace(low, high, 3200)
+            phase = 2 * np.pi * np.cumsum(hz) / 8000
+            sample = 700 * np.sin(phase) + 220 * np.sin(2 * phase)
+            self.assertEqual(hearing.transcribe(encode(sample)), "おはよう")
+            self.assertEqual(len(hearing._decode.call_args.args[0]), 6400)
+        self.assertEqual(hearing._decode.call_count, 2)
+        for frequency in (90, 160, 221, 320, 405):
+            steady = 700 * np.sin(2 * np.pi * frequency * np.arange(3200) / 8000)
+            self.assertIsNone(_prepare(encode(steady)))
+            noisy = steady + np.random.default_rng(42).normal(0, 180, len(steady))
+            self.assertIsNone(_prepare(encode(noisy)))
+            steady[1600:1608] = 31000
+            self.assertIsNone(_prepare(encode(steady)))
+        self.assertIsNone(_prepare(encode(8 * np.sin(phase))))
+
     def test_silence_steady_noise_and_clicks(self):
         self.assertIsNone(_prepare(bytes([255]) * 64000))
         samples = np.random.default_rng(42).normal(0, 365, 64000)
