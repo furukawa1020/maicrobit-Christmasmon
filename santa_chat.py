@@ -16,6 +16,7 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
+from play_requests import AutoSelection, auto_selection
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
                            light_request, pause_seconds)
@@ -105,6 +106,7 @@ class Chat:
         self.sensor_game = None
         self._game_hint = ""
         self.rotation = Rotation()
+        self.auto_content = "両方"
         self.auto_at = self.listen_until = 0
         self.guarded_auto_at = None
         self.last_auto = None
@@ -189,7 +191,7 @@ class Chat:
                         self.emit("user", text)
                     else:
                         text = source
-                    control = tune_request(text)
+                    control = auto_selection(text) or tune_request(text)
                     if control:
                         song = control
                         continue
@@ -320,6 +322,12 @@ class Chat:
                 self.sensor_game = game_type(time.monotonic())
                 self.last_auto = None
                 self.emit("info", f"{game_type.title}！ {game_type.intro}")
+            return
+        if isinstance(song, AutoSelection):
+            self.resume()
+            self.auto_content = song.mode
+            choice = "歌と独り言" if song.mode == "両方" else song.mode + "だけ"
+            self.emit("info", f"自動再生は{choice}にしました。" + self.chatter_status())
             return
         if isinstance(song, ChatterInterval):
             self.resume()
@@ -783,7 +791,7 @@ class Chat:
                     self.auto_at = now + .32
                     self.guarded_auto_at = self.auto_at
                 else:
-                    self.board.start_auto(self.rotation.next_clip())
+                    self.board.start_auto(self.rotation.next_clip(self.auto_content))
                     self.auto_at = now + .7
                     self.guarded_auto_at = None
         elif not ready:

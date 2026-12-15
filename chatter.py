@@ -86,13 +86,15 @@ class Rotation:
             lines.insert(index, prompt)
         self.remaining = lines[::-1]
 
-    def next_clip(self):
-        if not self.until_song:
-            self.until_song = random.choice((2, 3))
+    def next_clip(self, mode="両方"):
+        if mode == "歌" or (mode == "両方" and not self.until_song):
+            if mode == "両方":
+                self.until_song = random.choice((2, 3))
             clip, self.song = self.song, 5 if self.song == 14 else 14
             return clip
         if not self.remaining:
             self._refill()
-        self.until_song -= 1
+        if mode == "両方":
+            self.until_song -= 1
         self.previous = self.remaining.pop()
         return self.previous
