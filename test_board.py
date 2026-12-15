@@ -175,6 +175,13 @@ class ConvertVoiceTests(unittest.TestCase):
         self.assertEqual(pcm[:128], bytes(range(128)))
         self.assertEqual(pcm[128], 128)
 
+    def test_limit_includes_ramps_and_resampler_rounding(self):
+        last_frame = (96 * 1024 - 256) * 384 // 125
+        self.assertEqual(len(convert_voice(self.wav(np.int16, last_frame))), 96 * 1024)
+        with patch("scipy.signal.resample_poly") as resample:
+            self.assertEqual(convert_voice(self.wav(np.int16, last_frame + 1)), b"")
+            resample.assert_not_called()
+
     def test_waveform_edges_meet_ramps_without_a_jump(self):
         for length in (1, 64, 2400):
             with self.subTest(length=length):
