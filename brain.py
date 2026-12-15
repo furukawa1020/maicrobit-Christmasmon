@@ -245,6 +245,11 @@ def _short_reply(text):
         sentence = text[start:end.end()].strip()
         start = end.end()
         if len(sentence) <= 40 and re.search(r"[ぁ-んァ-ヶ一-龥\d]", sentence):
+            # Compare whole lines after segmentation. A duplicate must not
+            # take the second slot away from the actual answer.
+            endings = "。！？!? "
+            if sentences and sentence.rstrip(endings) == sentences[-1].rstrip(endings):
+                continue
             sentences.append(sentence)
     if not sentences:
         raise ValueError("短い日本語の返答が得られませんでした")
