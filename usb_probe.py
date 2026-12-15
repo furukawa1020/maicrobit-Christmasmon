@@ -4,10 +4,12 @@ import argparse
 from contextlib import closing
 from statistics import median
 import time
+from types import SimpleNamespace
 
 import serial
 
 from board import MODELS, NAMES, REPORT_LIMIT, parse_report, selected_port
+from play_requests import BalanceGame
 
 
 def query(stream, command=b"?", identities=MODELS):
@@ -108,9 +110,35 @@ def melody(stream):
     return False, f"無音テスト失敗。test={result}、期待値 [55, 59, 62, 67]、実測 {notes}。" + summary
 
 
+def balance(stream):
+    """Use the game's real thresholds, dwell times and deadline with read-only reports."""
+    game = BalanceGame(time.monotonic())
+    print(f"バランスゲームの練習。{game.hint}", flush=True)
+    while time.monotonic() < game.deadline:
+        _, data = query(stream)
+        try:
+            if int(data["id"]) not in (0x33, 0xC7):  # sensor.h LSM_ID and FXOS_ID
+                return False, "加速度センサーを検出できません。本体の電源を入れ直してください。"
+            x, y, z = map(int, data["mg"].split(","))
+        except (ValueError, KeyError):
+            return False, "3軸の加速度を読み取れません。USB接続とHEXを確認してください。"
+        now = time.monotonic()
+        if now >= game.deadline:
+            break
+        step = game.step
+        if game.sample(now, SimpleNamespace(x=x, y=y, z=z)):
+            return True, "水平、傾き、水平の3姿勢を確認しました。"
+        if game.step != step:
+            print(game.hint, flush=True)
+        time.sleep(.08)
+    return False, f"時間切れです。次の姿勢を練習してください。{game.hint}"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
+                       help="水平、傾き、水平の3姿勢を実際のゲーム判定で練習します。")
     modes.add_argument("--mic", action="store_const", const=microphone, dest="probe",
                        help="マイクの音量としきい値を数値で確認します。")
     modes.add_argument("--melody", action="store_const", const=melody, dest="probe",

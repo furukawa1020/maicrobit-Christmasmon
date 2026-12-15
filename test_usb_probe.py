@@ -78,6 +78,37 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("SANTA_PORT", text)
         self.serial.assert_not_called()
 
+    @patch("usb_probe.time")
+    def test_balance_rehearsal_uses_only_read_only_commands(self, clock):
+        clock.monotonic.return_value = 0
+
+        def advance(delay):
+            clock.monotonic.return_value += delay
+
+        clock.sleep.side_effect = advance
+        flat = b"SANTAMON4 id=51 mg=0,0,-1000\n"
+        tilt = b"SANTAMON4 id=51 mg=700,0,-700\n"
+        self.stream.read_until.side_effect = [flat] * 10 + [tilt] * 10 + [flat] * 10
+        code, text = self.probe("--balance")
+        self.assertEqual(code, 0)
+        self.assertIn("2/3", text)
+        self.assertIn("3/3", text)
+        self.assertIn("3姿勢を確認", text)
+        self.assertTrue(all(item == call(b"?") for item in self.stream.write.call_args_list))
+        self.stream.close.assert_called_once()
+
+    @patch("usb_probe.time")
+    def test_balance_timeout_and_invalid_sensor_reports(self, clock):
+        for data, hint in [(b"id=0 mg=0,0,0", "検出できません"),
+                           (b"id=51 mg=0,0", "読み取れません"),
+                           (b"id=199 mg=0,0,0", "時間切れ")]:
+            with self.subTest(hint=hint):
+                clock.monotonic.side_effect = [0, 0, 0, 30]
+                self.stream.read_until.return_value = b"SANTAMON4 " + data + b"\n"
+                code, text = self.probe("--balance")
+                self.assertEqual(code, 1)
+                self.assertIn(hint, text)
+
     def test_melody_uses_result_and_notes_without_triggering_test(self):
         expected = "55,59,62,67"
         for phase, result, notes, code, hint in (
