@@ -92,6 +92,9 @@ class MelodyView:
         win.bind("<F11>", self.fullscreen)
         win.bind("<Escape>", self.escape)
         win.bind("<Destroy>", self.destroyed)
+        for key in ("Left", "Right", "Home", "End"):
+            win.bind(f"<{key}>", self.navigate)
+        win.bind("<Control-a>", self.clear_selection)
         footer = tk.Frame(win, bg=SNOW, padx=p(18), pady=p(14))
         footer.pack(side="bottom", fill="x")
         self.full = panel.button(footer, "全画面  F11", self.fullscreen, WHITE)
@@ -197,15 +200,36 @@ class MelodyView:
     def select_note(self, event, extend=False):
         if not self.editable():
             return
-        self.player.stop()
         x, y = event.x, event.y
         # The text label can cover an entire short note. Hit-test the line below it.
         items = self.sheet.find_overlapping(x-2, y-2, x+2, y+2)
-        self.end_note = next((int(tag[5:]) for item in reversed(items)
-                              for tag in self.sheet.gettags(item) if tag.startswith("note:")), None)
-        if not extend or self.selected is None or self.end_note is None:
-            self.selected = self.end_note
+        index = next((int(tag[5:]) for item in reversed(items)
+                      for tag in self.sheet.gettags(item) if tag.startswith("note:")), None)
+        self.select(index, extend)
+
+    def select(self, index, extend=False):
+        self.player.stop()
+        self.end_note = index
+        if not extend or self.selected is None or index is None:
+            self.selected = index
         self.draw()
+
+    def clear_selection(self, event):
+        if self.editable():
+            self.select(None)
+        return "break"
+
+    def navigate(self, event):
+        if not self.editable():
+            return "break"
+        last = len(self.notes) - 1
+        key = event.keysym
+        if key in ("Home", "End") or self.end_note is None:
+            index = 0 if key in ("Home", "Right") else last
+        else:
+            index = min(last, max(0, self.end_note + (1 if key == "Right" else -1)))
+        self.select(index, extend=bool(event.state & 1))  # Shift
+        return "break"
 
     def shortcut(self, event):
         key = event.keysym.lower()
@@ -293,19 +317,19 @@ class MelodyView:
                 first, last = self.selection()
                 if first != last:
                     return (f"{first+1} 〜 {last+1} 音目を選択",
-                            "選んだ区間だけを試聴・保存。空白をクリックで全体に戻る。")
+                            "選択区間を試聴・保存。Shift＋← → で範囲変更、Ctrl＋A で全体。")
                 start, duration, key = self.notes[self.selected]
                 title = f"{self.selected+1} 音目　{name(key)}"
                 if self.arrange.key.get():
                     title += f"　→ PC {name(key + self.arrange.key.get())}"
                 return (title,
-                        f"開始 {start/FPS:.2f} 秒　長さ {duration/FPS:.2f} 秒　Shift＋クリックで範囲選択。空白で解除。")
+                        f"開始 {start/FPS:.2f} 秒　長さ {duration/FPS:.2f} 秒　Shift＋クリックで範囲選択。Ctrl＋A で全体。")
             # Summarise the original score, before transposing it for playback.
             keys = [midi for _, _, midi in self.notes]
             low, high = min(keys), max(keys)
             extent = name(low) if low == high else f"{name(low)} 〜 {name(high)}"
             mic = "" if self.panel.board.get("mic") else "マイクはオフです。"
-            return "聞き取った鼻歌", f"音域　{extent}　　{mic}R キーで再生。クリックで音符を選択して保存。"
+            return "聞き取った鼻歌", f"音域　{extent}　　{mic}クリックか ← → で音符を選択。"
         if not self.panel.board.get("mic"):
             return "マイクはオフだよ", "聞き取りには本体のマイクをオンにしてね。"
         if self.failed:
