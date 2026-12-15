@@ -16,14 +16,19 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
-from live_games import MagneticGame
+from live_games import MagneticGame, ReactionGame
 from play_requests import AutoSelection, auto_selection
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
-                           light_request, magnetic_request, pause_seconds)
+                           light_request, magnetic_request, pause_seconds, reaction_request)
 
 
-SENSOR_GAMES = {"light_game": LightGame, "balance_game": BalanceGame, "magnetic_game": MagneticGame}
+SENSOR_GAMES = {
+    "light_game": (LightGame, light_request),
+    "balance_game": (BalanceGame, balance_request),
+    "magnetic_game": (MagneticGame, magnetic_request),
+    "reaction_game": (ReactionGame, reaction_request),
+}
 
 
 class Phrases:
@@ -199,9 +204,7 @@ class Chat:
                     if control:
                         song = control
                         continue
-                    game = next((name for name, test in (
-                        ("light_game", light_request), ("balance_game", balance_request),
-                        ("magnetic_game", magnetic_request)) if test(text)), None)
+                    game = next((name for name, (_, test) in SENSOR_GAMES.items() if test(text)), None)
                     if game:
                         activities.memory = ""
                         song = game
@@ -317,7 +320,7 @@ class Chat:
 
     def speak(self, wav, pcm, song=None):
         if isinstance(song, str) and song in SENSOR_GAMES:
-            game_type = SENSOR_GAMES[song]
+            game_type, _ = SENSOR_GAMES[song]
             self.resume()
             if not self.board or not self.frame:
                 self.emit("info", f"{game_type.title}はmicro:bitをUSBでつないでから遊んでね。")
