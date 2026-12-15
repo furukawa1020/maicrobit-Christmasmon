@@ -184,7 +184,13 @@ class Board:
             raise OSError(f"{stage}の書き込みが途中で止まりました（{sent}/{len(data)}バイト）")
 
     def heartbeat(self):
-        if time.monotonic() - self.last_lease >= .8:
+        elapsed = time.monotonic() - self.last_lease
+        if elapsed >= .8:
+            # link.h drops the stream after 3 s. On wake, discard pre-sleep frames
+            # from both queues before asking for current microphone/sensor data.
+            if elapsed > 3 and math.isfinite(self.last_lease):
+                self.buffer.clear()
+                self.io.reset_input_buffer()
             self._write(b"+", "通信の開始・更新")
             self.last_lease = time.monotonic()
 

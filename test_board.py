@@ -90,6 +90,31 @@ class ConnectionTests(unittest.TestCase):
             board = connect(port(line))
             self.assertFalse(board.mimic or board.has_score or board.auto_muted)
 
+    @patch("board.time.monotonic", return_value=10)
+    def test_expired_link_uses_only_new_frames(self, clock):
+        stream = port()
+        board = connect(stream)
+        stream.reset_mock()
+        board.buffer.extend(packet(1) + b"ZD")
+        stream.in_waiting = 0
+        stream.read.return_value = packet(2)
+        clock.return_value = 13.01
+        self.assertEqual(board.read().clip, 2)
+        self.assertEqual(stream.method_calls[:2], [call.reset_input_buffer(), call.write(b"+")])
+        self.assertEqual(board.buffer, b"")
+
+    @patch("board.time.monotonic", return_value=10)
+    def test_normal_renewal_preserves_buffered_frame(self, clock):
+        stream = port()
+        board = connect(stream)
+        stream.reset_mock()
+        board.buffer.extend(packet(1))
+        clock.return_value = 13
+        self.assertEqual(board.read().clip, 1)
+        stream.write.assert_called_once_with(b"+")
+        stream.reset_input_buffer.assert_not_called()
+        stream.read.assert_not_called()
+
     def test_first_heartbeat_failure_releases_port(self):
         for failure in (0, OSError("USB")):
             with self.subTest(failure=failure), patch("board.time.monotonic", return_value=0):
