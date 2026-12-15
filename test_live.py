@@ -57,6 +57,37 @@ class LiveTests(unittest.TestCase):
         c.speak(b"wav", b"pcm", Mock(title="星", command=b"S"))
         c.board.io.write.assert_called_with(b"S")
 
+    def test_escape_during_transcription_discards_only_the_old_turn(self):
+        c = self.chat
+        c.request(b"first")
+        first = c.turn
+
+        def transcribe(_):
+            self.do("cancel_listen")
+            self.assertFalse(c.busy)
+            c.board.io.write.assert_called_with(b"R")
+            c.request(b"second")
+            return "取り消した質問"
+
+        result, synth, brain = self.process(transcribe)
+        self.assertEqual(result, (first, None, None, None))
+        self.assertNotEqual(first, c.turn)
+        self.assertTrue(c.busy)
+        self.assertEqual(c.recognizing_turn, c.turn)
+        self.assertEqual(c.jobs.get_nowait()[1], b"second")
+        self.assertNotIn(("user", "取り消した質問"), list(c.events.queue))
+        brain.reply.assert_not_called()
+        brain.remember.assert_not_called()
+        synth.assert_not_called()
+
+    def test_escape_does_not_cancel_a_text_question(self):
+        c = self.chat
+        c.request("今日は？")
+        turn = c.turn
+        self.do("cancel_listen")
+        self.assertEqual(c.turn, turn)
+        self.assertTrue(c.busy)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
