@@ -180,8 +180,12 @@ class _Panel:
         self.entry.bind("<FocusOut>", lambda _: border.configure(highlightbackground="#c4d6cc"))
         self.button(form, "送信", self.send, RED, WHITE).grid(
             row=1, column=1, sticky="ns", padx=(p(8), 0), pady=(p(4), 0))
-        self.label(form, "VOICEVOX:ずんだもん", 9, DIM).grid(
-            row=0, column=0, columnspan=2, sticky="e")
+        self.drop_pending = tk.Button(form, command=lambda: self.commands.put(("drop_pending", None)),
+                                      font=self.face(10, True), relief="flat", bg=MINT, fg=PINE,
+                                      pady=0, cursor="hand2")
+        self.drop_pending.grid(row=0, column=0, sticky="e", padx=p(5))
+        self.drop_pending.grid_remove()
+        self.label(form, "VOICEVOX:ずんだもん", 9, DIM).grid(row=0, column=1, sticky="e")
         self.entry.focus_set()
         self.update_board({})
         self.poll()
@@ -439,6 +443,12 @@ class _Panel:
                 self.set_auto(value)
             elif key == "speaker":
                 self.choose(value, notify=False)
+            elif key == "pending":
+                if value:
+                    self.drop_pending.configure(text=f"{value}件待ち・最後を取り消す")
+                    self.drop_pending.grid()
+                else:
+                    self.drop_pending.grid_remove()
             elif key in ("capture", "manual"):
                 if key == "capture":
                     self.capturing = value

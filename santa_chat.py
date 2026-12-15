@@ -496,6 +496,7 @@ class Chat:
                 self.recognizing_turn = None
                 self.last_spoken = None
                 self.pending.clear()
+                self.emit("pending", 0)
                 self.jobs.put((self.turn, None, "", None))
                 self.last_auto = None
                 self.emit("cleared", None)
@@ -548,7 +549,12 @@ class Chat:
             if key == "text" and value.strip():
                 self.pending.append(value.strip()[:220])
                 self.emit("user", self.pending[-1])
+                self.emit("pending", len(self.pending))
                 self.make_room(5)
+            if key == "drop_pending" and self.pending:
+                removed = self.pending.pop()
+                self.emit("pending", len(self.pending))
+                self.emit("info", f"送信待ちから取り消しました。『{removed}』")
 
     def update(self, frame):
         now = time.monotonic()
@@ -710,6 +716,7 @@ class Chat:
                 # Keep the text queued until a worker has actually accepted it.
                 self.request(self.pending[0])
                 self.pending.popleft()
+                self.emit("pending", len(self.pending))
             return
         now = time.monotonic()
         if self.sensor_game:
