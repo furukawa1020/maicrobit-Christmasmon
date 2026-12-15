@@ -383,6 +383,16 @@ class Brain:
             return "もう一回、ゆっくり話してほしいのだ。"
         turns = self._turns
         key = _request_key(text)
+        # The listener may be checking what the recognizer heard. Report
+        # the input side of the last completed exchange without adding a turn.
+        if re.fullmatch(r"(?:(?:ぼく|僕|私|わたし)は?)?(?:さっき|今|いま)"
+                        r"(?:何て|なんて|何と)(?:聞いた|言った|聞こえた|聞き取った)(?:の|っけ|かな)?", key):
+            if not turns:
+                return "まだ話しかけてもらった言葉が残っていないのだ。"
+            question = " ".join(turns[-1][0].split())
+            if len(question) > 24:
+                return f"最初の部分は「{question[:24]}」なのだ。"
+            return f"「{question}」って受け取ったのだ。"
         # A spoken repeat is distinct from a song encore. Do not generate a
         # new answer or evict real exchanges when a listener asks again.
         if re.fullmatch(r"(?:(?:さっき|今|いま)の(?:返事|答え|話)を?)?"
