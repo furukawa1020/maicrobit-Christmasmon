@@ -169,6 +169,9 @@ class ViewerTests(unittest.TestCase):
             view.arrange.menu.invoke("繰り返し試聴")
             view.preview.invoke()
             self.assertTrue(play.call_args.kwargs["loop"])
+            view.arrange.menu.invoke("試聴に4拍の合図とメトロノーム")
+            view.preview.invoke()
+            self.assertTrue(play.call_args.kwargs["click"])
         with patch("melody_view.filedialog.asksaveasfilename", return_value="test.mid"), \
              patch("melody_view.Path.write_bytes") as write:
             view.save.invoke()

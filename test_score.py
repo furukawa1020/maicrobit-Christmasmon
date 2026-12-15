@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from score import accompaniment, arrange, delta, events, midi_file, Note, original, phrase
-from score_player import MidiPort, Preview
+from score_player import MidiPort, Preview, with_click
 from score_practice import pitch_match, rhythm_feedback
 
 
@@ -33,6 +33,53 @@ class PhraseTests(unittest.TestCase):
 
 
 class PlaybackTests(unittest.TestCase):
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_resume_after_sleep_skips_expired_metronome_and_loop_notes(self, clock, port):
+        root = Mock()
+        player = Preview(root, Mock(), Mock())
+        clock.return_value = 0
+        song = original([(i*2, 2, 60+i % 12) for i in range(36)])
+        player.play(song, loop=True, click=True)
+        send = port.return_value.send
+        self.assertEqual(send.call_args.args[0][:2], bytes((0x99, 76)))
+        send.reset_mock()
+        # Three 3.44 s cycles and 3.38 s into the next pass, mid-note 35.
+        clock.return_value = 13.7
+        root.after.call_args.args[1]()
+        self.assertEqual([c.args[0][:2] for c in send.call_args_list],
+                         [bytes((0x89, 76)), bytes((0x90, 70))])
+        self.assertEqual(player.active, {34})
+        self.assertEqual(root.after.call_args.args[0], 20)
+        player.stop()
+
+    def test_metronome_is_preview_only_and_stops_with_the_phrase(self):
+        song = original([(0, 26, 60)])
+        baseline = midi_file(song)
+        extended = with_click(song)
+        clicks = [n for n in extended if n.channel == 9]
+        self.assertEqual([n.start for n in clicks], [0, 500, 1000, 1500, 2000, 2500])
+        self.assertEqual([n.key for n in clicks], [76, 77, 77, 77, 76, 77])
+        self.assertEqual(extended[0].start, 2000)
+        self.assertEqual(clicks[-1].end, extended[0].end)
+        self.assertEqual(midi_file(song), baseline)
+        self.assertEqual(with_click([]), [])
+
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_four_beat_count_in_follows_tempo_without_false_chord_highlights(self, clock, port):
+        root = Mock()
+        player = Preview(root, Mock(), Mock())
+        clock.return_value = 0
+        player.play(original([(0, 5, 62)]), speed=50, click=True)
+        self.assertFalse(player.active)
+        self.assertEqual(port.return_value.send.call_args.args[0][:2], bytes((0x99, 76)))
+        clock.return_value = 4
+        root.after.call_args.args[1]()
+        self.assertEqual(player.active, {0})
+        self.assertEqual(root.after.call_args.args[0], 100)
+        player.stop()
+
     @patch("score_player.MidiPort")
     @patch("score_player.monotonic")
     def test_loop_releases_all_voices_and_skips_elapsed_cycles(self, clock, port):

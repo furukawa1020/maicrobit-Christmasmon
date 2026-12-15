@@ -37,6 +37,7 @@ class ArrangementMenu(tk.Menubutton):
         self.chords = self.option("コード伴奏")
         self.menu.add_separator()
         self.loop = self.option("繰り返し試聴")
+        self.click = self.option("試聴に4拍の合図とメトロノーム")
         self.menu.add_separator()
         self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
@@ -45,7 +46,7 @@ class ArrangementMenu(tk.Menubutton):
         self.speed.set(100)
         self.key.set(0)
         self.grid.set(0)
-        for option in (self.reverse, self.canon, self.chords, self.loop):
+        for option in (self.reverse, self.canon, self.chords, self.loop, self.click):
             option.set(False)
         self.update_summary()
 
@@ -72,6 +73,8 @@ class ArrangementMenu(tk.Menubutton):
             settings.append("伴奏")
         if self.loop.get():
             settings.append("反復")
+        if self.click.get():
+            settings.append("拍")
         self.summary.set("  ".join(settings))
 
     def update_summary(self):
