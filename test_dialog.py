@@ -210,3 +210,17 @@ class DialogTests(unittest.TestCase):
                                          "role": "assistant", "done_reason": "stop"}
             self.assertEqual(self.bot.reply("どんな音？"), "鈴の音なのだ！")
             self.assertFalse(self.bot.last_error)
+
+    def test_adjacent_repeated_sentences_leave_space_for_the_answer(self):
+        for raw, expected in (
+            ("うん！うん！赤が好きなのだ。", "うん！赤が好きなのだ。"),
+            ("鈴なのだ。 鈴なのだ！鈴なのだ!!一緒に鳴らそう。", "鈴なのだ。一緒に鳴らそう。"),
+            ("うん。うん。うん。", "うん。"),
+            ("「メリー！メリー！」って呼ぶのだ。鈴が鳴るよ！", "「メリー！メリー！」って呼ぶのだ。鈴が鳴るよ！"),
+            ("手を振って、手を振って！いくよ！", "手を振って、手を振って！いくよ！"),
+            ("雪だよ。雪だるまだよ。", "雪だよ。雪だるまだよ。"),
+        ):
+            with self.subTest(raw=raw):
+                self.request.return_value = {"message": {"content": raw}}
+                self.assertEqual(self.bot.reply("好きなものを教えて"), expected)
+                self.assertEqual(self.bot._turns[-1][1], expected)
