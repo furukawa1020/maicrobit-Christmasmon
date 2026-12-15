@@ -19,6 +19,15 @@ def lower_note(notes, first, last):
     return shift(notes, first, last, -1)
 
 
+def split_note(notes, first, last):
+    start, duration, key = notes[first]
+    if first != last or duration < 2:
+        return
+    left = duration // 2
+    pair = ((start, left, key), (start+left, duration-left, key))
+    return notes[:first] + pair + notes[first+1:], (first+1, first+1)
+
+
 class Editor:
     def __init__(self):
         self.reset()
@@ -44,7 +53,11 @@ class EditMenu(tk.Menubutton):
                          fg="#10473e", bd=0, cursor="hand2", padx=panel.px(10), pady=panel.px(6))
         self.menu = tk.Menu(self, tearoff=False)
         self.configure(menu=self.menu)
-        self.actions = (("半音上げる", "↑", raise_note), ("半音下げる", "↓", lower_note))
+        self.actions = (
+            ("半音上げる", "↑", raise_note),
+            ("半音下げる", "↓", lower_note),
+            ("中央で二音に分ける", "", split_note),
+        )
         for label, key, operation in self.actions:
             self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
 
