@@ -13,6 +13,18 @@ class TimedPause:
 
 
 @dataclass(frozen=True)
+class AutoSelection:
+    mode: str
+
+
+def auto_selection(text):
+    match = re.fullmatch(r"自動おしゃべり(?:を|は)?(歌だけ|独り言だけ|両方|通常)"
+                         r"に(?:して|戻して)(?:ください|ね)?", request_key(text))
+    if match:
+        return AutoSelection({"歌だけ": "歌", "独り言だけ": "独り言"}.get(match[1], "両方"))
+
+
+@dataclass(frozen=True)
 class ChatterInterval:
     minimum: int
 

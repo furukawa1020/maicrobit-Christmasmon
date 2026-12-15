@@ -4,6 +4,8 @@ from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 from santa_chat import Chat
+from chatter import QUIPS, SONGS
+from play_requests import auto_selection
 from test_chat import receive, wire
 
 
@@ -110,6 +112,24 @@ class LiveTests(unittest.TestCase):
         self.do("clear")
         self.assertFalse(c.pending)
         self.assertEqual([n for key, n in c.events.queue if key == "pending"][-1], 0)
+
+    def test_auto_selection_preserves_switch_manual_requests_and_rotation(self):
+        c = self.chat
+        self.do("auto", False)
+        c.request("サンタもん、自動おしゃべりを歌だけにして！")
+        result, synth, brain = self.process()
+        c.speak(*result[1:])
+        synth.assert_not_called()
+        brain.reply.assert_not_called()
+        self.assertFalse(c.auto)
+        self.assertEqual([c.rotation.next_clip(c.auto_content) for _ in range(4)], [14, 5, 14, 5])
+        self.assertIsNone(auto_selection("歌って"))
+        self.assertIsNone(auto_selection("自動おしゃべりを歌だけにしないで"))
+        c.speak(None, None, auto_selection("自動おしゃべりは独り言だけにして"))
+        self.assertEqual({c.rotation.next_clip(c.auto_content) for _ in QUIPS}, set(QUIPS))
+        c.speak(None, None, auto_selection("自動おしゃべりを両方に戻して"))
+        self.assertIn([c.rotation.next_clip(c.auto_content) for _ in range(3)][-1], SONGS)
+        self.assertFalse(c.auto)
 
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
