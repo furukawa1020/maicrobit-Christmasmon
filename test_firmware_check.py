@@ -37,6 +37,42 @@ class FirmwareTests(unittest.TestCase):
         self.path.write_text("\n".join(self.rows), encoding="ascii")
         self.assertEqual(check_image(self.path), 32)
 
+    def test_flash_payload_excludes_reset_configuration(self):
+        from firmware_check import read_image
+        self.path.write_text("\n".join(self.rows), encoding="ascii")
+        self.assertEqual(read_image(self.path), struct.pack("<8I", 0x20020000, 29, 29, 29, 29, 29, 29, 0))
+
+    def test_sync_detects_replaced_and_missing_wavs_without_writing(self):
+        import build
+        import numpy as np
+
+        root = self.path.parent
+        (root / "voices").mkdir()
+        signal = np.arange(480, dtype=np.int16) * 50
+        with patch.object(build, "ROOT", root), patch.object(build, "CLIPS", ("first", "second")), \
+                patch("firmware_check.IMAGE", self.path):
+            for name in build.CLIPS:
+                build.wavfile.write(build.clip_path(name), 24000, signal)
+            packed = build.encode(build.make_clip("first"))
+            image = struct.pack("<8I", 0x20020000, 29, 29, 29, 29, 29, 29, 0) + packed * 2
+            build.publish_hex(image, self.path)
+            original = self.path.read_bytes()
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(doctor.main(["--only", "sync"]), 0)
+            build.wavfile.write(build.clip_path("first"), 24000, -signal)
+            build.clip_path("second").unlink()
+            ok, detail = doctor.sync()
+            self.assertFalse(ok)
+            self.assertIn("first.wav の圧縮データ", detail)
+            self.assertIn("second.wav を変換できません", detail)
+            self.assertEqual(self.path.read_bytes(), original)
+
+    def test_corrupt_hex_stops_before_converting_clips(self):
+        self.path.write_bytes(b"incomplete")
+        with patch("firmware_check.IMAGE", self.path), patch("build.make_clip") as convert:
+            self.assertFalse(doctor.sync()[0])
+            convert.assert_not_called()
+
     def test_corruption_and_layout(self):
         for index, replacement, hint in [
                 (1, self.rows[1][:-2] + "00", "チェックサム"),
