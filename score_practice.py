@@ -55,17 +55,23 @@ def rhythm_feedback(reference, attempt):
 class Practice(tk.Frame):
     """Keep one reference score only while this window and board stay connected."""
 
-    def __init__(self, window, panel, shortcut):
+    def __init__(self, window, panel, shortcut, listen, stop):
         super().__init__(window, bg=window["bg"], padx=panel.px(18))
         self.reference = self.score = ()
         self.attempted = False
+        self.idle = False
+        self.stop = stop
         self.toggle = panel.button(self, "全体をお手本に", self.toggle_reference)
         self.toggle.bind("<KeyPress-space>", shortcut)
         self.toggle.pack(side="left", padx=(0, panel.px(9)))
+        self.listen = panel.button(self, "聴く", listen)
+        self.listen.bind("<KeyPress-space>", shortcut)
+        self.listen.pack(side="left", padx=(0, panel.px(9)))
         self.status = panel.label(self, "", 10, "#10473e", True)
         self.status.pack(side="left", fill="x", expand=True)
 
     def update_score(self, notes, phase, connected):
+        self.idle = not phase and connected
         self.score = tuple(original(notes))
         if not connected:
             self.reference = ()
@@ -75,6 +81,8 @@ class Practice(tk.Frame):
         self.refresh()
 
     def toggle_reference(self):
+        if self.reference:
+            self.stop()
         self.reference = () if self.reference else self.score
         self.attempted = False
         self.refresh()
@@ -82,6 +90,7 @@ class Practice(tk.Frame):
     def refresh(self):
         self.toggle.configure(text="お手本を解除" if self.reference else "全体をお手本に",
                               state="normal" if self.reference or len(self.score) >= 2 else "disabled")
+        self.listen.configure(state="normal" if self.reference and self.idle else "disabled")
         self.status.configure(text=self.feedback())
 
     def feedback(self):
