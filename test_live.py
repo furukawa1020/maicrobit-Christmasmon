@@ -5,7 +5,33 @@ from unittest.mock import Mock, patch
 
 from santa_chat import Chat
 from chatter import QUIPS, SONGS
-from play_requests import auto_selection
+from play_requests import Activities, auto_selection
+
+
+class MemoryTests(unittest.TestCase):
+    @patch("play_requests.random.randint", side_effect=[3, 5, 7, 1, 6, 2])
+    def test_growing_sequence_with_spoken_and_typed_answers(self, random_digit):
+        a = Activities()
+        self.assertIn("3！", a.reply("記憶ゲームを始めて"))
+        for n, reply in enumerate(("三", "さん、ご", "３５７", "三五七一", "35716", "357162"), 1):
+            self.assertIn(str(n) + "回", a.reply(reply))
+        self.assertIsNone(a.reply("357162"))
+        self.assertEqual(random_digit.call_count, 6)
+
+    def test_wrong_order_cancel_and_switch_to_other_games(self):
+        a = Activities()
+        with patch("play_requests.random.randint", side_effect=[2, 4]):
+            a.reply("記憶ゲーム")
+            a.reply("2")
+            self.assertIn("2、4", a.reply("42"))
+        self.assertIsNone(a.reply("24"))
+        for command in ("ギブアップ", "数当てゲーム", "三択クイズ", "じゃんけんグー", "明るさは？"):
+            a.reply("記憶ゲーム")
+            a.reply(command)
+            self.assertFalse(a.memory)
+            a.reply("記憶ゲーム")
+            self.assertIsNone(a.secret)
+            self.assertIsNone(a.quiz)
 from test_chat import receive, wire
 
 

@@ -107,6 +107,30 @@ class Activities:
         self.secret = None
         self.guesses = 0
         self.quiz = None
+        self.memory = ""
+
+    def extend_memory(self):
+        self.memory += str(random.randint(1, 9))
+        return "ベルの順番をまねしてね！ " + "、".join(self.memory) + "！"
+
+    def remember_digits(self, key):
+        count = len(self.memory) - 1
+        if key in ("記憶ゲーム終了", "記憶ゲームをやめる", "ギブアップ", "やめる"):
+            self.memory = ""
+            return f"ここまで！ {count}回正解したのだ。"
+        digits = re.sub(r"^(?:答えは|じゃあ)", "", key).removesuffix("です")
+        digits = digits.translate(str.maketrans("〇一二三四五六七八九", "0123456789"))
+        for digit, name in enumerate(("ぜろ", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう")):
+            digits = digits.replace(name, str(digit))
+        if not re.fullmatch("[0-9]+", digits):
+            return None
+        if digits != self.memory:
+            answer, self.memory = "、".join(self.memory), ""
+            return f"おしい！ 正しい順番は{answer}。{count}回正解したのだ！"
+        if len(self.memory) == 6:
+            self.memory = ""
+            return "6回連続正解！ クリスマスのベルを全部覚えたのだ！"
+        return f"{count + 1}回正解！ " + self.extend_memory()
 
     def quiz_answer(self, key):
         question, choices, correct = self.quiz
@@ -147,16 +171,27 @@ class Activities:
 
     def reply(self, text):
         key = request_key(text).rstrip("?")
+        if re.fullmatch(r"(?:クリスマスの?)?記憶(?:力)?ゲーム(?:を?(?:始めて|しよう|やろう|開始))?", key):
+            self.secret = self.quiz = None
+            self.memory = ""
+            return self.extend_memory()
         if re.fullmatch(r"(?:クリスマス|三択|3択)クイズ(?:を?(?:始めて|出して|しよう|やろう))?", key):
+            self.memory = ""
             self.secret = None
             self.quiz = random.choice(QUIZZES)
             question, choices, _ = self.quiz
             return question + "？" + "、".join(f"{i}番、{v}" for i, v in enumerate(choices, 1)) + "！"
         if re.fullmatch(r"(?:数当て|かずあて|数あて)ゲーム(?:を?(?:始めて|やろう|しよう|開始))?", key):
+            self.memory = ""
             self.quiz = None
             self.secret = random.randint(1, 20)
             self.guesses = 0
             return "1から20で、ぼくが選んだ数を当ててね！"
+        if self.memory:
+            result = self.remember_digits(key)
+            if result:
+                return result
+            self.memory = ""
         if self.quiz is not None:
             result = self.quiz_answer(key)
             if result:
