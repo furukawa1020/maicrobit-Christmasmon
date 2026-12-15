@@ -435,7 +435,20 @@ class Brain:
             messages.append({"role": "user", "content": text})
             try:
                 result = self._request(messages)
-                content = result["message"]["content"]
+                message = result["message"]
+                # Old local servers can omit role. Never voice another
+                # participant's text or a turn requesting an external tool.
+                if not isinstance(message, dict):
+                    raise ValueError("invalid response message")
+                tool_reasons = ("tool_calls", "tool_call", "function_call", "function_calls", "tool_use")
+                for part in (result, message):
+                    if (part.get("role", "assistant") != "assistant"
+                            or part.get("tool_calls") not in (None, [])
+                            or part.get("function_call") is not None
+                            or part.get("done_reason") in tool_reasons
+                            or part.get("finish_reason") in tool_reasons):
+                        raise ValueError("unexpected conversation role or tool request")
+                content = message["content"]
                 if not isinstance(content, str) or result.get("done_reason") == "length":
                     raise ValueError("invalid or truncated reply")
                 answer = _spoken(content)
