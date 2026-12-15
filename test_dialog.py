@@ -71,3 +71,17 @@ class DialogTests(unittest.TestCase):
         self.bot.clear()
         self.assertIn("測定を始めて", say("温度の平均は？"))
         self.request.assert_not_called()
+
+    def test_shake_counter_wrap_or_restart_invalidates_only_that_reference(self):
+        say = self.bot.reply
+        say("明るさを覚えて", "明るさは100/255。")
+        for old, new in ((255, 0), (17, 2)):
+            say("振った回数を覚えて", f"振られた回数は{old}回。")
+            result = say("振った回数はどう変わった？", f"振られた回数は{new}回。")
+            self.assertIn("一周か再起動", result)
+            self.assertNotIn("減った", result)
+            self.assertIn("先に", say("振った回数は変わった？", "振られた回数は20回。"))
+        say("振った回数を覚えて", "振られた回数は1回。")
+        self.assertIn("2回増えた", say("振った回数は変わった？", "振られた回数は3回。"))
+        self.assertIn("100減った", say("明るさは変わった？", "明るさは0/255。"))
+        self.request.assert_not_called()

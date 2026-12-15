@@ -87,6 +87,11 @@ def change_reply(key, context, baselines):
     if sensor not in baselines:
         return f"先に「{sensor.label}を覚えて」って言ってね！"
     delta = value - baselines[sensor]
+    # link.h sends shakes as uint8_t. A wrap and a restart are
+    # indistinguishable, so don't infer how many events were missed.
+    if sensor.unit == "回" and delta < 0:
+        del baselines[sensor]
+        return "回数が一周か再起動で戻ったかも。もう一度「振った回数を覚えて」と言ってね！"
     if not delta:
         return f"{sensor.label}は{value}{sensor.unit}のままなのだ。"
     direction = "増えた" if delta > 0 else "減った"
