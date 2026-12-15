@@ -17,6 +17,7 @@ from brain import Brain
 from audio_check import audio
 from carols import BELLS, SPARK
 from firmware_check import firmware
+from import_check import imports
 
 SONG_DIR = Path(__file__).resolve().parent / "voices"
 
@@ -248,6 +249,7 @@ def main(argv=None):
     checks["torch"] = ("Torchの組み合わせ", torch_pair)
     checks["gui"] = ("会話画面", gui)
     checks["audio"] = ("音声変換の基準音テスト", audio)
+    checks["imports"] = ("音声処理ライブラリ", imports)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--only", action="append", choices=checks,
                         help="指定した項目だけ確認します。複数選ぶには --only を繰り返します。")
