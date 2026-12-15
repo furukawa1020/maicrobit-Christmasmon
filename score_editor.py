@@ -42,6 +42,13 @@ def merge_notes(notes, first, last):
     return notes[:first] + (merged,) + notes[last+1:], (first, first)
 
 
+def make_rest(notes, first, last):
+    remaining = notes[:first] + notes[last+1:]
+    if remaining:
+        # Preserve absolute times and clear selection to avoid deleting the next note.
+        return remaining, (None, None)
+
+
 class Editor:
     def __init__(self):
         self.reset()
@@ -72,6 +79,7 @@ class EditMenu(tk.Menubutton):
             ("半音下げる", "↓", lower_note),
             ("中央で二音に分ける", "", split_note),
             ("つないで一音にする", "", merge_notes),
+            ("休符にする", "Delete", make_rest),
         )
         for label, key, operation in self.actions:
             self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
