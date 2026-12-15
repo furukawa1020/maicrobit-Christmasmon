@@ -10,6 +10,7 @@ from score_controls import ArrangementMenu
 from score_editor import Editor, EditMenu, lower_note, make_rest, raise_note
 from score_player import Preview
 from score_practice import Practice
+from score_wav import render_wav
 
 
 PINE, GREEN, MINT = "#10473e", "#18705c", "#abe9cd"
@@ -128,7 +129,8 @@ class MelodyView:
         self.tools.pack(side="bottom", fill="x")
         self.preview = panel.button(self.tools, "PC 試聴", self.toggle_preview)
         self.save = panel.button(self.tools, "MIDI 保存", self.save_score)
-        for button in (self.preview, self.save):
+        self.wav_save = panel.button(self.tools, "WAV 保存", lambda: self.save_score(wav=True))
+        for button in (self.preview, self.save, self.wav_save):
             button.pack(side="left", padx=(0, p(9)))
             button.bind("<KeyPress-space>", self.shortcut)
         self.edit_menu = EditMenu(self.tools, panel, self.edit, self.restore)
@@ -144,6 +146,7 @@ class MelodyView:
         self.arrange.bind("<KeyPress-space>", self.shortcut)
         summary = panel.label(self.tools, "", 10, GREEN, True)
         summary.configure(textvariable=self.arrange.summary)
+        summary.bind("<Configure>", lambda e: summary.configure(wraplength=max(1, e.width)))
         summary.pack(side="left", fill="x", expand=True)
         self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
         self.sheet.pack(fill="both", expand=True)
@@ -232,22 +235,23 @@ class MelodyView:
 
     def preview_error(self):
         self.previewing_reference = False
-        messagebox.showerror("PC 試聴", "WindowsのMIDI音源を利用できません。MIDI保存は使えます。",
+        messagebox.showerror("PC 試聴", "WindowsのMIDI音源を利用できません。MIDI・WAV保存は使えます。",
                              parent=self.window)
 
-    def save_score(self):
+    def save_score(self, *, wav=False):
         if not self.editable():
             return
         # Take a snapshot before the modal dialog starts another Tk event loop.
-        data = midi_file(self.arrangement(), self.arrange.speed.get())
-        path = filedialog.asksaveasfilename(parent=self.window, title="鼻歌をMIDIで保存",
-                                           filetypes=[("MIDI", "*.mid")], defaultextension=".mid",
-                                           initialfile="サンタもんの鼻歌.mid")
+        notes, speed = self.arrangement(), self.arrange.speed.get()
+        kind, ext, encode = ("WAV", ".wav", render_wav) if wav else ("MIDI", ".mid", midi_file)
+        path = filedialog.asksaveasfilename(parent=self.window, title=f"鼻歌を{kind}で保存",
+                                           filetypes=[(kind, "*"+ext)], defaultextension=ext,
+                                           initialfile="サンタもんの鼻歌"+ext)
         if path:
             try:
-                Path(path).write_bytes(data)
-            except OSError as exc:
-                messagebox.showerror("MIDI 保存", f"保存できませんでした。\n{exc}", parent=self.window)
+                Path(path).write_bytes(encode(notes, speed))
+            except (OSError, ImportError) as exc:
+                messagebox.showerror(f"{kind} 保存", f"保存できませんでした。\n{exc}", parent=self.window)
 
     def select_note(self, event, extend=False):
         if not self.editable():
@@ -342,7 +346,7 @@ class MelodyView:
             return False
         self.controls = controls
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
-        for button in (self.save, self.preview, self.arrange, self.edit_menu):
+        for button in (self.save, self.wav_save, self.preview, self.arrange, self.edit_menu):
             button.configure(state="normal" if self.editable() else "disabled")
         busy = self.phase in (1, 2)
         self.start.configure(text="聞き取り開始" if mic or not ready else "マイクをオン")

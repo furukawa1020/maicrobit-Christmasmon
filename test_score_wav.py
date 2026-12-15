@@ -1,0 +1,49 @@
+"""Analyze synthetic output in memory without playing it."""
+
+from io import BytesIO
+import unittest
+import wave
+
+import numpy as np
+
+from score import accompaniment, arrange, original
+from score_wav import RATE, render_wav
+
+
+class WavTests(unittest.TestCase):
+    def samples(self, song, speed=100):
+        with wave.open(BytesIO(render_wav(song, speed)), "rb") as stream:
+            self.assertEqual(stream.getnchannels(), 1)
+            self.assertEqual(stream.getsampwidth(), 2)
+            self.assertEqual(stream.getframerate(), RATE)
+            return np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
+
+    def test_pitch_and_duration_follow_transposition_and_speed(self):
+        song = arrange(original([(0, 25, 57)]), semitones=12)
+        samples = self.samples(song, speed=50)
+        self.assertEqual(len(samples), RATE)
+        self.assertEqual(np.argmax(abs(np.fft.rfft(samples))), 440)
+        self.assertEqual((samples[0], samples[-1]), (0, 0))
+
+    def test_rest_and_independent_attacks(self):
+        samples = self.samples(original([(5, 5, 60), (15, 5, 67)]))
+        self.assertFalse(samples[:RATE//10].any())
+        self.assertFalse(samples[RATE//5:3*RATE//10].any())
+        self.assertTrue(samples[RATE//10:RATE//5].any())
+        self.assertTrue(samples[3*RATE//10:].any())
+        self.assertEqual(len(self.samples([])), 0)
+
+    def test_mixed_canon_and_chords_have_headroom(self):
+        melody = arrange(original([(0, 100, 60)]), canon=True)
+        chords, _ = accompaniment(melody)
+        samples = self.samples(melody + chords)
+        self.assertEqual(len(samples), 3*RATE)
+        self.assertEqual(abs(samples.astype(int)).max(), 30000)
+        self.assertTrue(samples[2*RATE:].any())
+        self.assertFalse(np.array_equal(samples, self.samples(melody)))
+
+    def test_high_midi_note_does_not_alias_its_second_harmonic(self):
+        samples = self.samples(original([(0, 50, 127)]))
+        frequencies = abs(np.fft.rfft(samples))
+        self.assertEqual(np.argmax(frequencies), 12544)
+        self.assertLess(frequencies[19012], frequencies.max()/100)
