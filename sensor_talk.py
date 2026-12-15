@@ -109,3 +109,24 @@ def capabilities_reply(key, context):
     if re.fullmatch(r"方角(?:は|が)?(?:わかる|分かる|測れる)?(?:の)?|北は?(?:どっち|どの方向|どこ)", key):
         return "磁場の強さだけでは方角はわからないのだ。"
     return None
+
+
+def light_percent_reply(key, context):
+    match = re.fullmatch(
+        r"(?:明るさ|あかるさ)(?:は|が)?(?:最大の)?(?:何(?:%|パーセント)|"
+        r"([0-9]{1,3}(?:\.[0-9]{1,2})?)(?:%|パーセント)(以上|以下|未満|超えた))", key)
+    if not match:
+        return None
+    value = _BY_NAME["明るさ"].read(context)
+    if value is None or not 0 <= value <= 255:
+        return "今は明るさを測れないのだ。"
+    # Compare fractions before rounding even if both would display as 50%.
+    prefix = ""
+    if match[1]:
+        target = Decimal(match[1])
+        if target > 100:
+            return "明るさの目盛りは0から100パーセントなのだ。"
+        passed = _COMPARISONS[match[2]](value * 100, target * 255)
+        prefix = "うん、" if passed else "ううん、"
+    percent = f"{value * 100 / 255:.1f}".removesuffix(".0")
+    return f"{prefix}明るさの目盛りは最大の約{percent}%なのだ。"

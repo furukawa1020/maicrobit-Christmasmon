@@ -10,7 +10,7 @@ from threading import Lock, Thread
 from time import monotonic
 
 from santa_skills import ChristmasStory, share_reply, wish_reply
-from sensor_talk import capabilities_reply, change_reply, pair_reply, threshold_reply
+from sensor_talk import capabilities_reply, change_reply, light_percent_reply, pair_reply, threshold_reply
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -72,9 +72,9 @@ def _sensor_reply(key, context):
 
 
 def _measurement(key, context):
-    pair = pair_reply(key, context)
-    if pair:
-        return pair
+    answer = pair_reply(key, context) or light_percent_reply(key, context)
+    if answer:
+        return answer
     readings = (
         (r"(?:チップの?)?温度は?(?:何度|どのくらい|どれくらい)?|何度", r"チップ温度は(-?\d+)度",
          "チップの温度は{}度なのだ。"),
