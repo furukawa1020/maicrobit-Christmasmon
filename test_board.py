@@ -175,6 +175,20 @@ class ConvertVoiceTests(unittest.TestCase):
         self.assertEqual(pcm[:128], bytes(range(128)))
         self.assertEqual(pcm[128], 128)
 
+    def test_waveform_edges_meet_ramps_without_a_jump(self):
+        for length in (1, 64, 2400):
+            with self.subTest(length=length):
+                data = io.BytesIO()
+                samples = 30000 * np.cos(2 * np.pi * 500 * np.arange(length) / 24000)
+                wavfile.write(data, 24000, samples.astype(np.int16))
+                pcm = convert_voice(data.getvalue())
+                end = 128 + (length * 125 + 383) // 384
+                self.assertEqual(pcm[127:129], bytes([127, 128]))
+                self.assertEqual(pcm[end-1:end+1], bytes([128, 127]))
+                if length == 2400:
+                    self.assertGreater(max(pcm[160:end-32]), 170)
+                    self.assertLess(min(pcm[160:end-32]), 86)
+
 
 class VoiceTests(unittest.TestCase):
     def setUp(self):

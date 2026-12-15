@@ -130,6 +130,11 @@ def convert_voice(wav):
     x = signal.sosfilt(signal.butter(2, 235, "high", fs=7812.5, output="sos"), x)
     power = signal.fftconvolve(x*x, np.ones(512)/512, mode="same")
     x = 0.93 * np.tanh(0.42 * x / np.sqrt(np.maximum(0.035**2, power)))
+    # Join the PWM ramps at the zero signal, even when the WAV cuts through a syllable.
+    # At the board's sample rate, 32 samples take just over 4 ms.
+    fade = np.linspace(0, 1, min(32, (x.size + 1) // 2))
+    x[:fade.size] *= fade
+    x[-fade.size:] *= fade[::-1]
     ramp = np.arange(128, dtype=np.uint8)
     audio = np.r_[ramp, np.rint(128 + x*127).astype(np.uint8), ramp[::-1]].tobytes()
     return audio.ljust((len(audio)+1023)//1024*1024, b"\x00")
