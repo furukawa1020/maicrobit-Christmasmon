@@ -8,7 +8,7 @@ from time import monotonic
 
 from melody_view import MelodyView
 from play_help import PlayHelp
-from showcase import Captions
+from showcase import Captions, HistorySearch
 
 
 PINE, GREEN, MINT = "#10473e", "#176555", "#d9ede3"
@@ -147,6 +147,8 @@ class _Panel:
         self.log.tag_configure("santa_name", foreground=GREEN, font=self.face(10, True))
         self.log.tag_configure("info", foreground=DIM, font=self.face(10))
         self.log.tag_configure("message", spacing3=p(12))
+        self.search = HistorySearch(self)
+        root.bind("<Control-f>", self.search.show)
         self.hint = self.label(self.log, "「サンタもん、なんか歌って！」と話しかけてみよう", 11, DIM)
         self.hint.place(relx=0.5, rely=0.45, anchor="center")
 
@@ -290,6 +292,7 @@ class _Panel:
 
     def clear(self):
         self.captions.update("")
+        self.search.close()
         self.reset_unread()
         if self.recall_index is not None and self.draft.get() == self.sent_texts[self.recall_index]:
             self.draft.set(self.saved_draft)
@@ -336,6 +339,8 @@ class _Panel:
             self.log.insert("end", name + "\n", (role, role + "_name"))
         self.log.insert("end", text, (role, "message"))
         self.log.configure(state="disabled")
+        if self.search.query.get():
+            self.search.refresh()
         if follow:
             self.jump_latest()
         else:

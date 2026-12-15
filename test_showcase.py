@@ -33,6 +33,27 @@ class ShowcaseTests(unittest.TestCase):
         self.assertIsNone(p.captions.window)
         self.assertEqual(p.draft.get(), "下書き")
 
+    def test_search_cycles_within_current_messages_and_forgets_cleared_words(self):
+        p = self.p
+        p.message("user", "そりに乗ろう")
+        p.message("santa", "そり\nそり")
+        search = p.search
+        search.show()
+        search.query.set("そり")
+        self.assertEqual(search.count["text"], "1 / 3")
+        search.previous()
+        self.assertEqual(search.count["text"], "3 / 3")
+        search.next()
+        self.assertEqual(search.index, 0)
+        for _ in range(79):
+            p.message("info", "次の話")
+        self.assertEqual(len(search.matches), 2)
+        p.message("info", "次の話")
+        self.assertEqual(search.count["text"], "0件")
+        p.clear()
+        self.assertEqual(search.query.get(), "")
+        self.assertFalse(p.log.tag_ranges("chosen"))
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()
