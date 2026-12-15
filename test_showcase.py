@@ -68,6 +68,35 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(self.p.draft.get(), "独り言の間隔を10秒にして")
         self.assertTrue(self.p.commands.empty())
 
+    def test_f3_uses_registered_order_without_sending_or_overwriting(self):
+        p = self.p
+        g = p.guide
+        self.assertTrue(self.root.bind("<F3>"))
+        g.next_example()
+        g.win.withdraw()
+        for phrase in ("宝探しゲーム", "反応ゲーム", "記憶ゲーム"):
+            g.term.set(phrase)
+            g.register()
+        g.undo()
+        self.assertEqual(g.sequence.size(), 2)
+        g.close()
+        p.draft.set("下書き")
+        g.next_example()
+        self.assertEqual(p.draft.get(), "下書き")
+        for phrase in ("宝探しゲーム", "反応ゲーム"):
+            p.draft.set("")
+            g.next_example()
+            self.assertEqual(p.draft.get(), phrase)
+        self.assertTrue(p.commands.empty())
+        g.show()
+        g.win.withdraw()
+        g.register()
+        self.assertEqual(len(g.plan), 1)
+        p.clear()
+        self.assertEqual(g.sequence.size(), 0)
+        self.assertFalse(g.plan)
+        self.assertEqual(p.draft.get(), "反応ゲーム")
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()

@@ -31,6 +31,7 @@ class PlayHelp:
     def __init__(self, panel):
         self.panel = panel
         self.win = None
+        self.plan = []
 
     def show(self, event=None):
         if self.win is not None:
@@ -69,7 +70,55 @@ class PlayHelp:
         self.choices.bind("<Double-Button-1>", self.choose)
         self.choices.bind("<Return>", self.choose)
         self.filter.focus_set()
-        p.button(w, "入力欄に入れる", self.choose).pack(anchor="e", pady=(p.px(8), 0))
+        actions = tk.Frame(w, bg=w["bg"])
+        actions.pack(fill="x", pady=(p.px(8), p.px(4)))
+        p.button(actions, "実演順に追加", self.register).pack(side="left")
+        p.button(actions, "最後を外す", self.undo).pack(side="left", padx=p.px(4))
+        p.button(actions, "入力欄に入れる", self.choose).pack(side="right")
+        self.sequence = tk.Listbox(w, height=3, font=p.face(10), exportselection=False)
+        self.sequence.pack(fill="x")
+        p.label(w, "会話画面で F3 を押すと次の例文が入ります。送信は Enter です。", 10).pack(anchor="w")
+        self.refresh_plan()
+        return "break"
+
+    def refresh_plan(self):
+        if self.win is None:
+            return
+        self.sequence.delete(0, "end")
+        for index, (name, phrase) in enumerate(self.plan, 1):
+            self.sequence.insert("end", f"{index}. {name}　「{phrase}」")
+
+    def register(self):
+        selection = self.choices.curselection()
+        if selection:
+            self.plan.append(self.visible[selection[0]])
+            self.refresh_plan()
+            self.sequence.see("end")
+
+    def undo(self):
+        if self.plan:
+            self.plan.pop()
+            self.refresh_plan()
+            self.sequence.see("end")
+
+    def clear_plan(self):
+        self.plan.clear()
+        self.refresh_plan()
+
+    def next_example(self, event=None):
+        p = self.panel
+        if not self.plan:
+            self.show()
+            self.note.configure(text="例文を選び「実演順に追加」を押してね。")
+        elif p.draft.get():
+            p.entry.focus_set()
+            p.entry_label.configure(text="F3　下書きを送るか消してから次へ")
+        else:
+            _, phrase = self.plan.pop(0)
+            self.refresh_plan()
+            p.draft.set(phrase)
+            p.entry.icursor("end")
+            p.entry.focus_set()
         return "break"
 
     def refresh(self, *_):
