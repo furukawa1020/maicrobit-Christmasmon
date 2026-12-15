@@ -61,7 +61,7 @@ class ConnectionTests(unittest.TestCase):
                 self.assertEqual(stream.timeout, .035)
 
     def test_bound_identity_reads_to_firmware_buffer(self):
-        report = b"SANTAMON4 tune=1 ".ljust(255, b"x") + b"\n"
+        report = b"SANTAMON4 tune=1 extra=".ljust(255, b"x") + b"\n"
         self.assertTrue(connect(port(report)).mimic)
         overlong = report[:-1] + b"x" * 8192 + b"\n"
         stream = port(overlong, overlong)
@@ -69,6 +69,14 @@ class ConnectionTests(unittest.TestCase):
             connect(stream)
         self.assertEqual(stream.read_until.call_args_list, [call(b"\n", size=256)] * 2)
         stream.close.assert_called_once_with()
+
+    def test_conflicting_or_invalid_fields_need_a_clean_report(self):
+        for invalid in (b"tune=1 tune=0", b"tune=1 id=", b"tune=1 id=\xff",
+                        b"tune=1 \0", b"tune=1 score==1"):
+            with self.subTest(invalid=invalid):
+                stream = port(b"SANTAMON4 " + invalid + b"\n", b"SANTAMON3 id=51\n")
+                self.assertFalse(connect(stream).mimic)
+                self.assertEqual(stream.read_until.call_count, 2)
 
     def test_unknown_or_truncated_identity_releases_port_after_one_retry(self):
         for line in (b"SANTAMON40 id=1\n", b"SANTAMON4 id=51", b""):

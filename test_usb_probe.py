@@ -60,6 +60,11 @@ class ProbeTests(unittest.TestCase):
         self.stream.close.assert_called_once()
         self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 2)
 
+    def test_duplicate_capabilities_cannot_report_success(self):
+        self.stream.read_until.return_value = b"SANTAMON4 tune=0 tune=1 auto_mute=1\r\n"
+        self.assertEqual(self.probe()[0], 1)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 2)
+
     def test_access_error_suggests_closing_chat(self):
         self.serial.side_effect = usb_probe.serial.SerialException("busy")
         code, text = self.probe()

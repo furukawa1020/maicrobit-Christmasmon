@@ -6,7 +6,7 @@ import time
 
 import serial
 
-from board import MODELS, NAMES, REPORT_LIMIT, selected_port
+from board import MODELS, NAMES, REPORT_LIMIT, parse_report, selected_port
 
 
 def query(stream, command=b"?", identities=MODELS):
@@ -16,14 +16,10 @@ def query(stream, command=b"?", identities=MODELS):
         if stream.write(command) != 1:
             raise OSError("照会を送信できません。USB接続を確認してください。")
         line = stream.read_until(b"\n", size=REPORT_LIMIT)
-        fields = line.split()
-        if not line.endswith(b"\n") or len(fields) < 2 or fields[0] not in identities:
-            continue
-        try:
-            data = dict(field.decode("ascii").split("=", 1) for field in fields[1:])
-        except ValueError:
-            continue
-        return fields[0].decode("ascii"), data
+        report = parse_report(line, identities)
+        if report is not None:
+            model, data = report
+            return model.decode("ascii"), data
     raise OSError("応答を確認できません。会話画面を閉じ、USB接続と本体のHEXを確認してください。")
 
 

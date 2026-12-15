@@ -25,6 +25,27 @@ NAMES += ["ひとりごと"] * len(LINES) + ["おしゃべり", ""]
 MOODS = ["ごきげん", "びっくり", "目が回る", "おこっている", "うとうと"]
 
 
+def parse_report(line, identities=MODELS):
+    """Parse one complete firmware line without resolving conflicting fields by order."""
+    if not line.endswith(b"\n") or len(line) > REPORT_LIMIT:
+        return None
+    body = line[:-1].removesuffix(b"\r")
+    if any(n != 9 and not 32 <= n <= 126 for n in body):
+        return None
+    fields = body.split()
+    if len(fields) < 2 or fields[0] not in identities:
+        return None
+    data = {}
+    for field in fields[1:]:
+        key, sep, value = field.decode("ascii").partition("=")
+        empty_notes = fields[0] == b"MELODY" and key == "notes"
+        if (not sep or not key.isidentifier() or key in data or "=" in value
+                or (not value and not empty_notes)):
+            return None
+        data[key] = value
+    return fields[0], data
+
+
 def parse_tune(data):
     if len(data) != 160 or not data.startswith(b"TUN5"):
         return None
@@ -152,9 +173,9 @@ class Board:
             time.sleep(.08)
             model, capabilities = self._identify()
             self.chatter = model == b"SANTAMON4"
-            self.auto_muted = self.chatter and b"auto_mute=1" in capabilities
-            self.mimic = self.chatter and b"tune=1" in capabilities
-            self.has_score = self.mimic and b"score=1" in capabilities
+            self.auto_muted = self.chatter and capabilities.get("auto_mute") == "1"
+            self.mimic = self.chatter and capabilities.get("tune") == "1"
+            self.has_score = self.mimic and capabilities.get("score") == "1"
             self.songs = model != b"ZUNDA2"
             self.io.timeout = .035
             self.heartbeat()
@@ -169,9 +190,9 @@ class Board:
             self.io.reset_input_buffer()
             self._write(b"?", "機種情報の要求")
             line = self.io.read_until(b"\n", size=REPORT_LIMIT)
-            fields = line.split()
-            if line.endswith(b"\n") and len(fields) >= 2 and fields[0] in MODELS:
-                return fields[0], fields[1:]
+            report = parse_report(line)
+            if report is not None:
+                return report
         raise OSError("機種情報を取得できません。USB接続とサンタもんのHEXを確認してください")
 
     def _write(self, data, stage):
