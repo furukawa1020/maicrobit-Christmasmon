@@ -484,6 +484,22 @@ class ViewerTests(unittest.TestCase):
         practice.toggle.invoke()
         self.assertNotIn("低い", practice.status["text"])
 
+    def test_suggested_key_all_or_selected_with_undo(self):
+        song = [(0, 12, 60), (12, 1, 61), (13, 11, 64), (24, 10, 67), (34, 12, 60)]
+        self.finish_song(song)
+        view = self.view
+        menu = view.edit_menu.scales
+        self.assertIn("C メジャー", menu.entrycget(0, "label"))
+        menu.invoke(0)
+        self.assertIsNone(view.selection())
+        self.assertEqual([n.key for n in view.arrangement()], [60, 60, 64, 67, 60])
+        view.restore(False)
+        self.assertEqual(view.displayed_notes(), tuple(song))
+        self.click_note(2)
+        view.edit_menu.modes[1].invoke("C マイナー")
+        self.assertEqual(view.displayed_notes()[2][2], 63)
+        self.assertEqual(view.displayed_notes()[1][2], 61)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

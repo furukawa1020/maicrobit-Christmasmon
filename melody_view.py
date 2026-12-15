@@ -160,9 +160,9 @@ class MelodyView:
     def displayed_notes(self):
         return self.editor.notes if self.editable() else self.notes
 
-    def edit(self, operation):
+    def edit(self, operation, *, all_if_empty=False):
         if self.editable():
-            result = self.editor.apply(operation, self.selection())
+            result = self.editor.apply(operation, self.selection(), all_if_empty=all_if_empty)
             if result is not None:
                 self.selected, self.end_note = result
                 self.arrangement_changed()

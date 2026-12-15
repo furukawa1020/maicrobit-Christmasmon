@@ -2,6 +2,8 @@
 
 import unittest
 
+from score_scales import Scale, SCALES, suggest
+
 from score_editor import Editor, lower_note, make_rest, merge_notes, raise_note, split_note
 
 
@@ -62,6 +64,26 @@ class EditTests(unittest.TestCase):
         self.assertIsNone(self.editor.restore(True))
         self.editor.reset(self.song)
         self.assertIsNone(self.editor.restore(False))
+
+    def test_full_scale_suggestions_in_all_keys(self):
+        self.assertEqual(len(SCALES), 24)
+        for scale in SCALES:
+            keys = [48+scale.tonic+d for d in (*scale.degrees, 12)]
+            notes = [(i*10, 10, key) for i, key in enumerate(keys)]
+            self.assertEqual(suggest(notes), scale)
+            for key in range(12, 116):
+                nearest = scale.nearest(key)
+                self.assertIn((nearest-scale.tonic) % 12, scale.degrees)
+                self.assertLessEqual(abs(key-nearest), 1)
+                self.assertTrue(12 <= nearest <= 115)
+
+    def test_scale_correction_only_records_actual_changes(self):
+        operation = Scale(0, False).correct
+        self.assertEqual(self.editor.apply(operation, None, all_if_empty=True), (None, None))
+        self.assertEqual(self.editor.notes, ((1, 4, 60), (8, 11, 64), (19, 8, 67)))
+        self.assertIsNone(self.editor.apply(operation, (1, 2)))
+        self.assertEqual(self.editor.restore(False), (None, None))
+        self.assertFalse(self.editor.modified)
 
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))

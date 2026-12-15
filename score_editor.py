@@ -3,6 +3,8 @@
 from collections import deque
 import tkinter as tk
 
+from score_scales import SCALES, suggest
+
 
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
@@ -63,14 +65,20 @@ class Editor:
     def modified(self):
         return self.notes != self.original
 
-    def apply(self, operation, selection):
-        if selection is not None:
-            result = operation(self.notes, *selection)
-            if result is not None:
-                self.undo.append(((self.notes, selection), result))
-                self.redo.clear()
-                self.notes, selected = result
-                return selected
+    def apply(self, operation, selection, *, all_if_empty=False):
+        if not self.notes or (selection is None and not all_if_empty):
+            return
+        target = selection or (0, len(self.notes)-1)
+        result = operation(self.notes, *target)
+        if result is None:
+            return
+        previous = selection or (None, None)
+        if selection is None:
+            result = result[0], previous
+        self.undo.append(((self.notes, previous), result))
+        self.redo.clear()
+        self.notes, selected = result
+        return selected
 
     def restore(self, redo):
         source, target = (self.redo, self.undo) if redo else (self.undo, self.redo)
@@ -97,11 +105,31 @@ class EditMenu(tk.Menubutton):
         for label, key, operation in self.actions:
             self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
 
+        self.last_state = None
+        self.scales = tk.Menu(self.menu, tearoff=False)
+        self.menu.add_cascade(label="音階に合わせる", menu=self.scales)
+        self.scales.add_command(label="調の候補", command=lambda: edit(self.suggested.correct, all_if_empty=True))
+        self.modes = []
+        for minor, label in enumerate(("メジャー", "マイナー")):
+            mode = tk.Menu(self.scales, tearoff=False)
+            self.modes.append(mode)
+            self.scales.add_cascade(label=label, menu=mode)
+            for scale in SCALES:
+                if scale.minor == minor:
+                    mode.add_command(label=scale.label, command=lambda s=scale: edit(s.correct, all_if_empty=True))
+
         self.menu.add_separator()
         self.menu.add_command(label="元に戻す", accelerator="Ctrl+Z", command=lambda: restore(False))
         self.menu.add_command(label="やり直す", accelerator="Ctrl+Y", command=lambda: restore(True))
 
     def refresh(self, editor, selection):
+        state = editor.notes, selection, bool(editor.undo), bool(editor.redo)
+        if self.last_state == state:
+            return
+        self.last_state = state
+        self.suggested = suggest(editor.notes)
+        scope = "選択区間" if selection else "曲全体"
+        self.scales.entryconfigure(0, label=f"{scope}を候補の {self.suggested.label} に合わせる")
         for label, history in (("元に戻す", editor.undo), ("やり直す", editor.redo)):
             self.menu.entryconfigure(label, state="normal" if history else "disabled")
         for index, (_, _, operation) in enumerate(self.actions):
