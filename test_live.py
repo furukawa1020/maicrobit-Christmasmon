@@ -1,5 +1,6 @@
 """Live demo controls without a physical USB device."""
 import unittest
+from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 from santa_chat import Chat
@@ -18,6 +19,43 @@ class LiveTests(unittest.TestCase):
     def do(self, key, arg=None):
         self.chat.commands.put((key, arg))
         self.chat.controls()
+
+    def process(self, transcribe=None):
+        c = self.chat
+        results = []
+
+        def finish(item):
+            results.append(item)
+            c.stop.set()
+
+        with (patch("santa_chat.Brain") as brain, patch("santa_chat.Thread"),
+              patch("santa_chat.engine", return_value=nullcontext("test")),
+              patch("hearing.SpeechDetector"), patch("hearing.Hearing") as hearing,
+              patch("santa_chat.synthesize", return_value=b"wav") as synth,
+              patch("santa_chat.convert_voice", return_value=b"pcm"),
+              patch.object(c.answers, "put", side_effect=finish)):
+            hearing.return_value.transcribe.side_effect = transcribe
+            brain.return_value.reply.return_value = "ようこそ！"
+            c.think()
+        return results[0], synth, brain.return_value
+
+    def test_captions_skip_synthesis_and_replay_but_keep_song_audio(self):
+        c = self.chat
+        c.last_spoken = (b"old", b"old")
+        self.do("speaker", "captions")
+        self.assertIsNone(c.last_spoken)
+        c.request("ここはどこ？")
+        result, synth, _ = self.process()
+        self.assertIn(("santa", "ようこそ！"), list(c.events.queue))
+        self.assertEqual(result, (c.turn, None, None, None))
+        synth.assert_not_called()
+        c.speak(*result[1:])
+        self.assertFalse(c.busy)
+        c.speak(b"late", b"late")
+        c.board.send_voice.assert_not_called()
+        c.board.songs = True
+        c.speak(b"wav", b"pcm", Mock(title="星", command=b"S"))
+        c.board.io.write.assert_called_with(b"S")
 
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat

@@ -71,7 +71,7 @@ class _Panel:
         controls.grid(row=1, column=0, sticky="ew")
         controls.columnconfigure(2, weight=1)
         chatter = tk.Frame(controls, bg=WHITE)
-        chatter.grid(row=0, column=0, columnspan=6, sticky="ew", pady=(0, p(6)))
+        chatter.grid(row=0, column=0, columnspan=7, sticky="ew", pady=(0, p(6)))
         chatter.columnconfigure(2, weight=1)
         self.auto_button = self.button(chatter, "", lambda: self.set_auto(not self.auto, notify=True))
         self.auto_button.grid(row=0, column=0)
@@ -97,7 +97,7 @@ class _Panel:
         self.meter.grid(row=1, column=2, sticky="ew", padx=p(10))
         self.label(controls, "返事の音声", 10).grid(row=1, column=3, padx=p(9))
         self.outputs = {}
-        for i, (key, name) in enumerate((("board", "本体"), ("pc", "PC"))):
+        for i, (key, name) in enumerate((("board", "本体"), ("pc", "PC"), ("captions", "字幕"))):
             button = self.button(controls, name, lambda k=key: self.choose(k))
             button.grid(row=1, column=4+i, padx=(p(2), 0))
             self.outputs[key] = button
