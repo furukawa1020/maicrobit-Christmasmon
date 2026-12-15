@@ -2,6 +2,78 @@
 import tkinter as tk
 
 
+class HistorySearch:
+    """Search the bounded Tk log, including lyrics; do not copy it to disk."""
+
+    def __init__(self, panel):
+        self.p, self.log = panel, panel.log
+        self.bar = tk.Frame(self.log.master, bg="white")
+        self.query = tk.StringVar(master=self.bar)
+        self.field = tk.Entry(self.bar, textvariable=self.query, font=panel.face(11))
+        self.field.pack(side="left", fill="x", expand=True)
+        self.count = panel.label(self.bar, "", 10)
+        self.count.pack(side="left", padx=5)
+        for text, action in (("前", self.previous), ("次", self.next), ("閉じる", self.close)):
+            panel.button(self.bar, text, action).pack(side="left")
+        self.field.bind("<Return>", self.next)
+        self.field.bind("<Shift-Return>", self.previous)
+        self.field.bind("<Escape>", self.close)
+        self.query.trace_add("write", lambda *_: self.refresh(True))
+        self.log.tag_configure("result", background="#fff1c7")
+        self.log.tag_configure("chosen", background="#ffd485")
+        self.matches = []
+        self.index = 0
+
+    def show(self, event=None):
+        self.bar.grid(row=2, column=0, columnspan=2, sticky="ew", padx=8, pady=4)
+        self.field.focus_set()
+        self.field.selection_range(0, "end")
+        return "break"
+
+    def refresh(self, jump=False):
+        word = self.query.get()
+        self.log.tag_remove("result", "1.0", "end")
+        self.matches.clear()
+        if word:
+            pos = "1.0"
+            length = tk.IntVar(master=self.bar)
+            while True:
+                start = self.log.search(word, pos, stopindex="end-1c", nocase=True, count=length)
+                if not start or length.get() < 1:
+                    break
+                pos = self.log.index(f"{start}+{length.get()}c")
+                self.matches.append((start, pos))
+                self.log.tag_add("result", start, pos)
+        if jump:
+            self.index = 0
+        self.select(0, jump)
+
+    def select(self, step, jump=True):
+        self.log.tag_remove("chosen", "1.0", "end")
+        if self.matches:
+            self.index = (self.index + step) % len(self.matches)
+            start, stop = self.matches[self.index]
+            self.log.tag_add("chosen", start, stop)
+            self.count.configure(text=f"{self.index+1} / {len(self.matches)}")
+            if jump:
+                self.log.see(start)
+        else:
+            self.count.configure(text="0件" if self.query.get() else "履歴を検索")
+        return "break"
+
+    def next(self, event=None):
+        return self.select(1)
+
+    def previous(self, event=None):
+        return self.select(-1)
+
+    def close(self, event=None):
+        self.query.set("")
+        self.bar.grid_remove()
+        self.p.entry.focus_set()
+        return "break"
+
+
 class Captions:
     """An independent projector window. Never mirror the operator's log."""
 
