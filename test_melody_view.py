@@ -393,6 +393,22 @@ class ViewerTests(unittest.TestCase):
         self.click_note(1)
         self.assertEqual(view.arrangement()[0].key, 67)
 
+    def test_rest_clears_selection_preventing_repeat_deletes(self):
+        from score import midi_file, original
+
+        self.finish_song([(0, 10, 60), (15, 7, 62), (23, 4, 64)])
+        view = self.view
+        self.assertTrue(view.window.bind("<Delete>"))
+        self.click_note(0)
+        menu = view.edit_menu.menu
+        menu.invoke("休符にする")
+        self.assertIsNone(view.selection())
+        menu.invoke("休符にする")
+        self.assertEqual(midi_file(view.arrangement()), midi_file(original([(15, 7, 62), (23, 4, 64)])))
+        self.click_note(0)
+        self.click_note(1, extend=True)
+        self.assertEqual(menu.entrycget("休符にする", "state"), "disabled")
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

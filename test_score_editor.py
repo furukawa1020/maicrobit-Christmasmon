@@ -2,7 +2,7 @@
 
 import unittest
 
-from score_editor import Editor, lower_note, merge_notes, raise_note, split_note
+from score_editor import Editor, lower_note, make_rest, merge_notes, raise_note, split_note
 
 
 class EditTests(unittest.TestCase):
@@ -28,6 +28,15 @@ class EditTests(unittest.TestCase):
         self.editor.reset([(2, 3, 67), (8, 3, 60)])
         self.editor.apply(merge_notes, (0, 1))
         self.assertEqual(self.editor.notes, ((2, 9, 67),))
+
+    def test_remove_range_without_moving_remaining_starts(self):
+        self.assertIsNone(self.editor.apply(make_rest, (0, 2)))
+        self.assertEqual(self.editor.apply(make_rest, (1, 1)), (None, None))
+        self.assertEqual(self.editor.notes, ((1, 4, 60), (19, 8, 67)))
+        self.editor.reset(self.song)
+        self.editor.apply(make_rest, (0, 1))
+        self.assertEqual(self.editor.notes, ((19, 8, 67),))
+        self.assertIsNone(self.editor.apply(make_rest, (0, 0)))
 
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))

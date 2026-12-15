@@ -7,7 +7,7 @@ from tkinter import filedialog, messagebox
 
 from score import FPS, accompaniment, midi_file, phrase
 from score_controls import ArrangementMenu
-from score_editor import Editor, EditMenu, lower_note, raise_note
+from score_editor import Editor, EditMenu, lower_note, make_rest, raise_note
 from score_player import Preview
 from score_practice import Practice
 
@@ -132,6 +132,7 @@ class MelodyView:
         self.edit_menu.bind("<KeyPress-space>", self.shortcut)
         win.bind("<Up>", lambda event: self.edit(raise_note))
         win.bind("<Down>", lambda event: self.edit(lower_note))
+        win.bind("<Delete>", lambda event: self.edit(make_rest))
         self.arrange = ArrangementMenu(self.tools, panel, self.arrangement_changed)
         self.arrange.pack(side="left", padx=(0, p(9)))
         self.arrange.bind("<KeyPress-space>", self.shortcut)
