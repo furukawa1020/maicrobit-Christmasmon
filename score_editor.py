@@ -28,6 +28,20 @@ def split_note(notes, first, last):
     return notes[:first] + pair + notes[first+1:], (first+1, first+1)
 
 
+def merge_notes(notes, first, last):
+    if first == last:
+        return
+    # Sum voiced time, not the gaps. Equal weights retain the earlier pitch.
+    weights = {}
+    for _, duration, key in notes[first:last+1]:
+        weights[key] = weights.get(key, 0) + duration
+    key = max(weights, key=weights.get)
+    start = notes[first][0]
+    end = notes[last][0] + notes[last][1]
+    merged = (start, end-start, key)
+    return notes[:first] + (merged,) + notes[last+1:], (first, first)
+
+
 class Editor:
     def __init__(self):
         self.reset()
@@ -57,6 +71,7 @@ class EditMenu(tk.Menubutton):
             ("半音上げる", "↑", raise_note),
             ("半音下げる", "↓", lower_note),
             ("中央で二音に分ける", "", split_note),
+            ("つないで一音にする", "", merge_notes),
         )
         for label, key, operation in self.actions:
             self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))

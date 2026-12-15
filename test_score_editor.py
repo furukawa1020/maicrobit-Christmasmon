@@ -2,7 +2,7 @@
 
 import unittest
 
-from score_editor import Editor, lower_note, raise_note, split_note
+from score_editor import Editor, lower_note, merge_notes, raise_note, split_note
 
 
 class EditTests(unittest.TestCase):
@@ -19,6 +19,15 @@ class EditTests(unittest.TestCase):
         self.editor.apply(split_note, (0, 0))
         self.assertEqual(self.editor.notes, ((1, 1, 64), (2, 1, 64)))
         self.assertIsNone(self.editor.apply(split_note, (0, 0)))
+
+    def test_merge_fills_gaps_and_uses_total_voiced_time(self):
+        self.assertIsNone(self.editor.apply(merge_notes, (1, 1)))
+        self.editor.reset([(0, 1, 67), (1, 6, 60), (11, 10, 61), (21, 5, 60), (30, 3, 64)])
+        self.assertEqual(self.editor.apply(merge_notes, (1, 3)), (1, 1))
+        self.assertEqual(self.editor.notes, ((0, 1, 67), (1, 25, 60), (30, 3, 64)))
+        self.editor.reset([(2, 3, 67), (8, 3, 60)])
+        self.editor.apply(merge_notes, (0, 1))
+        self.assertEqual(self.editor.notes, ((2, 9, 67),))
 
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))

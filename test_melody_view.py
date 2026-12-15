@@ -381,6 +381,18 @@ class ViewerTests(unittest.TestCase):
         self.click_note(2)
         self.assertEqual(menu.entrycget("中央で二音に分ける", "state"), "disabled")
 
+    def test_merge_reverse_selection_keeps_neighbor_index_valid(self):
+        self.finish_song([(0, 25, 60), (26, 10, 62), (40, 3, 67)])
+        self.click_note(1)
+        self.click_note(0, extend=True)
+        view = self.view
+        view.edit_menu.menu.invoke("つないで一音にする")
+        self.assertEqual(view.selection(), (0, 0))
+        self.assertIn("0.72 秒", view.caption(0)[1])
+        self.assertEqual(view.arrangement()[0].key, 60)
+        self.click_note(1)
+        self.assertEqual(view.arrangement()[0].key, 67)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
