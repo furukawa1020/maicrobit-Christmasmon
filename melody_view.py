@@ -204,7 +204,8 @@ class MelodyView:
         if self.player.playing:
             self.player.stop()
         elif self.editable():
-            self.player.play(self.arrangement(), self.arrange.speed.get())
+            self.player.play(self.arrangement(), self.arrange.speed.get(),
+                             loop=self.arrange.loop.get())
 
     def preview_changed(self):
         if self.window is not None:

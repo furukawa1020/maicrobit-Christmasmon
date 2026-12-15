@@ -44,7 +44,7 @@ class Preview:
     def playing(self):
         return self.port is not None
 
-    def play(self, notes, speed=100):
+    def play(self, notes, speed=100, *, loop=False):
         self.stop()
         try:
             self.port = MidiPort()
@@ -52,32 +52,52 @@ class Preview:
             self.failed()
             return
         self.ms_per_tick = tempo(speed) / (PPQ * 1000)
-        self.pending = deque(events(notes))
+        self.sequence = events(notes)
+        self.pending = deque(self.sequence)
+        self.offset = 0
+        self.period = self.sequence[-1].tick if loop and self.sequence else 0
         self.start = monotonic()
         self.advance()
 
     def advance(self):
         self.timer = None
         elapsed = round((monotonic() - self.start) * 1000)
+        due = {}
         while self.pending:
-            delay = round(self.pending[0].tick * self.ms_per_tick) - elapsed
+            delay = round((self.offset + self.pending[0].tick) * self.ms_per_tick) - elapsed
             if delay > 0:
-                self.timer = self.root.after(delay, self.advance)
-                self.changed()
-                return
+                break
             event = self.pending.popleft()
+            voice = event.channel, event.key, event.source
+            # A late callback may cover both edges of a note. Cancel such pairs
+            # before sending anything, preserving the order of the other edges.
+            if event.on:
+                due[voice, True] = event
+            elif due.pop((voice, True), None) is None and voice in self.sounding:
+                due[voice, False] = event
+            if not self.pending and self.period:
+                # Anchor repeats to the original clock. Skip entire missed passes
+                # after a long pause instead of firing a burst of stale notes.
+                current = int(elapsed / (self.period * self.ms_per_tick))
+                self.offset = max(self.offset + self.period, current * self.period)
+                self.pending.extend(self.sequence)
+
+        for (voice, on), event in due.items():
             try:
                 self.port.send(event.message())
             except OSError:
                 self.stop()
                 self.failed()
                 return
-            voice = event.channel, event.key, event.source
-            if event.on:
+            if on:
                 self.sounding.add(voice)
             else:
                 self.sounding.discard(voice)
-        self.stop()
+        if self.pending:
+            self.timer = self.root.after(delay, self.advance)
+            self.changed()
+        else:
+            self.stop()
 
     def stop(self):
         if not self.playing:
@@ -87,5 +107,7 @@ class Preview:
             self.timer = None
         self.port.close()
         self.port = None
+        self.pending.clear()
+        self.sequence = ()
         self.sounding.clear()
         self.changed()

@@ -33,6 +33,57 @@ class PhraseTests(unittest.TestCase):
 
 
 class PlaybackTests(unittest.TestCase):
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_loop_releases_all_voices_and_skips_elapsed_cycles(self, clock, port):
+        root = Mock()
+        player = Preview(root, Mock(), Mock())
+        clock.return_value = 0
+        score = arrange(original([(0, 50, 60)]), canon=True)
+        player.play(score, loop=True)
+        clock.return_value = 20.1
+        root.after.call_args.args[1]()
+        self.assertEqual([c.args[0][0] for c in port.return_value.send.call_args_list],
+                         [0x90, 0x80, 0x90])
+        self.assertEqual(root.after.call_args.args[0], 900)
+        self.assertEqual(player.active, {0})
+        player.stop()
+        root.after_cancel.assert_called_once()
+        port.return_value.close.assert_called_once()
+        self.assertFalse(player.playing)
+        self.assertFalse(player.active)
+
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_repeat_includes_leading_silence_each_time(self, clock, port):
+        root = Mock()
+        player = Preview(root, Mock(), Mock())
+        clock.return_value = 0
+        player.play(original([(5, 5, 60)]), speed=50, loop=True)
+        self.assertEqual(root.after.call_args.args[0], 200)
+        clock.return_value = .4
+        root.after.call_args.args[1]()
+        self.assertEqual(root.after.call_args.args[0], 200)
+        self.assertFalse(player.active)
+        player.stop()
+
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_late_callback_releases_previous_note_and_skips_expired_notes(self, clock, port):
+        root = Mock()
+        player = Preview(root, Mock(), Mock())
+        clock.return_value = 0
+        player.play(original([(0, 2, 60), (2, 2, 61), (4, 2, 62), (6, 2, 60), (8, 2, 63)]))
+        clock.return_value = .145
+        root.after.call_args.args[1]()
+        self.assertEqual(player.active, {3})
+        self.assertEqual(root.after.call_args.args[0], 15)
+        clock.return_value = 10
+        root.after.call_args.args[1]()
+        self.assertEqual([c.args[0][:2] for c in port.return_value.send.call_args_list],
+                         [bytes((status, 60)) for status in (0x90, 0x80, 0x90, 0x80)])
+        self.assertFalse(player.playing)
+
     @patch("score_player.sys.platform", "win32")
     @patch("score_player.ctypes.WinDLL", create=True)
     def test_windows_message_format_and_reset(self, dll):
