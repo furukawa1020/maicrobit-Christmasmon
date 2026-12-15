@@ -344,6 +344,30 @@ class ViewerTests(unittest.TestCase):
         self.assertIsNone(press("Right"))
         self.assertTrue(self.commands.empty())
 
+    def test_local_correction_preserves_reference_and_replay(self):
+        notes = [(0, 10, 60), (12, 8, 62), (22, 3, 67)]
+        data = self.finish_song(notes)
+        view = self.view
+        self.assertTrue(view.window.bind("<Up>"))
+        self.click_note(1)
+        view.edit_menu.menu.invoke("半音上げる")
+        self.assertEqual(view.arrangement()[0].key, 63)
+        self.assertIn("レ♯4", view.caption(0)[0])
+        view.clear_selection(None)
+        self.assertEqual([n.key for n in view.arrangement()], [60, 63, 67])
+        self.assertIn("PCで編集", view.caption(0)[0])
+        view.practice.toggle.invoke()
+        self.assertEqual([n.key for n in view.practice.reference], [60, 62, 67])
+        tune = dict(phase=2, notes=notes, frame=0, shift=0)
+        self.panel.update_board(dict(data, tune=tune))
+        self.assertEqual(view.displayed_notes(), notes)
+        self.panel.update_board(data)
+        self.assertEqual(view.displayed_notes()[1][2], 63)
+        self.panel.update_board(dict(data, tune=dict(phase=1, hz=0, notes=[], frame=0)))
+        self.finish_song(notes)
+        self.assertFalse(view.editor.modified)
+        self.assertEqual(view.arrangement()[1].key, 62)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

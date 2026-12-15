@@ -7,6 +7,7 @@ from tkinter import filedialog, messagebox
 
 from score import FPS, accompaniment, midi_file, phrase
 from score_controls import ArrangementMenu
+from score_editor import Editor, EditMenu, lower_note, raise_note
 from score_player import Preview
 from score_practice import Practice
 
@@ -48,6 +49,7 @@ class MelodyView:
         self.failed = False
         self.center = None
         self.selected = self.end_note = None
+        self.editor = Editor()
         self.player = Preview(panel.root, self.preview_changed, self.preview_error)
 
     def update_board(self, data):
@@ -65,6 +67,10 @@ class MelodyView:
         elif phase == 3:
             self.failed = True
             self.notes = ()
+        if started or phase == 3 or not data.get("mimic"):
+            self.editor.reset()
+        if self.editable() and self.editor.original != tuple(self.notes):
+            self.editor.reset(self.notes)
         if not self.editable():
             self.selected = self.end_note = None
             self.player.stop()
@@ -121,6 +127,11 @@ class MelodyView:
         for button in (self.preview, self.save):
             button.pack(side="left", padx=(0, p(9)))
             button.bind("<KeyPress-space>", self.shortcut)
+        self.edit_menu = EditMenu(self.tools, panel, self.edit)
+        self.edit_menu.pack(side="left", padx=(0, p(9)))
+        self.edit_menu.bind("<KeyPress-space>", self.shortcut)
+        win.bind("<Up>", lambda event: self.edit(raise_note))
+        win.bind("<Down>", lambda event: self.edit(lower_note))
         self.arrange = ArrangementMenu(self.tools, panel, self.arrangement_changed)
         self.arrange.pack(side="left", padx=(0, p(9)))
         self.arrange.bind("<KeyPress-space>", self.shortcut)
@@ -139,6 +150,17 @@ class MelodyView:
         board = self.panel.board
         return bool(self.phase == 0 and self.notes and board.get("mimic") and board.get("has_score"))
 
+    def displayed_notes(self):
+        return self.editor.notes if self.editable() else self.notes
+
+    def edit(self, operation):
+        if self.editable():
+            result = self.editor.apply(operation, self.selection())
+            if result is not None:
+                self.selected, self.end_note = result
+                self.arrangement_changed()
+        return "break"
+
     def selection(self):
         if self.selected is not None:
             return tuple(sorted((self.selected, self.end_note)))
@@ -150,7 +172,7 @@ class MelodyView:
             self.draw()
 
     def parts(self):
-        melody = self.arrange.apply(phrase(self.notes, self.selection()))
+        melody = self.arrange.apply(phrase(self.displayed_notes(), self.selection()))
         if not self.arrange.chords.get():
             return melody, []
         backing, names = accompaniment(melody)
@@ -222,7 +244,7 @@ class MelodyView:
     def navigate(self, event):
         if not self.editable():
             return "break"
-        last = len(self.notes) - 1
+        last = len(self.displayed_notes()) - 1
         key = event.keysym
         if key in ("Home", "End") or self.end_note is None:
             index = 0 if key in ("Home", "Right") else last
@@ -290,7 +312,7 @@ class MelodyView:
             return False
         self.controls = controls
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
-        for button in (self.save, self.preview, self.arrange):
+        for button in (self.save, self.preview, self.arrange, self.edit_menu):
             button.configure(state="normal" if self.editable() else "disabled")
         busy = self.phase in (1, 2)
         self.start.configure(text="聞き取り開始" if mic or not ready else "マイクをオン")
@@ -318,17 +340,18 @@ class MelodyView:
                 if first != last:
                     return (f"{first+1} 〜 {last+1} 音目を選択",
                             "選択区間を試聴・保存。Shift＋← → で範囲変更、Ctrl＋A で全体。")
-                start, duration, key = self.notes[self.selected]
+                start, duration, key = self.displayed_notes()[self.selected]
                 title = f"{self.selected+1} 音目　{name(key)}"
                 if self.arrange.key.get():
                     title += f"　→ PC {name(key + self.arrange.key.get())}"
                 return (title,
                         f"開始 {start/FPS:.2f} 秒　長さ {duration/FPS:.2f} 秒　Shift＋クリックで範囲選択。Ctrl＋A で全体。")
-            # Summarise the original score, before transposing it for playback.
-            keys = [midi for _, _, midi in self.notes]
+            keys = [midi for _, _, midi in self.displayed_notes()]
             low, high = min(keys), max(keys)
             extent = name(low) if low == high else f"{name(low)} 〜 {name(high)}"
             mic = "" if self.panel.board.get("mic") else "マイクはオフです。"
+            if self.editor.modified:
+                return "PCで編集した鼻歌", f"音域　{extent}　　本体の再生・お手本・採点には元の鼻歌を使います。"
             return "聞き取った鼻歌", f"音域　{extent}　　{mic}クリックか ← → で音符を選択。"
         if not self.panel.board.get("mic"):
             return "マイクはオフだよ", "聞き取りには本体のマイクをオンにしてね。"
@@ -339,6 +362,8 @@ class MelodyView:
     def draw(self, event=None):
         canvas = self.sheet
         w, h = canvas.winfo_width(), canvas.winfo_height()
+        if self.editable():
+            self.edit_menu.refresh(self.editor, self.selection())
         if w < 100 or h < 100:
             return
         canvas.delete("all")
@@ -353,6 +378,7 @@ class MelodyView:
             face = self.panel.font, -max(1, round(size * scale)), "bold" if bold else "normal"
             canvas.create_text(x, y, text=text, fill=color, anchor=anchor, font=face)
 
+        notes = self.displayed_notes()
         tune = self.panel.board.get("tune") or {}
         playing = self.phase == 2
         shift = tune.get("shift", 0) if playing else 0
@@ -375,14 +401,13 @@ class MelodyView:
                     offset = f"{cents:+d}" if cents else "±0"
                     small = f"{hz} Hz　{offset} セント"
         else:
-            end = max((a+b for a, b, _ in self.notes), default=0)
-            big = f"{len(self.notes)} 音" if end else "5 秒"
+            end = max((a+b for a, b, _ in notes), default=0)
+            big = f"{len(notes)} 音" if end else "5 秒"
             small = f"{end/FPS:.1f} 秒" if end else "歌える長さ"
         label(w-pad, scale*62, big, 43, GOLD, "e", True)
         label(w-pad, scale*111, small, 21, WHITE, "e", True)
 
         # Keep the same rows during replay unless a note leaves the singer's range.
-        notes = self.notes
         if playing:
             notes = [(a, b, sung_key(m, shift)-shift) for a, b, m in notes]
         keys = [m for _, _, m in notes]
