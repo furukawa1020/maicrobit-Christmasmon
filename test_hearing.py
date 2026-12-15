@@ -83,6 +83,28 @@ class HearingTests(unittest.TestCase):
             decoded.text = phrase
             self.assertEqual(_clean(decoded), phrase)
 
+    def test_keep_the_question_before_a_distinct_video_outro(self):
+        result = Mock(no_speech_prob=.08, avg_logprob=-.4, compression_ratio=1.2)
+        for raw, expected in [
+            ("サンタもん、何度？ ご視聴ありがとうございました。", "サンタもん、何度？"),
+            ("サンタも、何回振った？ご清聴ありがとうございます！", "サンタもん、何回振った？"),
+            ("おはよう！ ご視聴ありがとう。チャンネル登録よろしくお願いします。[拍手]", "おはよう！"),
+            ("ご視聴ありがとうございました。", ""),
+            ("清聴ありがとうございました。", ""),
+            ("ご清聴ありがとう！", ""),
+            ("[音楽] 清聴ありがとうございます。", ""),
+            ("雪は好き？清聴ありがとうございました。", "雪は好き？"),
+            ("ご視聴ありがとう！チャンネル登録をお願いします。", ""),
+            ("何度ご視聴ありがとうございました。", ""),
+            ("（拍手）！ご視聴ありがとう。", ""),
+        ]:
+            with self.subTest(raw=raw):
+                result.text = raw
+                self.assertEqual(_clean(result), expected)
+        result.text = "歌って！ご視聴ありがとうございました。"
+        result.no_speech_prob = .95
+        self.assertEqual(_clean(result), "")
+
     def test_feedback_distinguishes_no_signal_and_unrecognized_speech(self):
         hearing = Hearing.__new__(Hearing)
         hearing._decode = Mock(side_effect=["", "こんにちは"])

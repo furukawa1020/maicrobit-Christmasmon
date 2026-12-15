@@ -107,15 +107,25 @@ _SOUND_CAPTION = re.compile(
 )
 
 
+# A short request is sometimes followed by a stock video outro. Require
+# a complete preceding sentence before retaining any of the transcript.
+_OUTRO = re.compile(
+    r"(?<=[。！？!?])\s*(?:ご?(?:視聴|清聴)ありがとう(?:ございました|ございます)?|"
+    r"チャンネル登録(?:を)?(?:よろしく)?お願いします)[。！？!?\s]*\Z"
+)
+
+
 def _clean(result):
     if (result.no_speech_prob > 0.72 or result.avg_logprob < -1.12
             or result.compression_ratio > 2.0):
         return ""
     text = _SOUND_CAPTION.sub("", result.text).strip()
+    while tail := _OUTRO.search(text):
+        text = text[:tail.start()]
     key = re.sub(r"[\s。、!?！？.,♪〜～…・]+", "", text)
     if not re.search(r"[ぁ-んァ-ヶ一-龥A-Za-z0-9]", key):
         return ""
-    if re.search(r"(?:ご?視聴ありがとう|チャンネル登録|字幕提供|ご清聴ありがとう)", key):
+    if re.search(r"(?:ご?(?:視聴|清聴)ありがとう|チャンネル登録|字幕提供)", key):
         return ""
     if re.fullmatch(r"(?:音楽|拍手|笑い声|無音|[あえうん]ー*)", key):
         return ""
