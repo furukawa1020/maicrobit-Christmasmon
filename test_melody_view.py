@@ -500,6 +500,35 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.displayed_notes()[2][2], 63)
         self.assertEqual(view.displayed_notes()[1][2], 61)
 
+    def test_wav_export_takes_a_snapshot_without_rehearsal_clicks(self):
+        from score_wav import render_wav
+
+        self.finish_song([(0, 5, 64), (6, 10, 67)])
+        self.click_note(1)
+        view = self.view
+        view.arrange.speed_menu.invoke(0)
+        view.arrange.key_menu.invoke(14)
+        for option in ("輪唱（2拍遅れ）", "コード伴奏", "繰り返し試聴", "試聴に4拍の合図とメトロノーム"):
+            view.arrange.menu.invoke(option)
+        expected = render_wav(view.arrangement(), speed=50)
+
+        def choose(**kwargs):
+            self.assertEqual(kwargs["defaultextension"], ".wav")
+            view.arrange.reset()  # simulate a change during the file dialog
+            return "demo.wav"
+
+        with patch("melody_view.filedialog.asksaveasfilename", side_effect=choose), \
+             patch("melody_view.Path.write_bytes") as write:
+            view.wav_save.invoke()
+            write.assert_called_once_with(expected)
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="") as dialog, \
+             patch("melody_view.render_wav") as encode:
+            view.wav_save.invoke()
+            self.panel.update_board({})
+            view.wav_save.invoke()
+            dialog.assert_called_once()
+            encode.assert_not_called()
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
