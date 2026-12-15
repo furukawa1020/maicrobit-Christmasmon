@@ -1,5 +1,6 @@
 """会話の流れと本体から届いたデータを、実機やモデルなしで検証する。"""
 
+from datetime import datetime
 import unittest
 from unittest.mock import patch
 
@@ -140,3 +141,25 @@ class DialogTests(unittest.TestCase):
             self.assertIn(ending, say("光で選んで", f"明るさは{second}/255。"))
         self.request.assert_not_called()
         self.assertEqual(say("明るさで選んで", "明るさは90/255。"), "雑談なのだ。")
+
+    @patch("santa_skills.datetime")
+    def test_minutes_remaining_at_noon_midnight_and_on_explicit_days(self, clock):
+        clock.now.return_value = datetime(2026, 12, 24, 14, 45, 20)
+        for phrase, expected in [
+            ("午後3時半まであと何分？", "あと45分"),
+            ("今日の十五時五分まで後何分", "あと20分"),
+            ("１４：４５まであと何分ですか", "ちょうど"),
+            ("今日の午前10時まで何分ある？", "過ぎた"),
+            ("明日の午後12時まであと何分？", "明日のその時刻まであと1275分"),
+            ("午前12時まであと何分？", "明日のその時刻まであと555分"),
+            ("24時まで何分？", "あと555分"),
+            ("午後13時まで何分？", "確かめて"),
+            ("25時まで何分？", "確かめて"),
+            ("14:60まで何分？", "確かめて"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(expected, self.bot.reply(phrase))
+        clock.now.return_value = datetime(2026, 12, 31, 23, 59)
+        self.assertIn("明日のその時刻まであと1分", self.bot.reply("午前零時まで何分？"))
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("午後3時半まで何をしよう？"), "雑談なのだ。")

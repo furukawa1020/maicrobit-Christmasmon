@@ -1,5 +1,6 @@
 """クリスマスの短いやりとり。状態は会話ごとにメモリだけで保持する。"""
 
+from datetime import datetime
 import re
 
 from sensor_talk import light_level
@@ -169,3 +170,29 @@ def nickname_reply(key, nickname):
     if not re.fullmatch(r"[ぁ-んァ-ヶー一-龥々A-Za-z0-9]{1,8}", name):
         return "呼び名は8文字以内で教えてね。", nickname
     return f"わかったのだ。これからは{name}って呼ぶね！", name
+
+
+def minutes_until(key):
+    match = re.fullmatch(
+        rf"(?:(今日|明日)の?)?(午前|午後)?({_NUMBER})"
+        rf"(?:時(?:(半)|({_NUMBER})分)?|:([0-9]{{1,2}}))まで"
+        r"(?:あと|後)?(?:何分|なんぷん)(?:ですか|かな|ある)?", key)
+    if not match:
+        return None
+    day, period, hour, half, minutes, clock_minutes = match.groups()
+    hour = _count(hour)
+    minute = 30 if half else _count(minutes or clock_minutes or "0")
+    if minute >= 60 or (period and hour > 12) or hour > 24 or (hour == 24 and minute):
+        return "時刻を確かめてね。「午後3時半まであと何分？」と聞いてね！"
+    if period:
+        hour = hour % 12 + (12 if period == "午後" else 0)
+    now = datetime.now()
+    remaining = hour * 60 + minute - (now.hour * 60 + now.minute)
+    if day == "今日" and remaining < 0:
+        return "今日のその時刻はもう過ぎたのだ！"
+    if day == "明日" or remaining < 0:
+        remaining += 24 * 60
+        return f"明日のその時刻まであと{remaining}分なのだ！"
+    if not remaining:
+        return "今がちょうどその時刻なのだ！"
+    return f"あと{remaining}分なのだ！"

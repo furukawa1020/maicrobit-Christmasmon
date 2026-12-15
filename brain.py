@@ -9,7 +9,7 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
-from santa_skills import ChristmasStory, nickname_reply, share_reply, wish_reply
+from santa_skills import ChristmasStory, minutes_until, nickname_reply, share_reply, wish_reply
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          sample_reply, threshold_reply)
 
@@ -410,6 +410,7 @@ class Brain:
         self._nickname = nickname
         answer = (reading or greeting or self._story.reply(key, context)
                   or wish_reply(key, self._wishes)
+                  or minutes_until(key)
                   or share_reply(key)
                   or sample_reply(key, context, self._samples)
                   or change_reply(key, context, self._baselines)
