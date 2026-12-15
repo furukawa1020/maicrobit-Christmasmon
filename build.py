@@ -1,16 +1,19 @@
 """Build a standalone micro:bit V2 HEX. No device access or flashing here."""
 
+import argparse
 import os
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 import sys
+import wave
 
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
 from banter import LINES
+from firmware_check import FLASH_SIZE
 
 
 ROOT = Path(__file__).resolve().parent
@@ -58,11 +61,41 @@ def encode(pcm):
     return result
 
 
-def make_clip(name):
+def clip_path(name):
     directory = ROOT / "voices"
     if name in LINES:
         directory /= "banter"
-    rate, data = wavfile.read(directory / f"{name}.wav")
+    return directory / f"{name}.wav"
+
+
+def packed_size(name):
+    """Exact IMA ADPCM payload from the WAV header, including both 256-sample ramps."""
+    path = clip_path(name)
+    try:
+        with wave.open(str(path), "rb") as source:
+            if (source.getframerate(), source.getnchannels(), source.getsampwidth()) != (24000, 1, 2):
+                raise ValueError(f"{name}.wav は24kHzモノラルの16ビットPCMにしてください。")
+            samples = (source.getnframes() * 125 + 383) // 384
+    except (OSError, EOFError, wave.Error) as exc:
+        raise ValueError(f"{name}.wav のヘッダーを読み取れません。") from exc
+    if samples < 3:
+        raise ValueError(f"{name}.wav は短すぎます。")
+    return (samples + 512 + 1) // 2
+
+
+def check_budget():
+    sizes = [(packed_size(name), name) for name in CLIPS]
+    total = sum(size for size, _ in sizes)
+    print(f"収録音声 {total} / {FLASH_SIZE} バイト。プログラムや楽器データなどの容量も別途必要です。")
+    for size, name in sorted(sizes, reverse=True)[:5]:
+        print(f"  {name}.wav  {size} バイト")
+    if total >= FLASH_SIZE:
+        raise ValueError("収録音声だけでフラッシュ容量に達します。長い素材を短くしてください。")
+    return total
+
+
+def make_clip(name):
+    rate, data = wavfile.read(clip_path(name))
     if data.ndim != 1 or data.dtype != np.int16 or rate != 24000:
         raise ValueError(f"{name}: expected mono 24 kHz PCM16")
     # At least one sample must remain between the two silent endpoints.
@@ -125,6 +158,7 @@ def hex_line(kind, addr, data):
 
 
 def build():
+    check_budget()
     os.chdir(ROOT)
     OUT.mkdir(exist_ok=True)
     pack_clips()
@@ -154,4 +188,12 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--budget", action="store_true", help="音声容量だけを算出し、ビルドや書き出しはしません。")
+    try:
+        if parser.parse_args().budget:
+            check_budget()
+        else:
+            build()
+    except ValueError as exc:
+        sys.exit(str(exc))
