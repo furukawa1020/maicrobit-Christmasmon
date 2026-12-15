@@ -23,6 +23,9 @@ class _Panel:
         self.root, self.events, self.commands = root, events, commands
         self.board = {}
         self.recognition = None  # F8 can buffer one request while loading.
+        self.manual_only = False
+        self.capturing = False
+        root.bind("<Control-l>", lambda _: self.commands.put(("toggle_manual", None)))
         self.message_lines = deque()
         self.sent_texts = deque(maxlen=20)
         self.recall_index = None
@@ -436,9 +439,14 @@ class _Panel:
                 self.set_auto(value)
             elif key == "speaker":
                 self.choose(value, notify=False)
-            elif key == "capture":
-                self.listen.configure(text="話し終わった F8" if value else "今は聞いて（8秒） F8",
-                                      fg=WHITE if value else PINE, bg=RED if value else GOLD)
+            elif key in ("capture", "manual"):
+                if key == "capture":
+                    self.capturing = value
+                else:
+                    self.manual_only = value
+                label = "手動のみ（8秒） F8" if self.manual_only else "今は聞いて（8秒） F8"
+                self.listen.configure(text="話し終わった F8" if self.capturing else label,
+                                      fg=WHITE if self.capturing else PINE, bg=RED if self.capturing else GOLD)
             elif key == "cleared":
                 self.clear_requests = max(0, self.clear_requests - 1)
             elif key in ("user", "santa", "info"):

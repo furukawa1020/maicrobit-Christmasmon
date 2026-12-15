@@ -96,6 +96,7 @@ class Chat:
         self.auto_listen_after = 0
         self.status = ""
         self.can_hear = False
+        self.manual_only = False
         self.auto = True
         self.pause_until = 0
         self.typing_until = 0
@@ -494,6 +495,15 @@ class Chat:
                     self.make_room(1.1)
             if key == "listen":
                 self.start_listen()
+            if key == "toggle_manual":
+                self.manual_only = not self.manual_only
+                self.phrases.reset()
+                self.retry_until = 0
+                if self.manual_audio is None:
+                    self.listen_until = 0
+                self.emit("manual", self.manual_only)
+                self.emit("info", "手動のみ。F8で話しかけてね。" if self.manual_only
+                          else "自動の聞き取りを再開します。")
             if key == "hold":
                 if value == "begin" and self.manual_audio is None:
                     self.start_listen()
@@ -568,7 +578,7 @@ class Chat:
             # There is no voice PCM during playback. The board reports a
             # residual level in the speaker gaps, held for 12 USB frames.
             # Stop once per clip so the next real microphone samples arrive.
-            if (not self.interrupt_sent and frame.mic and self.can_hear and
+            if (not self.manual_only and not self.interrupt_sent and frame.mic and self.can_hear and
                     self.ready.is_set() and not self.busy and self.auto and
                     frame.level > max(145, frame.threshold * .45)):
                 self.interrupt_sent = True
@@ -588,7 +598,7 @@ class Chat:
             else:
                 line = QUIPS.get(prev.clip, "")
                 question = "？" in line or "言ってね" in line
-                if frame.mic and self.can_hear:
+                if frame.mic and self.can_hear and not self.manual_only:
                     pause = 4 if question else 2.5
                     # A reply just after our question can be only a word.
                     self.listen_until = max(self.listen_until, now + pause)
@@ -620,7 +630,7 @@ class Chat:
             # Thinking frames contain padding, not microphone samples.
             self.phrases.reset()
             return
-        if (not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None
+        if (self.manual_only or not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None
                 or now < self.auto_listen_after):
             return
         try:
@@ -694,6 +704,8 @@ class Chat:
             title = "♪ 勝手に歌っちゃうのだ" if self.frame.clip in SONGS else "ねえねえ、かまってほしいのだ！"
             if not ready and self.frame.mic:
                 detail = "準備中も「今は聞いて」を押すと、8秒まで話せます。"
+            elif can_listen and self.manual_only:
+                detail = "聞き取りは手動のみです。F8で話しかけてね。"
             elif can_listen:
                 detail = "話しかけると途中で止まって聞きます。画面の「今は聞いて」でも止められます。"
             elif not self.frame.mic:
@@ -741,7 +753,7 @@ class Chat:
                     now - self.last_seen < .15):
                 # Give early syllables a chance to trigger the detector before
                 # playback mutes the mic. A steady hum gets only one extension.
-                if (can_listen and self.frame.level > max(105, self.frame.threshold * .5)
+                if (not self.manual_only and can_listen and self.frame.level > max(105, self.frame.threshold * .5)
                         and self.guarded_auto_at != self.auto_at):
                     self.auto_at = now + .32
                     self.guarded_auto_at = self.auto_at
@@ -755,6 +767,8 @@ class Chat:
             title, detail = "文字でお話ししよう", "音声認識はお休み中です。下の入力欄からどうぞ。"
         else:
             title, detail = "話しかけてみてね", "本体のマイクで聞きます。音声はこのPC内で処理し、保存しません。"
+        if self.manual_only and can_listen and title == "話しかけてみてね":
+            title, detail = "聞き取りは手動のみ", "F8で質問します。Ctrl＋Lで自動の聞き取りに戻ります。"
         if title != self.status or detail != getattr(self, "_idle_detail", None):
             self._idle_detail = detail
             self.emit("status", title)
@@ -835,6 +849,9 @@ def main():
         return
     os.chdir(Path(__file__).resolve().parent)
     chat = Chat()
+    if "--manual-listen" in sys.argv:
+        chat.manual_only = True
+        chat.emit("manual", True)
     if "--pc-speaker" in sys.argv:
         chat.speaker = "pc"
         chat.emit("speaker", chat.speaker)
