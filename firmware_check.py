@@ -25,7 +25,8 @@ def _record(line):
     return raw[3], int.from_bytes(raw[1:3], "big"), raw[4:-1]
 
 
-def check_image(path):
+def read_image(path):
+    """Validate the complete file and return just the contiguous flash data."""
     flash = bytearray()
     base = None
     reset = ended = False
@@ -59,7 +60,37 @@ def check_image(path):
     stack, start, *handlers = struct.unpack_from("<II8x3I", flash)
     if stack != 0x20020000 or not all(pc & 1 and pc < len(flash) for pc in [start, *handlers]):
         raise ValueError("起動ベクターがV2向けの範囲外です")
-    return len(flash)
+    return bytes(flash)
+
+
+def check_image(path):
+    return len(read_image(path))
+
+
+def sync():
+    """Compare each recompressed waveform with the checked HEX without emitting build files."""
+    try:
+        from build import CLIPS, clip_path, encode, make_clip
+    except (ImportError, OSError):
+        return False, "音声の照合にはNumPyとSciPyが必要です。requirements-test.txt を確認してください。"
+    try:
+        image = read_image(IMAGE)
+    except (OSError, ValueError) as exc:
+        return False, f"HEXを確認できません。先に配布用HEXを検査してください。{exc}"
+    problems = []
+    for name in CLIPS:
+        path = clip_path(name)
+        label = f"{path.parent.name}/{path.name}"
+        try:
+            packed = encode(make_clip(name))
+        except (OSError, ValueError, EOFError, struct.error):
+            problems.append(f"{label} を変換できません。")
+            continue
+        if not packed or packed not in image:
+            problems.append(f"{label} の圧縮データがHEXに見つかりません。")
+    if problems:
+        return False, "".join(problems) + "素材とビルド環境を確認し、必要に応じてHEXを作り直してください。"
+    return True, f"{len(CLIPS)}本分のADPCMデータを配布用HEX内で確認しました。"
 
 
 def firmware():
