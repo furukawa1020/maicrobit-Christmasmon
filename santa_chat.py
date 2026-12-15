@@ -16,10 +16,14 @@ from brain import Brain
 from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
+from live_games import MagneticGame
 from play_requests import AutoSelection, auto_selection
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
-                           light_request, pause_seconds)
+                           light_request, magnetic_request, pause_seconds)
+
+
+SENSOR_GAMES = {"light_game": LightGame, "balance_game": BalanceGame, "magnetic_game": MagneticGame}
 
 
 class Phrases:
@@ -195,13 +199,12 @@ class Chat:
                     if control:
                         song = control
                         continue
-                    if light_request(text):
+                    game = next((name for name, test in (
+                        ("light_game", light_request), ("balance_game", balance_request),
+                        ("magnetic_game", magnetic_request)) if test(text)), None)
+                    if game:
                         activities.memory = ""
-                        song = "light_game"
-                        continue
-                    if balance_request(text):
-                        activities.memory = ""
-                        song = "balance_game"
+                        song = game
                         continue
                     interval = interval_request(text)
                     if interval is not None:
@@ -313,11 +316,13 @@ class Chat:
         self.speak(*self.last_spoken)
 
     def speak(self, wav, pcm, song=None):
-        if song in ("light_game", "balance_game"):
-            game_type = LightGame if song == "light_game" else BalanceGame
+        if isinstance(song, str) and song in SENSOR_GAMES:
+            game_type = SENSOR_GAMES[song]
             self.resume()
             if not self.board or not self.frame:
                 self.emit("info", f"{game_type.title}はmicro:bitをUSBでつないでから遊んでね。")
+            elif game_type is MagneticGame and not self.frame.flags & 32:
+                self.emit("info", "磁場が測れません。磁気センサーが使える本体で試してね。")
             elif self.frame.tune or self.tune_pending or self.frame.playing:
                 self.emit("info", "再生が終わってから、もう一度ゲームを始めてね。")
             else:
@@ -689,6 +694,11 @@ class Chat:
                 game.sample(self.last_seen, self.frame) and not self.phrases.active):
             self.emit("info", f"{game.success} 成功のごほうびに一曲歌うのだ！")
             self.request(f"{game.title}成功！ 歌って！")
+            return
+        if getattr(game, "failed", ""):
+            self.emit("info", game.failed)
+            self.sensor_game = None
+            self.auto_at = max(self.auto_at, now + 3)
             return
         title = f"{game.title}　あと{ceil(game.deadline - now)}秒"
         detail = game.hint + "　Escで終了"
