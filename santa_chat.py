@@ -117,6 +117,7 @@ class Chat:
         self.manual_limit = 0
         self.waiting_audio = None
         self.last_spoken = None
+        self.recognizing_turn = None
 
     def emit(self, key, value):
         if key == "status":
@@ -174,7 +175,11 @@ class Chat:
                 wav = pcm = song = None
                 try:
                     if isinstance(source, bytes):
-                        text = hearing.transcribe(source) if self.can_hear else ""
+                        try:
+                            text = hearing.transcribe(source) if self.can_hear else ""
+                        finally:
+                            if self.recognizing_turn == turn:
+                                self.recognizing_turn = None
                         if turn != self.turn:
                             continue
                         if not text:
@@ -273,6 +278,7 @@ class Chat:
         self.busy = True
         self.phrases.reset()
         self.turn += 1
+        self.recognizing_turn = self.turn if isinstance(source, bytes) else None
         context = self.frame.context() if self.frame else "本体は未接続。"
         self.jobs.put((self.turn, source, context, self.last_auto))
         self.last_auto = None
@@ -416,6 +422,12 @@ class Chat:
             self.emit("capture", True)
 
     def cancel_listen(self):
+        if self.recognizing_turn == self.turn:
+            self.turn += 1
+            self.recognizing_turn = None
+            self.resume()
+            self.emit("info", "音声認識を取り消しました。結果は使いません。")
+            return
         if self.manual_audio is None and self.waiting_audio is None:
             return
         self.end_listen()
@@ -481,6 +493,7 @@ class Chat:
                 return
             if key == "clear":
                 self.turn += 1
+                self.recognizing_turn = None
                 self.last_spoken = None
                 self.pending.clear()
                 self.jobs.put((self.turn, None, "", None))
