@@ -97,6 +97,25 @@ class ShowcaseTests(unittest.TestCase):
         self.assertFalse(g.plan)
         self.assertEqual(p.draft.get(), "反応ゲーム")
 
+    def test_game_overlay_keeps_inputs_private_and_restores_the_latest_caption(self):
+        p = self.p
+        view = p.captions
+        view.game("今だ！")
+        view.toggle()
+        view.window.withdraw()
+        p.message("user", "練習中の質問")
+        p.message("info", "デバッグ情報")
+        self.assertEqual(view.body["text"], "今だ！")
+        view.game("成功！", True)
+        view.update("ごほうびの歌")
+        self.assertEqual(view.body["text"], "成功！")
+        view.game("")
+        self.assertIsNone(view.result_timer)
+        self.assertEqual(view.body["text"], "ごほうびの歌")
+        view.game("次のゲーム")
+        p.clear()
+        self.assertEqual(view.body["text"], "")
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()

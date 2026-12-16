@@ -375,6 +375,19 @@ class LiveTests(unittest.TestCase):
         c.update(replace(self.frame, flags=5, clip=5))
         self.assertIsNone(c.sensor_game)
 
+    def test_game_projection_only_emits_changes_and_clears_on_disconnect(self):
+        c = self.chat
+        with patch("santa_chat.time.monotonic", return_value=10):
+            c.speak(None, None, "reaction_game")
+            c.update(self.frame)
+            for _ in range(10):
+                c.idle()
+            c.disconnect()
+        updates = [v for key, v in c.events.queue if key == "game"]
+        self.assertEqual(len(updates), 3)
+        self.assertIn("反応ゲーム", updates[1][0])
+        self.assertEqual(updates[-1], ("", False))
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

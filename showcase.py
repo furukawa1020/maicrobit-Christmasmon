@@ -81,6 +81,8 @@ class Captions:
         self.panel = panel
         self.window = None
         self.line = ""
+        self.game_text = ""
+        self.result_timer = None
 
     def toggle(self, event=None):
         if self.window is not None:
@@ -96,7 +98,7 @@ class Captions:
         win.bind("<F11>", self.fullscreen)
         tk.Label(win, text="サンタもん   /   SPARK GARAGE", bg="#10473e", fg="#ffd485",
                  font=self.panel.face(14, True)).pack(pady=14)
-        self.body = tk.Label(win, text=self.line, justify="center", bg="#10473e", fg="white")
+        self.body = tk.Label(win, text=self.game_text or self.line, justify="center", bg="#10473e", fg="white")
         self.body.place(relx=.5, rely=.53, anchor="center")
         win.bind("<Configure>", self.resize)
         return "break"
@@ -121,6 +123,19 @@ class Captions:
 
     def update(self, text):
         self.line = text
+        if not self.game_text:
+            self.render(text)
+
+    def game(self, text, result=False):
+        if self.result_timer is not None:
+            self.panel.root.after_cancel(self.result_timer)
+            self.result_timer = None
+        self.game_text = text
+        self.render(text or self.line)
+        if result:
+            self.result_timer = self.panel.root.after(2400, self.game, "")
+
+    def render(self, text):
         if self.window is not None:
             self.body.configure(text=text)
             self.resize()
