@@ -250,6 +250,28 @@ class HearingTests(unittest.TestCase):
             whisper.decode.side_effect = [result()]
             self.assertEqual(h._decode(pcm), "")
 
+    def test_invalid_confidence_never_triggers_a_command_and_gpu_retries_once(self):
+        invalid = Mock(text="自動おしゃべりをオフにして", no_speech_prob=.1, avg_logprob=-.5, compression_ratio=1.)
+        for field in ("no_speech_prob", "avg_logprob", "compression_ratio"):
+            old = getattr(invalid, field)
+            for value in (float("nan"), float("inf"), -float("inf"), None):
+                setattr(invalid, field, value)
+                self.assertEqual(_clean(invalid), "")
+            setattr(invalid, field, old)
+        invalid.avg_logprob = float("nan")
+        torch, whisper = Mock(inference_mode=nullcontext), Mock()
+        valid = Mock(text="こんにちは", no_speech_prob=.1, avg_logprob=-.5, compression_ratio=1.)
+        with patch.dict("sys.modules", {"torch": torch, "whisper": whisper}), \
+                patch("hearing._prepare", return_value=np.zeros(8000)):
+            for retry, expected in ((valid, "こんにちは"), (invalid, "")):
+                h = Hearing.__new__(Hearing)
+                h.device, h._model, h.model_name = "cuda", Mock(), "base"
+                whisper.decode.side_effect = [invalid, retry]
+                self.assertEqual(h.transcribe(bytes(8000)), expected)
+                self.assertEqual(h.device, "cpu")
+                h._model.cpu.assert_called_once()
+                self.assertEqual(bool(h.last_hint), not expected)
+
     def test_silence_steady_noise_and_clicks(self):
         self.assertIsNone(_prepare(bytes([255]) * 64000))
         samples = np.random.default_rng(42).normal(0, 365, 64000)

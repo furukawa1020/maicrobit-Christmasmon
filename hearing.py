@@ -1,4 +1,5 @@
 """micro:bit の一発話をメモリ内で日本語に変換する。モデルはローカル限定。"""
+from math import isfinite
 from pathlib import Path
 from pickle import UnpicklingError
 import re
@@ -187,8 +188,19 @@ _OUTRO = re.compile(
 )
 
 
+def _valid_scores(result):
+    # NaN makes both < and > comparisons false. It must never authorize
+    # a transcript that can turn the mic or chatter on or off.
+    try:
+        return (all(isfinite(value) for value in
+                    (result.no_speech_prob, result.avg_logprob, result.compression_ratio))
+                and 0 <= result.no_speech_prob <= 1 and result.compression_ratio >= 0)
+    except (AttributeError, TypeError):
+        return False
+
+
 def _clean(result, *, min_logprob=-1.12):
-    if (result.no_speech_prob > 0.72 or result.avg_logprob < min_logprob
+    if (not _valid_scores(result) or result.no_speech_prob > 0.72 or result.avg_logprob < min_logprob
             or result.compression_ratio > 2.0):
         return ""
     text = _SOUND_CAPTION.sub("", result.text).strip()
@@ -286,6 +298,11 @@ class Hearing:
                            without_timestamps=True, temperature=0, sample_len=96,
                            beam_size=3 if self.device == "cuda" else None)
             result = whisper.decode(self._model, mel, whisper.DecodingOptions(**options))
+            if not _valid_scores(result):
+                if self.device == "cuda":
+                    # Use the existing one-time CPU retry for this utterance.
+                    raise RuntimeError("音声認識の信頼度を計算できませんでした。")
+                return ""
             # On CPU, spend a second search only on a plausible short phrase
             # just below the greedy cutoff. Never accept the weaker threshold.
             if (self.device == "cpu" and len(pcm) <= 3 * 16000
