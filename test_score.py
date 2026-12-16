@@ -3,12 +3,35 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from score import accompaniment, arrange, delta, events, midi_file, Note, original, phrase
+from score import accompaniment, arrange, delta, events, midi_file, midi_parts, Note, original, phrase
 from score_player import MidiPort, Preview, with_click
 from score_practice import pitch_hint, pitch_match, rhythm_feedback
 
 
 class FileTests(unittest.TestCase):
+    def test_multitrack_names_delays_and_channel_separation(self):
+        lead = arrange(original([(2, 10, 60)]), canon=True)
+        backing, _ = accompaniment(lead)
+        data = midi_parts(lead + backing, speed=50)
+        self.assertEqual(data[:14], bytes.fromhex("4d546864 00000006 0001 0004 01f4"))
+        tracks = {}
+        cursor = 14
+        while cursor < len(data):
+            self.assertEqual(data[cursor:cursor+4], b"MTrk")
+            size = int.from_bytes(data[cursor+4:cursor+8], "big")
+            track = data[cursor+8:cursor+8+size]
+            self.assertEqual(track[:3], b"\x00\xff\x03")
+            self.assertEqual(track[-4:], b"\x00\xff\x2f\x00")
+            name_end = 4 + track[3]
+            tracks[track[4:name_end]] = track[name_end:-4]
+            cursor += 8 + size
+        self.assertEqual(cursor, len(data))
+        self.assertEqual(tracks[b"Tempo"], bytes.fromhex("00 ff5103 0f4240"))
+        self.assertEqual(tracks[b"Melody"], bytes.fromhex("28 903c50 8148 803c00"))
+        self.assertEqual(tracks[b"Canon"], bytes.fromhex("8810 913c40 8148 813c00"))
+        self.assertTrue(tracks[b"Chords"].startswith(bytes.fromhex("28 923030")))
+        self.assertEqual(midi_parts(lead[:1])[10:12], b"\x00\x02")
+
     def test_midi_with_repeated_key_and_rests(self):
         result = midi_file(original([(2, 10, 60), (12, 1, 60), (15, 2, 69)]))
         self.assertEqual(result[:18], bytes.fromhex("4d546864 00000006 0000 0001 01f4 4d54726b"))

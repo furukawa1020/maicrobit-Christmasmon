@@ -149,14 +149,32 @@ def tempo(speed):
     return round(TEMPO * 100 / speed)
 
 
-def midi_file(notes, speed=100):
-    """Return one format-0 track, including the leading and intermediate rests."""
-    track = bytearray(b"\x00\xff\x51\x03" + tempo(speed).to_bytes(3, "big"))
+def _track(prefix, notes=()):
+    track = bytearray(prefix)
     previous = 0
     for event in events(notes):
         track.extend(delta(event.tick - previous))
         track.extend(event.message())
         previous = event.tick
     track.extend(b"\x00\xff\x2f\x00")
-    header = struct.pack(">4sIHHH4sI", b"MThd", 6, 0, 1, PPQ, b"MTrk", len(track))
-    return header + track
+    return struct.pack(">4sI", b"MTrk", len(track)) + track
+
+
+def midi_file(notes, speed=100):
+    """Standard MIDI format 0, including leading and intermediate rests."""
+    header = struct.pack(">4sIHHH", b"MThd", 6, 0, 1, PPQ)
+    return header + _track(b"\x00\xff\x51\x03" + tempo(speed).to_bytes(3, "big"), notes)
+
+
+def midi_parts(notes, speed=100):
+    """Synchronous format-1 tracks. Start each part's delta clock at tick zero."""
+    def title(label):
+        return b"\x00\xff\x03" + delta(len(label)) + label
+
+    tracks = [_track(title(b"Tempo") + b"\x00\xff\x51\x03" + tempo(speed).to_bytes(3, "big"))]
+    for channel, label in enumerate((b"Melody", b"Canon", b"Chords")):
+        part = [note for note in notes if note.channel == channel]
+        if part:
+            tracks.append(_track(title(label), part))
+    header = struct.pack(">4sIHHH", b"MThd", 6, 1, len(tracks), PPQ)
+    return header + b"".join(tracks)
