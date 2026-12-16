@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import re
+from typing import NamedTuple
 
 from sensor_talk import light_level
 
@@ -125,7 +126,29 @@ def _count(word):
     return 0 if word == "零" else digits.index(word)
 
 
-def share_reply(key):
+class Share(NamedTuple):
+    count: int
+    unit: str
+    people: int
+
+    def reply(self):
+        if self.people == 0:
+            return "0人には分けられないのだ。何人に配る？"
+        share, left = divmod(self.count, self.people)
+        remainder = f"{left}{self.unit}余るのだ。" if left else "ぴったり分けられたのだ！"
+        return f"ひとり{share}{self.unit}ずつ。{remainder}"
+
+
+def sharing(key, previous=None):
+    if previous:
+        change = re.fullmatch(rf"(?:じゃあ|では|それなら)?({_NUMBER})(人|個|枚|本|袋|箱|つ)"
+                              r"(?:なら|だったら|の場合は|では|だと|にしたら)", key)
+        if change:
+            number, unit = change.groups()
+            if unit == "人":
+                return previous._replace(people=_count(number))
+            if unit == previous.unit or (unit == "つ" and previous.unit == "個"):
+                return previous._replace(count=_count(number))
     # Only answer questions about distributing whole items equally.
     match = re.fullmatch(
         rf"(?:{_PRESENT}[をがは]?)?({_NUMBER})(個|枚|本|袋|箱|つ)(?:の{_PRESENT})?(?:を|は)?"
@@ -135,14 +158,7 @@ def share_reply(key):
     if not match:
         return None
     count, unit, people = match.groups()
-    people = _count(people)
-    if people == 0:
-        return "0人には分けられないのだ。何人に配る？"
-    share, left = divmod(_count(count), people)
-    if unit == "つ":
-        unit = "個"
-    remainder = f"{left}{unit}余るのだ。" if left else "ぴったり分けられたのだ！"
-    return f"ひとり{share}{unit}ずつ。{remainder}"
+    return Share(_count(count), "個" if unit == "つ" else unit, _count(people))
 
 
 _GREETING = {

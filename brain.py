@@ -10,7 +10,7 @@ from threading import Lock, Thread
 from time import monotonic
 
 from spoken_input import tidy_call
-from santa_skills import ChristmasStory, minutes_until, nickname_reply, share_reply, wish_reply
+from santa_skills import ChristmasStory, minutes_until, nickname_reply, sharing, wish_reply
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          range_reply, sample_reply, sensor_numbers, threshold_reply)
 
@@ -284,6 +284,7 @@ class Brain:
     def clear(self):
         self._turns = deque(maxlen=3)
         self._measurement_key = None
+        self._share = None
         self._baselines = {}
         self._samples = {}
         self._nickname = None
@@ -293,6 +294,7 @@ class Brain:
 
     def remember(self, question, response):
         self._measurement_key = None
+        self._share = None
         self._turns.append((question[:220], response))
 
     def _request(self, messages, *, warming=False):
@@ -419,6 +421,8 @@ class Brain:
             measurement_key = self._measurement_key
         self._measurement_key = None
         reading = _measurement(measurement_key, context)
+        share = sharing(key, self._share)
+        self._share = None
         greeting, nickname = nickname_reply(key, self._nickname)
         if self._nickname and self._nickname != nickname:
             # Stop the old name from being sent back in the next model prompt.
@@ -429,7 +433,7 @@ class Brain:
         answer = (reading or greeting or self._story.reply(key, context)
                   or wish_reply(key, self._wishes)
                   or minutes_until(key)
-                  or share_reply(key)
+                  or (share and share.reply())
                   or sample_reply(key, context, self._samples)
                   or change_reply(key, context, self._baselines)
                   or _instant(key, context))
@@ -464,6 +468,7 @@ class Brain:
                 self.last_error = self._failure(error)
                 return "うーん、今はちょっと考えがまとまらないのだ。"
         self.remember(text, answer)
+        self._share = share
         if reading:
             self._measurement_key = measurement_key
         return answer
