@@ -1,6 +1,7 @@
 """Synthetic 8 kHz inputs for the pre-Whisper audio gate."""
 
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -220,6 +221,34 @@ class HearingTests(unittest.TestCase):
             audio.fill(0)
         audio[6390:6410] = 32000
         self.assertIsNone(_prepare(encode(audio)))
+
+    def test_only_a_plausible_short_cpu_result_retries_with_the_same_features(self):
+        torch, whisper = Mock(inference_mode=nullcontext), Mock()
+        h = Hearing.__new__(Hearing)
+        h.device, h._model = "cpu", Mock()
+        def result(text="温度は？", score=-1.18, silence=.12):
+            return Mock(text=text, avg_logprob=score, no_speech_prob=silence, compression_ratio=1.)
+
+        with patch.dict("sys.modules", {"torch": torch, "whisper": whisper}):
+            pcm = np.zeros(12000)
+            whisper.decode.side_effect = [result(), result(score=-.7)]
+            self.assertEqual(h._decode(pcm), "温度は？")
+            self.assertEqual([c.kwargs["beam_size"] for c in whisper.DecodingOptions.call_args_list],
+                             [None, 3])
+            whisper.log_mel_spectrogram.assert_called_once()
+            self.assertIs(whisper.decode.call_args_list[0].args[1], whisper.decode.call_args_list[1].args[1])
+            whisper.decode.side_effect = [result(), result()]
+            self.assertEqual(h._decode(pcm), "")
+            for first, audio, expected in [
+                (result(score=-.9), pcm, "温度は？"), (result(score=-2), pcm, ""),
+                (result(silence=.9), pcm, ""), (result("（拍手）"), pcm, ""),
+                (result(), np.zeros(48001), ""),
+            ]:
+                whisper.decode.side_effect = [first]
+                self.assertEqual(h._decode(audio), expected)
+            h.device = "cuda"
+            whisper.decode.side_effect = [result()]
+            self.assertEqual(h._decode(pcm), "")
 
     def test_silence_steady_noise_and_clicks(self):
         self.assertIsNone(_prepare(bytes([255]) * 64000))
