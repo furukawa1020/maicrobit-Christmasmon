@@ -1,5 +1,6 @@
 """鼻歌の表示に使う音名や演奏時間に関する質問。音声は再生しない。"""
 
+from fractions import Fraction
 from math import log2
 import re
 
@@ -41,3 +42,29 @@ def pitch_reply(key):
         return "ド0からシ8までの音で聞いてね！"
     hz = f"{440 * 2 ** ((midi - 69) / 12):.1f}".removesuffix(".0")
     return f"{_name(midi)}は約{hz}ヘルツなのだ。"
+
+
+def duration_reply(key):
+    # Always count BPM in quarter notes. Japanese says 4分の3 where a
+    # score shows 3/4. Cancelling fractions keeps exact answers exact.
+    match = re.fullmatch(
+        r"(?:(?:BPM|テンポ)([0-9]{1,4})|([0-9]{1,4})BPM)(?:で|の|なら)?"
+        r"(?:[一1]拍|(?:四|4)分音符|(?:(?:([0-9]+)分の([0-9]+)|([0-9]+)(?:/([0-9]+))?)拍子(?:で|を|の)?)?"
+        r"([0-9]{1,4})小節)(?:は|だと|演奏すると|弾くと|なら)?(?:何秒|なんびょう)(?:ですか|かな)?",
+        key, re.I)
+    if not match:
+        return None
+    before, after, bottom, top, beats, unit, bars = match.groups()
+    bpm = int(before or after)
+    if not 1 <= bpm <= 999:
+        return "テンポは1から999の間で教えてね！"
+    if bars and not (beats or top):
+        return "何拍子かな？「4拍子で8小節」みたいに教えてね！"
+    count, denominator = int(top or beats or 1), int(bottom or unit or 4)
+    measures = int(bars or 1)
+    if not 1 <= count <= 32 or denominator not in (1, 2, 4, 8, 16, 32) or not measures:
+        return "拍子と小節数をもう一度確かめてね！"
+    seconds = Fraction(60 * 4 * count * measures, bpm * denominator)
+    approx = "" if (seconds * 1000).denominator == 1 else "約"
+    value = f"{float(seconds):.3f}".rstrip("0").rstrip(".")
+    return f"四分音符を一拍とすると、{approx}{value}秒なのだ！"
