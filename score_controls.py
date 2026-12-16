@@ -33,6 +33,7 @@ class ArrangementMenu(tk.Menubutton):
             self.grid_menu.add_radiobutton(label=label, value=grid, variable=self.grid,
                                            command=self.update_summary)
         self.menu.add_cascade(label="拍にそろえる", menu=self.grid_menu)
+        self.swing = self.option("スウィング（裏拍を遅らせる）")
         self.reverse = self.option("逆行（終わりから）")
         self.canon = self.option("輪唱（2拍遅れ）")
         self.chords = self.option("コード伴奏")
@@ -61,7 +62,7 @@ class ArrangementMenu(tk.Menubutton):
 
     def apply(self, notes):
         return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get(),
-                       grid=self.grid.get(), canon=self.canon.get())
+                       grid=self.grid.get(), canon=self.canon.get(), swing=self.swing.get())
 
     def refresh(self):
         settings = [f"{self.speed.get()}%"]
@@ -69,6 +70,8 @@ class ArrangementMenu(tk.Menubutton):
             settings.append(f"{self.key.get():+d} 半音")
         if self.grid.get():
             settings.append(f"{4*PPQ//self.grid.get()}分")
+        if self.swing.get():
+            settings.append("スウィング")
         if self.reverse.get():
             settings.append("逆行")
         if self.canon.get():

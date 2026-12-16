@@ -54,7 +54,14 @@ def quantize(score, step):
             for i, note in enumerate(score)]
 
 
-def arrange(notes, semitones=0, reverse=False, grid=0, canon=False):
+def swing_tick(tick):
+    """Delay each offbeat to the last third of its quarter note."""
+    beat, within = divmod(tick, PPQ)
+    value = 4*within if within <= PPQ//2 else 2*within+PPQ
+    return beat*PPQ + round(value/3)
+
+
+def arrange(notes, semitones=0, reverse=False, grid=0, canon=False, swing=False):
     # The board reports MIDI keys 40-84, so ±1 octave stays well inside 0-127.
     score = [n._replace(key=n.key + semitones) for n in notes]
     if grid:
@@ -63,6 +70,8 @@ def arrange(notes, semitones=0, reverse=False, grid=0, canon=False):
         # Reflect the sounding phrase, keeping the count-in at the front.
         axis = score[0].start + score[-1].end
         score = [n._replace(start=axis-n.end, end=axis-n.start) for n in reversed(score)]
+    if swing:
+        score = [n._replace(start=swing_tick(n.start), end=swing_tick(n.end)) for n in score]
     if canon:
         delay = 2 * PPQ
         score += [n._replace(start=n.start+delay, end=n.end+delay, channel=1) for n in score]

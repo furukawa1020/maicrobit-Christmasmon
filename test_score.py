@@ -190,6 +190,21 @@ class PlaybackTests(unittest.TestCase):
 
 
 class ArrangementTests(unittest.TestCase):
+    def test_swing_moves_shared_boundaries_but_keeps_downbeats(self):
+        song = [Note(0, 250, 60, 0), Note(250, 500, 62, 1), Note(500, 1000, 64, 2)]
+        swung = arrange(song, swing=True)
+        self.assertEqual([(n.start, n.end) for n in swung], [(0, 333), (333, 500), (500, 1000)])
+        self.assertEqual(arrange(song), song)
+        self.assertEqual(arrange(song, swing=True, canon=True)[4].start, 1333)
+        self.assertNotEqual(midi_file(swung), midi_file(song))
+
+    def test_swing_preserves_short_notes_after_reverse(self):
+        song = original([(i, 1, 64) for i in range(250)])
+        swung = arrange(song, swing=True, reverse=True)
+        self.assertEqual(swung[-1].end, 5000)
+        self.assertTrue(all(n.end > n.start for n in swung))
+        self.assertTrue(all(a.end == b.start for a, b in zip(swung, swung[1:])))
+
     def test_canon_has_independent_midi_channels_for_overlapping_keys(self):
         score = arrange(original([(0, 75, 60)]), canon=True)
         self.assertEqual([e.tick for e in events(score)], [0, 1000, 1500, 2500])

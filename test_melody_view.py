@@ -625,6 +625,16 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(self.view.loaded)
         self.assertEqual(self.view.displayed_notes(), ((5, 12, 64),))
 
+    def test_swing_follows_grid_and_reset(self):
+        self.finish_song([(0, 12, 60), (12, 13, 64)])
+        view = self.view
+        view.arrange.grid_menu.invoke("8分音符")
+        view.arrange.menu.invoke("スウィング（裏拍を遅らせる）")
+        self.assertEqual(view.arrangement()[1].start, 333)
+        self.assertTrue(view.arrange.settings()["swing"])
+        view.arrange.reset()
+        self.assertEqual(view.arrangement()[1].start, 240)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
