@@ -82,6 +82,28 @@ def _voiced_motion(frames, rms):
     return high >= low * 1.10
 
 
+def _remove_hum(x):
+    # At 8 kHz both 50 and 60 Hz occupy whole cycles in each 100 ms
+    # block. Estimate the common component, never filter an entire band.
+    count = len(x) // 800
+    if count < 3:
+        return
+    blocks = x[:count * 800].reshape(count, 800)
+    power = np.median(np.var(blocks, axis=1))
+    if power < 40 ** 2:
+        return
+    bins = np.fft.rfft(blocks, axis=1)[:, 5:7] / 800
+    for index, column in enumerate(bins.T, start=5):
+        tone = np.median(column.real) + 1j * np.median(column.imag)
+        # Require substantial energy and a common phase across the capture.
+        if (2 * abs(tone) ** 2 < power * .45 or
+                np.count_nonzero(abs(column - tone) <= .15 * abs(tone)) * 3 < 2 * count):
+            continue
+        cycle = 2 * (tone * np.exp(2j * np.pi * index * np.arange(800) / 800)).real
+        blocks -= cycle
+        x[count * 800:] -= cycle[:len(x) % 800]
+
+
 def _prepare(audio):
     # One 8 kHz mono utterance, capped at 10 seconds. The caller handles VAD.
     if len(audio) < 1600:
@@ -89,6 +111,7 @@ def _prepare(audio):
     x = _ULAW[np.frombuffer(audio[:80000], dtype=np.uint8)]
     frames = x[:len(x) // 160 * 160].reshape(-1, 160)
     # A bump may pull the global mean far away from the mic's DC offset.
+    _remove_hum(x)
     x -= np.median(frames.mean(axis=1))
     rms = np.sqrt(np.mean(frames * frames, axis=1))
     # A 300 ms call occupies less than 5% of an 8 s manual capture.
