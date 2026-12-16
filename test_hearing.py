@@ -272,6 +272,13 @@ class HearingTests(unittest.TestCase):
                 h._model.cpu.assert_called_once()
                 self.assertEqual(bool(h.last_hint), not expected)
 
+    def test_repeated_address_is_tidied_before_command_routing(self):
+        result = Mock(text="えーっと、サンタもん！ サンタもん、何度？",
+                      no_speech_prob=.1, avg_logprob=-.4, compression_ratio=1.)
+        self.assertEqual(_clean(result), "サンタもん、何度？")
+        result.text = "昨日サンタもん、サンタもん、って呼んだよ"
+        self.assertEqual(_clean(result), result.text)
+
     def test_silence_steady_noise_and_clicks(self):
         self.assertIsNone(_prepare(bytes([255]) * 64000))
         samples = np.random.default_rng(42).normal(0, 365, 64000)

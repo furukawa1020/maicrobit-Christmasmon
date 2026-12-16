@@ -9,6 +9,7 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
+from spoken_input import tidy_call
 from santa_skills import ChristmasStory, minutes_until, nickname_reply, share_reply, wish_reply
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          sample_reply, threshold_reply)
@@ -94,6 +95,7 @@ def _measurement(key, context):
 
 
 def _request_key(text):
+    text = tidy_call(text)
     # Keep a decimal point between digits for numeric sensor questions.
     key = re.sub(r"[\s、。!?！？,…〜～♪]+|(?<!\d)\.|\.(?!\d)", "", unicodedata.normalize("NFKC", text))
     return re.sub(r"^(?:ねえ|ねぇ|はじめまして|初めまして)?(?:(?:サンタ|さんた)[もモ]ー?[んン]|"

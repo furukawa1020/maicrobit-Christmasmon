@@ -7,6 +7,8 @@ import re
 import numpy as np
 from scipy.signal import resample_poly
 
+from spoken_input import tidy_call
+
 
 def _expand(code):
     # G.711 µ-law, segment exponent + 4-bit mantissa, signed 16-bit scale.
@@ -206,6 +208,7 @@ def _clean(result, *, min_logprob=-1.12):
     text = _SOUND_CAPTION.sub("", result.text).strip()
     while tail := _OUTRO.search(text):
         text = text[:tail.start()]
+    text = tidy_call(text)
     key = re.sub(r"[\s。、!?！？.,♪〜～…・]+", "", text)
     if not re.search(r"[ぁ-んァ-ヶ一-龥A-Za-z0-9]", key):
         return ""
