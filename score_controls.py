@@ -3,6 +3,7 @@
 import tkinter as tk
 
 from score import PPQ, arrange
+from score_project import DEFAULTS
 
 
 class ArrangementMenu(tk.Menubutton):
@@ -42,13 +43,16 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
 
-    def reset(self):
-        self.speed.set(100)
-        self.key.set(0)
-        self.grid.set(0)
-        for option in (self.reverse, self.canon, self.chords, self.loop, self.click):
-            option.set(False)
+    def settings(self):
+        return {key: getattr(self, key).get() for key in DEFAULTS}
+
+    def load(self, options):
+        for key in DEFAULTS:
+            getattr(self, key).set(options[key])
         self.update_summary()
+
+    def reset(self):
+        self.load(DEFAULTS)
 
     def option(self, label):
         enabled = tk.BooleanVar(self)

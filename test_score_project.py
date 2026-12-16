@@ -1,0 +1,30 @@
+"""Test working score files in memory."""
+
+import json
+import unittest
+
+from score_project import DEFAULTS, LIMIT, decode, encode
+
+
+class ProjectTests(unittest.TestCase):
+    def test_dense_score_and_arrangement_round_trip(self):
+        score = tuple((i, 1, 60) for i in range(250))
+        settings = DEFAULTS | dict(key=-4, canon=True, grid=125, click=True)
+        data = encode(score, settings)
+        self.assertLess(len(data), LIMIT)
+        self.assertEqual(decode(data), (score, settings))
+
+    def test_malformed_notes_and_settings(self):
+        for notes in ([], [[0, 0, 60]], [[0, 2, 60], [1, 2, 62]], [[249, 2, 60]],
+                      [[True, 2, 60]], [[0, 2, 116]], [[1, 1]], ["bad"]):
+            with self.assertRaises(ValueError):
+                decode(encode(notes, DEFAULTS))
+        for settings in (dict(speed=0), dict(key=45), dict(grid=1), dict(canon=1),
+                         dict(reverse="yes"), dict(stale=True)):
+            with self.assertRaises(ValueError):
+                decode(encode([[0, 1, 65]], settings))
+
+    def test_unknown_version_large_and_truncated_documents(self):
+        for data in (b"{", b"x" * (LIMIT+1), b"[]", b"[["*2000, json.dumps({"version":2}).encode()):
+            with self.assertRaises(ValueError):
+                decode(data)

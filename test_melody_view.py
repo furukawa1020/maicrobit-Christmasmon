@@ -592,6 +592,39 @@ class ViewerTests(unittest.TestCase):
         view.restore(False)
         self.assertEqual(view.arrangement()[1].key, 72)
 
+    def test_project_reopens_all_notes_before_first_song(self):
+        self.finish_song([(0, 10, 60), (15, 10, 62)])
+        view = self.view
+        self.click_note(1)
+        view.edit_menu.menu.invoke("半音上げる")
+        view.arrange.key_menu.invoke(14)
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.json"), \
+             patch("melody_view.Path.write_bytes") as write:
+            view.files.invoke(1)
+        self.panel.update_board({})
+        self.panel.update_board(self.data)
+        view.arrange.reset()
+        import score_project
+        with patch("melody_view.filedialog.askopenfilename", return_value="demo.json"), \
+             patch("score_project.read", return_value=score_project.decode(write.call_args.args[0])):
+            view.files.invoke(0)
+        self.assertTrue(view.editable())
+        self.assertIsNone(view.selection())
+        self.assertEqual([n.key for n in view.arrangement()], [62, 65])
+        self.assertFalse(view.notes)
+        self.assertEqual(view.replay["state"], "disabled")
+        self.assertTrue(self.commands.empty())
+
+    def test_invalid_project_does_not_overwrite_score(self):
+        self.finish_song([(5, 12, 64)])
+        with patch("melody_view.filedialog.askopenfilename", return_value="demo.json"), \
+             patch("score_project.read", side_effect=ValueError), \
+             patch("melody_view.messagebox.showerror") as error:
+            self.view.open_project()
+            error.assert_called_once()
+        self.assertFalse(self.view.loaded)
+        self.assertEqual(self.view.displayed_notes(), ((5, 12, 64),))
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
