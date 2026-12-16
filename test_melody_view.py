@@ -545,6 +545,19 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(len(view.displayed_notes()), 2)
         self.assertTrue(self.commands.empty())
 
+    def test_move_phrase_in_time_until_boundary(self):
+        self.finish_song([(0, 3, 60), (4, 7, 62), (14, 4, 67)])
+        view = self.view
+        self.assertTrue(view.window.bind("<Control-Left>"))
+        self.click_note(2)
+        self.click_note(1, extend=True)
+        menu = view.edit_menu.menu
+        menu.invoke("20ms 前へ")
+        self.assertEqual(view.displayed_notes()[1:], ((3, 7, 62), (13, 4, 67)))
+        self.assertEqual(menu.entrycget("20ms 前へ", "state"), "disabled")
+        menu.invoke("20ms 後ろへ")
+        self.assertFalse(view.editor.modified)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

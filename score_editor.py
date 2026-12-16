@@ -55,6 +55,23 @@ def make_rest(notes, first, last):
         return remaining, (None, None)
 
 
+def move(notes, first, last, delta):
+    left = sum(notes[first-1][:2]) if first else 0
+    right = notes[last+1][0] if last+1 < len(notes) else FRAMES
+    if notes[first][0]+delta < left or sum(notes[last][:2])+delta > right:
+        return
+    shifted = tuple((a+delta, d, key) for a, d, key in notes[first:last+1])
+    return notes[:first] + shifted + notes[last+1:], (first, last)
+
+
+def earlier(notes, first, last):
+    return move(notes, first, last, -1)
+
+
+def later(notes, first, last):
+    return move(notes, first, last, 1)
+
+
 class Editor:
     def __init__(self):
         self.reset()
@@ -119,6 +136,8 @@ class EditMenu(tk.Menubutton):
         self.actions = (
             ("半音上げる", "↑", raise_note),
             ("半音下げる", "↓", lower_note),
+            ("20ms 前へ", "Ctrl+←", earlier),
+            ("20ms 後ろへ", "Ctrl+→", later),
             ("中央で二音に分ける", "", split_note),
             ("つないで一音にする", "", merge_notes),
             ("休符にする", "Delete", make_rest),
