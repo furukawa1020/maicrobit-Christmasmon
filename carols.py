@@ -32,6 +32,19 @@ class Repertoire:
     def __init__(self):
         self.last = None
 
+    def lyrics_preview(self, text):
+        key = self.key(text)
+        match = re.fullmatch(rf"({_TITLE}|(?:さっき|今|直前)の(?:歌|曲))?の?歌詞(?:だけ)?"
+                             r"(?:を)?(?:見せて|表示して|教えて|確認したい)(?:ください|ね)?", key)
+        if not match:
+            return None
+        name = match[1] or ""
+        song = BELLS if re.fullmatch(_BELLS_NAME, name) else (
+            SPARK if re.fullmatch(_SPARK_NAME, name) else self.last)
+        if song is None:
+            return "曲名も一緒に教えてね。「ジングルベルの歌詞を見せて」みたいに！"
+        return f"♪ {song.title}\n{song.lyrics}"
+
     def describe(self, text):
         key = unicodedata.normalize("NFKC", text)
         key = re.sub(r"[\s、。!?！.,♪]", "", key)
@@ -45,12 +58,16 @@ class Repertoire:
                 return f"さっきの曲は『{self.last.title}』なのだ！"
             return "まだ歌ってないのだ。「歌って」って頼んでね！"
 
-    def choose(self, text):
+    @staticmethod
+    def key(text):
         key = unicodedata.normalize("NFKC", text).lower()
         key = re.sub(r"[\s、。!?！？,.…〜～♪「」『』ー]+", "", key)
         key = re.sub(r"^(?:ねえ|ねぇ|おい)?(?:(?:さんた|サンタ)(?:もん|モン|さん)(?!の))?", "", key)
         key = re.sub("唄|うた|ウタ|謡", "歌", key)
-        key = key.replace("歌歌", "歌").replace("歌を歌", "歌")
+        return key.replace("歌歌", "歌").replace("歌を歌", "歌")
+
+    def choose(self, text):
+        key = self.key(text)
         # Only discard a negated title if another known title follows.
         correction = re.match(rf"{_TITLE}(?:じゃ|では)なくて?", key)
         if correction:

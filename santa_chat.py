@@ -251,6 +251,11 @@ class Chat:
                         if ("リクエスト" in QUIPS[previous] or "聞きたいころ" in QUIPS[previous]) and (
                                 text.strip("！。、!？? ") in ("うん", "はい", "いいよ", "お願い", "聞きたい", "聴きたい")):
                             text = "歌って！"
+                    preview = songs.lyrics_preview(text)
+                    if preview:
+                        if turn == self.turn:
+                            self.emit("santa", preview)
+                        continue
                     description = songs.describe(text)
                     selection = None if description else songs.choose(text)
                     if selection:
