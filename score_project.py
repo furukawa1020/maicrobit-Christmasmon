@@ -8,7 +8,7 @@ from score_editor import FRAMES
 
 LIMIT = 64 * 1024
 DEFAULTS = dict(speed=100, key=0, grid=0, reverse=False, canon=False, chords=False,
-                loop=False, click=False)
+                loop=False, click=False, swing=False)
 
 
 def encode(notes, settings):
