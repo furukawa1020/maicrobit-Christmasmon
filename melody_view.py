@@ -11,7 +11,7 @@ from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
 from score_player import Preview
-from score_practice import Practice
+from score_practice import Practice, overlay
 from score_wav import render_wav
 
 
@@ -108,6 +108,10 @@ class MelodyView:
         self.transport.add_command(label="一時停止", accelerator="P", command=self.player.toggle_pause,
                                    state="disabled")
         self.menubar.add_cascade(label="試聴", menu=self.transport)
+        self.training = tk.Menu(self.menubar, tearoff=False)
+        self.guide = tk.BooleanVar(win, False)
+        self.training.add_checkbutton(label="お手本の輪郭を重ねる", variable=self.guide, command=self.draw)
+        self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
         h = min(p(620), win.winfo_screenheight() - p(96))
@@ -138,7 +142,7 @@ class MelodyView:
             button.bind("<KeyPress-space>", self.shortcut)
         win.bind("<FocusOut>", lambda event: self.held_keys.clear())
         self.practice = Practice(win, panel, self.shortcut, self.toggle_reference_preview,
-                                 self.player.stop)
+                                 self.player.stop, self.draw)
         self.practice.pack(side="bottom", fill="x", pady=(p(8), 0))
         self.tools = tk.Frame(win, bg=SNOW, padx=p(18))
         self.tools.pack(side="bottom", fill="x")
@@ -540,7 +544,10 @@ class MelodyView:
         # Keep the same rows during replay unless a note leaves the singer's range.
         if playing:
             notes = [(a, b, sung_key(m, shift)-shift) for a, b, m in notes]
-        keys = [m for _, _, m in notes]
+        guide = ()
+        if self.guide.get() and self.practice.attempted and self.editable() and not self.loaded:
+            guide = overlay(self.practice.reference, self.practice.score)
+        keys = [m for _, _, m in notes] + [m for _, _, m in guide]
         if current is not None:
             keys.append(current - shift)
         if self.center is None and keys:
@@ -585,6 +592,11 @@ class MelodyView:
                                width=2*radius, capstyle="round", fill=color, tags=(f"note:{index}",))
             if row >= 15*scale and b-a > 52*scale:
                 label((a+b)/2, y(midi), NAMES[(midi+shift) % 12], 13, WHITE, bold=True)
+        for start, duration, midi in guide:
+            cy = y(midi)
+            canvas.create_rectangle(x(start), cy-row*.45, x(start+duration), cy+row*.45,
+                                    outline="#7450a8", width=max(1, 2*scale), dash=(4, 2),
+                                    tags=("reference",))
         if self.phase in (1, 2):
             pos = x(frame)
             canvas.create_line(pos, top-5*scale, pos, bottom, fill=RED, width=max(1, 2*scale))

@@ -2,7 +2,7 @@
 
 import tkinter as tk
 
-from score import original
+from score import FPS, original
 
 
 def pitch_match(reference, attempt):
@@ -26,16 +26,35 @@ def pitch_match(reference, attempt):
     return round(100 * (worst-row[-1]) / worst)
 
 
+def typical_shift(shifts):
+    ordered = sorted(shifts)
+    # Any integer between the middle two minimizes total absolute error.
+    # In a tie, prefer the shift closest to the singer's first note.
+    low, high = ordered[(len(shifts)-1)//2], ordered[len(shifts)//2]
+    return min(high, max(low, shifts[0]))
+
+
+def overlay(reference, attempt):
+    """Project reference notes onto the attempt's time axis, in board frames."""
+    if not reference or not attempt:
+        return ()
+    if len(reference) == len(attempt):
+        shift = typical_shift([b.key-a.key for a, b in zip(reference, attempt)])
+    else:
+        # No reliable one-to-one pairing. Align the first notes instead.
+        shift = attempt[0].key - reference[0].key
+    ratio = (attempt[-1].end-attempt[0].start) / (reference[-1].end-reference[0].start)
+    unit = FPS / 1000
+    return tuple(((attempt[0].start + (n.start-reference[0].start)*ratio)*unit,
+                  (n.end-n.start)*ratio*unit, n.key+shift) for n in reference)
+
+
 def pitch_hint(reference, attempt):
     """Ignore a constant transposition, then identify the largest pitch error."""
     if len(reference) != len(attempt) or len(reference) < 2:
         return ""
     shifts = [sung.key - ref.key for ref, sung in zip(reference, attempt)]
-    ordered = sorted(shifts)
-    # Any integer between the middle two minimizes total absolute error.
-    # In a tie, prefer the shift closest to the singer's first note.
-    low, high = ordered[(len(shifts)-1)//2], ordered[len(shifts)//2]
-    shift = min(high, max(low, shifts[0]))
+    shift = typical_shift(shifts)
     errors = [s-shift for s in shifts]
     index = max(range(len(errors)), key=lambda i: abs(errors[i]))
     error = errors[index]
@@ -75,12 +94,13 @@ def rhythm_feedback(reference, attempt):
 class Practice(tk.Frame):
     """Keep one reference score only while this window and board stay connected."""
 
-    def __init__(self, window, panel, shortcut, listen, stop):
+    def __init__(self, window, panel, shortcut, listen, stop, redraw):
         super().__init__(window, bg=window["bg"], padx=panel.px(18))
         self.reference = self.score = ()
         self.attempted = False
         self.idle = False
         self.stop = stop
+        self.redraw = redraw
         self.toggle = panel.button(self, "全体をお手本に", self.toggle_reference)
         self.toggle.bind("<KeyPress-space>", shortcut)
         self.toggle.pack(side="left", padx=(0, panel.px(9)))
@@ -106,6 +126,7 @@ class Practice(tk.Frame):
         self.reference = () if self.reference else self.score
         self.attempted = False
         self.refresh()
+        self.redraw()
 
     def refresh(self):
         self.toggle.configure(text="お手本を解除" if self.reference else "全体をお手本に",

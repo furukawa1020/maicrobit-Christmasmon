@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from score import accompaniment, arrange, delta, events, midi_file, midi_parts, Note, original, phrase
 from score_player import MidiPort, Preview, with_click
-from score_practice import pitch_hint, pitch_match, rhythm_feedback
+from score_practice import overlay, pitch_hint, pitch_match, rhythm_feedback
 
 
 class FileTests(unittest.TestCase):
@@ -338,6 +338,14 @@ class AccompanimentTests(unittest.TestCase):
 
 
 class PracticeTests(unittest.TestCase):
+    def test_overlay_scales_gaps_and_key_despite_an_outlier(self):
+        song = original([(4, 6, 60), (11, 4, 62), (19, 5, 64)])
+        attempt = original([(2, 12, 65), (17, 7, 63), (32, 10, 69)])
+        self.assertEqual(overlay(song, attempt), ((2, 12, 65), (16, 8, 67), (32, 10, 69)))
+        partial = overlay(song, original([(5, 20, 64)]))
+        self.assertEqual(partial[0], (5, 6, 64))
+        self.assertEqual(overlay([], attempt), ())
+
     def test_pitch_hint_ignores_transposition_and_missing_notes(self):
         reference = self.tune([60, 61, 62])
         self.assertEqual(pitch_hint(reference, self.tune([65, 66, 67])), "")
