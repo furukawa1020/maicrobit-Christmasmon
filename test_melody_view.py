@@ -699,6 +699,24 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.transport.entrycget(0, "state"), "disabled")
         self.assertTrue(self.commands.empty())
 
+    def test_reference_overlay_never_changes_audio_or_selection(self):
+        data = self.finish_song([(0, 10, 60), (14, 6, 62)])
+        view = self.view
+        view.practice.toggle.invoke()
+        self.panel.update_board(dict(data, tune=dict(phase=1, notes=[], frame=0)))
+        self.finish_song([(0, 10, 67), (14, 6, 68)])
+        before = view.arrangement()
+        view.training.invoke("お手本の輪郭を重ねる")
+        self.assertEqual(len(view.sheet.find_withtag("reference")), 2)
+        self.assertEqual(view.arrangement(), before)
+        self.click_note(1)
+        self.assertEqual(view.selection(), (1, 1))
+        view.training.invoke("お手本の輪郭を重ねる")
+        self.assertFalse(view.sheet.find_withtag("reference"))
+        view.training.invoke("お手本の輪郭を重ねる")
+        view.practice.toggle.invoke()
+        self.assertFalse(view.sheet.find_withtag("reference"))
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
