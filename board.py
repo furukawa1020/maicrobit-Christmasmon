@@ -146,16 +146,28 @@ def convert_voice(wav):
     return audio.ljust((len(audio)+1023)//1024*1024, b"\x00")
 
 
-def microbit_ports():
-    """List V2 candidates without taking the serial port away from the app."""
-    return [p.device for p in comports() if (p.vid, p.pid) == (0x0D28, 0x0204)
+def microbit_devices():
+    """Enumerate V2 port names and DAPLink serials without opening any device."""
+    return [(p.device, p.serial_number) for p in comports() if (p.vid, p.pid) == (0x0D28, 0x0204)
             and (p.serial_number or "").startswith(("9903", "9904", "9905", "9906"))]
 
 
+def microbit_ports():
+    return [port for port, _ in microbit_devices()]
+
+
 def selected_port():
-    """Resolve SANTA_PORT against detected V2 devices, never arbitrary serial ports."""
-    found = microbit_ports()
+    """Select only an enumerated V2. If both filters are present they must agree."""
     requested = os.environ.get("SANTA_PORT", "").strip()
+    serial_id = os.environ.get("SANTA_SERIAL", "").strip()
+    if serial_id:
+        matches = [port for port, number in microbit_devices() if number.casefold() == serial_id.casefold()]
+        if len(matches) != 1:
+            raise OSError("SANTA_SERIAL に一致する基板を1台にしてください。usb_probe.py --list で確認できます。")
+        if requested and requested.casefold() != matches[0].casefold():
+            raise OSError("SANTA_PORT と SANTA_SERIAL が異なる基板を指しています。差し替え時は SANTA_PORT を解除してください。")
+        return matches[0]
+    found = microbit_ports()
     if not found:
         raise OSError("micro:bit V2 の候補は0台です。データ通信対応のUSBでつないでください。")
     if requested:
