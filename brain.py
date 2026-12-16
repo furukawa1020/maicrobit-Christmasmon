@@ -220,13 +220,39 @@ def _spoken_numbers(text):
     return re.sub(r"(?<![\d/／.])(\d{1,4})[/／](\d{1,4})(?:[/／](\d{1,4}))?(?![\d/／.])", slash, text)
 
 
+def _prose(text):
+    # Strip code before speaker and persona checks. A missing closing
+    # fence means the rest of the response may still be code.
+    lines = []
+    fence = None
+    for line in text.splitlines():
+        if not fence:
+            # A pair on one line must not swallow the following prose.
+            line = re.sub(r"(?<![`~])(`{3,}|~{3,})(?![`~]).*?\1", "", line)
+        match = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = None
+        elif match:
+            fence = match[1]
+        else:
+            lines.append(line)
+    text = "\n".join(lines)
+    # Keep a link's label. Allow one pair of parentheses inside a URL.
+    text = re.sub(r"!?\[([^\]\n]+)\]\(https?://(?:[^()\s]|\([^()\s]*\))*\)", r"\1", text, flags=re.I)
+    # A URL may contain balanced parentheses. Do not eat the closing
+    # delimiter of surrounding text, or the Japanese words after it.
+    return re.sub(r"""(?:https?://|www\.)(?:[^\s<>()\[\]{}'"、。！？「」『』【】（）]|\([^()\s]*\))+""",
+                  "", text, flags=re.I)
+
+
 def _spoken(content):
     # Filter model annotations before persona checks and punctuation cleanup.
     # A missing or nested tag makes the boundary of the answer ambiguous.
     text = re.sub(r"<think>(?:(?!<think>).)*?</think>", "", content, flags=re.I | re.S)
     if re.search(r"</?think\b", text, re.I):
         raise ValueError("返事の区切りを確認できませんでした")
-    text = _SPEAKER_PREFIX.sub("", _first_speaker(text).strip())
+    text = _SPEAKER_PREFIX.sub("", _first_speaker(_prose(text)).strip())
     text = re.sub(r"(?:サンタ|さんた)[もモ][んン]", "サンタもん", text)
     # The small local model occasionally clips the last syllables of the name.
     text = re.sub(r"スパークガレ(?:ー?ジ|ー)?(?![ァ-ヶー])", "スパークガレージ", text)

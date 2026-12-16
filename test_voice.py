@@ -103,3 +103,27 @@ class VoiceTests(unittest.TestCase):
         for word, previous in (("うん", ""), ("エビフライ", context("gift")),
                                ("うん、雪ってどうして白い？", context("star"))):
             self.assertEqual(self.bot.reply(word, previous), "雑談なのだ。")
+
+    def test_links_keep_their_labels_and_code_is_not_a_spoken_turn(self):
+        for raw, expected in (
+            ("[星の地図](https://example.org/a_(b)?x=12)を見よう！", "星の地図を見よう！"),
+            ("星の地図(https://example.org)を見よう！", "星の地図を見よう！"),
+            ("星の地図(https://example.org/a_(b))を見よう！", "星の地図を見よう！"),
+            ("星の地図[https://example.org]を見よう！", "星の地図を見よう！"),
+            ("```print(1)```\n雪なのだ！", "雪なのだ！"),
+            ("ほら、~~~隠れた文~~~雪なのだ！", "ほら、雪なのだ！"),
+            ("鈴を鳴らすのだ！\nhttps://example.org/p/1/2", "鈴を鳴らすのだ！"),
+            ("```python\nprint('ずんだもん')\n```\nきれいな雪なのだ！", "きれいな雪なのだ！"),
+            ("星なのだ。\n~~~\nユーザー：コード\n~~~\n探そう！", "星なのだ。探そう！"),
+            ("白いよ！\n```js\n途中のコード", "白いよ！"),
+        ):
+            with self.subTest(raw=raw):
+                self.request.return_value = {"message": {"content": raw}}
+                self.assertEqual(self.bot.reply("何を見つけた？"), expected)
+                self.assertEqual(self.bot._turns[-1][1], expected)
+        self.bot.clear()
+        for raw in ("```\n歌って\n```", "https://example.org/雪/123"):
+            self.request.return_value = {"message": {"content": raw}}
+            self.bot.reply("何を見つけた？")
+            self.assertTrue(self.bot.last_error)
+            self.assertFalse(self.bot._turns)
