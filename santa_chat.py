@@ -18,6 +18,7 @@ from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from play_requests import AutoSelection, auto_selection
+from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
 from play_requests import ReplySpeed, speed_request
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
@@ -120,6 +121,7 @@ class Chat:
         self.can_hear = False
         self.manual_only = False
         self.auto = True
+        self.auto_remaining = None
         self.pause_until = 0
         self.typing_until = 0
         self.chatter_gap = 0
@@ -153,6 +155,8 @@ class Chat:
         remaining = ceil(self.pause_until - time.monotonic())
         if remaining > 0:
             return f"自動おしゃべりはあと{remaining}秒お休みなのだ。"
+        if self.auto and self.auto_remaining:
+            return f"自動おしゃべりはあと{self.auto_remaining}回なのだ。"
         state = "オン" if self.auto or self.pause_until else "オフ"
         return f"自動おしゃべりは{state}なのだ。"
 
@@ -213,7 +217,7 @@ class Chat:
                     else:
                         text = source
                     control = (speed_request(text) or speech_pause_request(text)
-                               or auto_selection(text) or tune_request(text))
+                               or auto_count_request(text) or auto_selection(text) or tune_request(text))
                     if control:
                         song = control
                         continue
@@ -356,6 +360,17 @@ class Chat:
             self.resume()
             self.phrases.end_frames = song.frames
             self.emit("info", f"自動聞き取りは無音が約{song.frames / 50:g}秒続くと送信します。")
+            return
+        if isinstance(song, AutoCount):
+            self.resume()
+            if not song.count:
+                self.emit("info", "自動おしゃべりは1回から20回までで指定してね。")
+                return
+            self.auto_remaining = song.count
+            self.pause_until = 0
+            self.auto = True
+            self.emit("auto", True)
+            self.emit("info", self.chatter_status())
             return
         if isinstance(song, AutoSelection):
             self.resume()
@@ -546,6 +561,7 @@ class Chat:
                 self.resume()
             if key == "auto":
                 self.pause_until = 0
+                self.auto_remaining = None
                 self.auto = bool(value)
                 self.emit("auto", self.auto)
                 if self.manual_audio is None:
@@ -676,6 +692,15 @@ class Chat:
                 self.auto_at = max(self.auto_at, now + 4)
                 self.listen_until = max(self.listen_until, now + 4)
             else:
+                if self.auto_remaining is not None:
+                    self.auto_remaining -= 1
+                    if not self.auto_remaining:
+                        self.auto_remaining = None
+                        self.auto = False
+                        self.emit("auto", False)
+                        self.emit("info", "指定した回数が終わったので自動おしゃべりを止めました。")
+                    else:
+                        self.emit("info", f"自動おしゃべりはあと{self.auto_remaining}回です。")
                 line = QUIPS.get(prev.clip, "")
                 question = "？" in line or "言ってね" in line
                 if frame.mic and self.can_hear and not self.manual_only:

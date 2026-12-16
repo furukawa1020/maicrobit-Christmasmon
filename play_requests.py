@@ -41,6 +41,19 @@ def speech_pause_request(text):
 
 
 @dataclass(frozen=True)
+class AutoCount:
+    count: int
+
+
+def auto_count_request(text):
+    match = re.fullmatch(r"自動おしゃべりを?([0-9一二三四五六七八九十]+)回だけ"
+                         r"(?:にして|して|お願い|流して)?(?:ね|ください)?", request_key(text))
+    if match:
+        n = short_number(match[1])
+        return AutoCount(n if n and 1 <= n <= 20 else 0)
+
+
+@dataclass(frozen=True)
 class AutoSelection:
     mode: str
 

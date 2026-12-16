@@ -284,6 +284,29 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(synth.call_args.args[-1], .88)
         self.assertEqual(result[1], b"wav")
 
+    def test_count_only_finished_automatic_clips(self):
+        from dataclasses import replace
+        from play_requests import auto_count_request
+
+        c = self.chat
+        self.do("auto", False)
+        c.speak(None, None, auto_count_request("自動おしゃべりを21回だけして"))
+        self.assertFalse(c.auto)
+        self.assertIsNone(auto_count_request("自動おしゃべりを2回だけしないで"))
+        c.speak(None, None, auto_count_request("自動おしゃべりを二回だけして"))
+        self.assertTrue(c.auto)
+        for flags, done, new_count in ((133, 4, 2), (5, 5, 2), (133, 6, 1), (133, 7, None)):
+            c.update(replace(c.frame, flags=flags))
+            c.update(replace(c.frame, flags=97, done=done))
+            c.update(replace(c.frame))
+            self.assertEqual(c.auto_remaining, new_count)
+        self.assertFalse(c.auto)
+        self.assertIn(("auto", False), list(c.events.queue))
+        c.speak(None, None, auto_count_request("自動おしゃべりを三回だけ"))
+        self.assertIn("3回", c.chatter_status())
+        self.do("auto", True)
+        self.assertIsNone(c.auto_remaining)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
