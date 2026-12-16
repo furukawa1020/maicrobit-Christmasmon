@@ -18,6 +18,7 @@ from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from play_requests import AutoSelection, auto_selection
+from play_requests import SpeechPause, speech_pause_request
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
                            light_request, magnetic_request, pause_seconds, reaction_request)
@@ -37,6 +38,7 @@ class Phrases:
     def __init__(self, detector=None):
         self.detector = detector
         self.sensitivity = 0
+        self.end_frames = 45
         self.reset()
 
     def reset(self):
@@ -93,7 +95,7 @@ class Phrases:
             self.quiet = 0
         else:
             self.quiet += 1
-        if self.quiet >= 45 or len(self.words) >= 80000:
+        if self.quiet >= self.end_frames or len(self.words) >= 80000:
             audio = bytes(self.words) if self.active >= 8 else None
             self.reset()
             return audio
@@ -208,7 +210,7 @@ class Chat:
                         self.emit("user", text)
                     else:
                         text = source
-                    control = auto_selection(text) or tune_request(text)
+                    control = speech_pause_request(text) or auto_selection(text) or tune_request(text)
                     if control:
                         song = control
                         continue
@@ -340,6 +342,11 @@ class Chat:
                 self.sensor_game = game_type(time.monotonic())
                 self.last_auto = None
                 self.emit("info", f"{game_type.title}！ {game_type.intro}")
+            return
+        if isinstance(song, SpeechPause):
+            self.resume()
+            self.phrases.end_frames = song.frames
+            self.emit("info", f"自動聞き取りは無音が約{song.frames / 50:g}秒続くと送信します。")
             return
         if isinstance(song, AutoSelection):
             self.resume()
