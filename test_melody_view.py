@@ -635,6 +635,36 @@ class ViewerTests(unittest.TestCase):
         view.arrange.reset()
         self.assertEqual(view.arrangement()[1].start, 240)
 
+    @patch("score_controls.monotonic")
+    def test_tempo_taps_ignore_repeat_jitter_and_long_gaps(self, clock):
+        self.finish_song([(0, 8, 60), (8, 8, 64)])
+        view = self.view
+        self.assertTrue(view.window.bind("<KeyPress-t>"))
+        event = SimpleNamespace(keysym="T")
+
+        def tap(timestamp):
+            clock.return_value = timestamp
+            view.shortcut(event)
+            clock.return_value = timestamp+.3
+            view.shortcut(event)
+            view.release(event)
+
+        tap(0)
+        self.assertEqual(list(view.arrange.taps), [0])
+        tap(.4)
+        tap(.42)
+        tap(1.1)
+        tap(1.5)
+        self.assertEqual(view.arrange.speed.get(), 125)
+        self.assertIn("150 BPM", view.arrange.summary.get())
+        self.assertEqual(view.arrange.settings()["speed"], 125)
+        tap(10)
+        self.assertEqual(list(view.arrange.taps), [10])
+        self.assertEqual(view.arrange.speed.get(), 125)
+        tap(11)
+        self.assertEqual(view.arrange.speed.get(), 50)
+        self.assertTrue(self.commands.empty())
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

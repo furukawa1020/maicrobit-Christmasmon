@@ -125,7 +125,7 @@ class MelodyView:
         for button in (self.start, self.stop, self.replay):
             button.pack(side="left", padx=(0, p(9)))
         self.held_keys = set()
-        for key in ("space", "r", "R"):
+        for key in ("space", "r", "R", "t", "T"):
             win.bind(f"<KeyPress-{key}>", self.shortcut)
             win.bind(f"<KeyRelease-{key}>", self.release)
         # Stop Tk's button class from also invoking whichever button has focus.
@@ -363,7 +363,10 @@ class MelodyView:
         key = event.keysym.lower()
         if key not in self.held_keys:
             self.held_keys.add(key)
-            if key == "r":
+            if key == "t":
+                if self.editable():
+                    self.arrange.tap()
+            elif key == "r":
                 self.replay.invoke()
             elif self.player.playing or self.phase in (1, 2):
                 self.stop.invoke()
@@ -417,6 +420,8 @@ class MelodyView:
         if self.controls == controls:
             return False
         self.controls = controls
+        if not self.editable():
+            self.arrange.clear_taps()
         self.files.entryconfigure(0, state="normal" if ready and not self.phase else "disabled")
         self.files.entryconfigure(1, state="normal" if self.editable() else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)

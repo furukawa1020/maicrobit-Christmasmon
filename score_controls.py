@@ -1,5 +1,8 @@
 """Controls for PC playback and export. The board always keeps the original song."""
 
+from collections import deque
+from statistics import median
+from time import monotonic
 import tkinter as tk
 
 from score import PPQ, arrange
@@ -14,11 +17,14 @@ class ArrangementMenu(tk.Menubutton):
         self.summary = tk.StringVar(self)
         self.menu = tk.Menu(self, tearoff=False)
         self.configure(menu=self.menu)
+        self.taps = deque(maxlen=5)
         self.speed = tk.IntVar(self, 100)
         self.speed_menu = tk.Menu(self.menu, tearoff=False)
         for speed in (50, 75, 100, 125, 150):
             self.speed_menu.add_radiobutton(label=f"{speed}%", value=speed, variable=self.speed,
                                             command=self.update_summary)
+        self.speed_menu.add_separator()
+        self.speed_menu.add_command(label="Tキーを拍に合わせて押す（60〜180 BPM）", command=self.tap)
         self.menu.add_cascade(label="速さ", menu=self.speed_menu)
         self.key = tk.IntVar(self, 0)
         self.key_menu = tk.Menu(self.menu, tearoff=False)
@@ -44,6 +50,30 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
 
+    def tap(self):
+        now = monotonic()
+        if self.taps:
+            gap = now - self.taps[-1]
+            if gap < .2:
+                return
+            if gap > 1.5:
+                self.taps.clear()
+        self.taps.append(now)
+        if len(self.taps) == 1:
+            self.summary.set("Tでもう1拍")
+            return
+        stamps = list(self.taps)
+        seconds = median(b-a for a, b in zip(stamps, stamps[1:]))
+        # One quarter at 100% takes half a second.
+        self.speed.set(max(50, min(150, round(50 / seconds))))
+        self.refresh()
+        self.changed()
+
+    def clear_taps(self):
+        if self.taps:
+            self.taps.clear()
+            self.refresh()
+
     def settings(self):
         return {key: getattr(self, key).get() for key in DEFAULTS}
 
@@ -65,7 +95,7 @@ class ArrangementMenu(tk.Menubutton):
                        grid=self.grid.get(), canon=self.canon.get(), swing=self.swing.get())
 
     def refresh(self):
-        settings = [f"{self.speed.get()}%"]
+        settings = [f"{self.speed.get()}% ({1.2*self.speed.get():g} BPM)"]
         if self.key.get():
             settings.append(f"{self.key.get():+d} 半音")
         if self.grid.get():
@@ -85,5 +115,6 @@ class ArrangementMenu(tk.Menubutton):
         self.summary.set("  ".join(settings))
 
     def update_summary(self):
+        self.taps.clear()
         self.refresh()
         self.changed()
