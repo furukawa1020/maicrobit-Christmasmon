@@ -100,6 +100,11 @@ def asks_chatter_status(text):
         and not re.fullmatch(r"(?:今|いま)?自動おしゃべり(?:オン|オフ|on|off)", key))
 
 
+def asks_reaction_score(text):
+    return bool(re.fullmatch(r"(?:反応|反射神経|早押し)ゲームの?(?:成績|記録|自己ベスト|結果)"
+                             r"(?:は|を教えて)?[?]?", request_key(text)))
+
+
 def reaction_request(text):
     return bool(re.fullmatch(r"(?:反応|反射神経|早押し)ゲーム"
                              r"(?:を?(?:開始|スタート|始めて|しよう|やろう))?", request_key(text)))
