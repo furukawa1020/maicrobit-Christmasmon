@@ -4,7 +4,8 @@ import unittest
 
 from score_scales import Scale, SCALES, suggest
 
-from score_editor import Editor, earlier, later, lower_note, make_rest, merge_notes, raise_note, split_note
+from score_editor import (Editor, earlier, later, lengthen, lower_note, make_rest,
+                          merge_notes, raise_note, shorten, split_note)
 
 
 class EditTests(unittest.TestCase):
@@ -103,6 +104,17 @@ class EditTests(unittest.TestCase):
         self.assertIsNone(self.editor.apply(earlier, (0, 1)))
         self.editor.reset([(235, 15, 60)])
         self.assertIsNone(self.editor.apply(later, (0, 0)))
+
+    def test_resize_changes_only_end_and_rejects_multiple_notes(self):
+        self.assertIsNone(self.editor.apply(lengthen, (0, 1)))
+        self.assertIsNone(self.editor.apply(lengthen, (1, 1)))
+        self.assertEqual(self.editor.apply(shorten, (1, 1)), (1, 1))
+        self.assertEqual(self.editor.notes[1], (8, 10, 63))
+        self.editor.apply(lengthen, (1, 1))
+        self.assertFalse(self.editor.modified)
+        self.editor.reset([(249, 1, 65)])
+        self.assertIsNone(self.editor.apply(lengthen, (0, 0)))
+        self.assertIsNone(self.editor.apply(shorten, (0, 0)))
 
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))
