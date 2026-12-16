@@ -679,6 +679,26 @@ class ViewerTests(unittest.TestCase):
             self.assertNotIn(bytes.fromhex("903c50"), data)
             self.assertIn(bytes.fromhex("903e50"), data)
 
+    @patch("score_player.MidiPort")
+    def test_pause_shortcut_ignores_repeat_and_clears_on_recording(self, port):
+        data = self.finish_song([(0, 40, 60)])
+        view = self.view
+        view.preview.invoke()
+        event = SimpleNamespace(keysym="P")
+        view.shortcut(event)
+        view.shortcut(event)
+        view.release(event)
+        self.assertTrue(view.player.paused)
+        self.assertIn("一時停止", view.heading())
+        view.transport.invoke("続きから再開")
+        self.assertFalse(view.player.paused)
+        view.transport.invoke("一時停止")
+        self.panel.update_board(dict(data, tune=dict(phase=1, hz=0, notes=[], frame=0)))
+        self.assertFalse(view.player.playing)
+        self.assertFalse(view.player.paused)
+        self.assertEqual(view.transport.entrycget(0, "state"), "disabled")
+        self.assertTrue(self.commands.empty())
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

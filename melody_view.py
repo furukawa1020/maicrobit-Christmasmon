@@ -104,6 +104,10 @@ class MelodyView:
         self.files.add_command(label="譜面全体と設定を保存…", command=self.save_project)
         self.files.add_command(label="声部別のMIDIを保存…", command=lambda: self.save_score(parts=True))
         self.menubar.add_cascade(label="ファイル", menu=self.files)
+        self.transport = tk.Menu(self.menubar, tearoff=False)
+        self.transport.add_command(label="一時停止", accelerator="P", command=self.player.toggle_pause,
+                                   state="disabled")
+        self.menubar.add_cascade(label="試聴", menu=self.transport)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
         h = min(p(620), win.winfo_screenheight() - p(96))
@@ -126,7 +130,7 @@ class MelodyView:
         for button in (self.start, self.stop, self.replay):
             button.pack(side="left", padx=(0, p(9)))
         self.held_keys = set()
-        for key in ("space", "r", "R", "t", "T"):
+        for key in ("space", "r", "R", "t", "T", "p", "P"):
             win.bind(f"<KeyPress-{key}>", self.shortcut)
             win.bind(f"<KeyRelease-{key}>", self.release)
         # Stop Tk's button class from also invoking whichever button has focus.
@@ -218,6 +222,8 @@ class MelodyView:
         return self.parts()[0]
 
     def heading(self):
+        if self.player.paused:
+            return "♪　試聴を一時停止中　　P  続きから再開　　　Space  停止"
         if self.previewing_reference:
             return "♪　お手本をPCで再生中　　下の譜面は今回の鼻歌です。"
         if self.editable() and self.arrange.chords.get():
@@ -249,6 +255,8 @@ class MelodyView:
             self.previewing_reference = False
         if self.window is not None:
             self.buttons()
+            self.transport.entryconfigure(0, label="続きから再開" if self.player.paused else "一時停止",
+                                          state="normal" if self.player.playing else "disabled")
             self.practice.listen.configure(text="お手本停止" if self.previewing_reference else "聴く")
             self.preview.configure(text="試聴停止" if self.player.playing else "PC 試聴")
             self.draw()
@@ -367,7 +375,9 @@ class MelodyView:
         key = event.keysym.lower()
         if key not in self.held_keys:
             self.held_keys.add(key)
-            if key == "t":
+            if key == "p":
+                self.player.toggle_pause()
+            elif key == "t":
                 if self.editable():
                     self.arrange.tap()
             elif key == "r":
