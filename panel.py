@@ -317,6 +317,7 @@ class _Panel:
 
     def clear(self):
         self.guide.clear_plan()
+        self.captions.game("")
         self.captions.update("")
         self.search.close()
         self.reset_unread()
@@ -462,6 +463,9 @@ class _Panel:
                                       fg=WHITE if self.capturing else PINE, bg=RED if self.capturing else GOLD)
             elif key == "cleared":
                 self.clear_requests = max(0, self.clear_requests - 1)
+            elif key == "game":
+                if not self.clear_requests:
+                    self.captions.game(*value)
             elif key in ("user", "santa", "info"):
                 if not self.clear_requests:
                     self.message(key, value)

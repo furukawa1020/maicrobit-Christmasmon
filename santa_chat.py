@@ -318,8 +318,14 @@ class Chat:
                     source = None
                     self.answers.put((turn, wav, pcm, song))
 
-    def request(self, source):
+    def finish_game(self, result=""):
+        if self.sensor_game:
+            self.emit("game", (result, bool(result)))
         self.sensor_game = None
+        self._game_hint = ""
+
+    def request(self, source):
+        self.finish_game()
         self.retry_until = 0
         self.listen_until = 0
         if self.board:
@@ -369,6 +375,7 @@ class Chat:
                 self.emit("info", "再生が終わってから、もう一度ゲームを始めてね。")
             else:
                 self.sensor_game = game_type(time.monotonic())
+                self.emit("game", (game_type.title + "\n" + game_type.intro, False))
                 self.last_auto = None
                 self.emit("info", f"{game_type.title}！ {game_type.intro}")
             return
@@ -561,7 +568,7 @@ class Chat:
             if self.sensor_game and key in ("clear", "listen", "hold", "mimic", "reprise", "stop", "cancel_listen"):
                 if key == "cancel_listen":
                     self.emit("info", f"{self.sensor_game.title}をやめました。")
-                self.sensor_game = None
+                self.finish_game()
             if key in ("clear", "mic", "text", "mimic", "reprise", "stop"):
                 self.end_listen()
             if key in ("clear", "mic", "stop"):
@@ -657,7 +664,7 @@ class Chat:
         self.last_seen = now
         shaking = isinstance(self.sensor_game, ShakeGame) and frame.clip in ShakeGame.reactions
         if self.sensor_game and (frame.tune or self.tune_pending or (frame.playing and not shaking)):
-            self.sensor_game = None
+            self.finish_game()
         if not frame.mic:
             self.waiting_audio = None
         if not frame.mic or frame.tune or self.tune_pending or (frame.playing and not frame.automatic):
@@ -776,7 +783,7 @@ class Chat:
     def play_sensor_game(self, now):
         game = self.sensor_game
         if now >= game.deadline:
-            self.sensor_game = None
+            self.finish_game(f"{game.title}\n時間切れ！")
             self.emit("info", f"時間切れ！ 「{game.title}」でまた遊んでね。")
             self.auto_at = max(self.auto_at, now + 3)
             return
@@ -788,17 +795,19 @@ class Chat:
                 self.reaction_score = count + 1, total + elapsed, min(best, elapsed) if count else elapsed
                 self.emit("info", self.reaction_report())
             self.emit("info", f"{game.success} 成功のごほうびに一曲歌うのだ！")
+            self.finish_game(game.success)
             self.request(f"{game.title}成功！ 歌って！")
             return
         if getattr(game, "failed", ""):
             self.emit("info", game.failed)
-            self.sensor_game = None
+            self.finish_game(game.failed)
             self.auto_at = max(self.auto_at, now + 3)
             return
         title = f"{game.title}　あと{ceil(game.deadline - now)}秒"
         detail = game.hint + "　Escで終了"
         if self.status != title or self._game_hint != detail:
             self._game_hint = detail
+            self.emit("game", (title + "\n" + game.hint, False))
             self.emit("status", title)
             self.emit("detail", detail)
 
@@ -915,7 +924,7 @@ class Chat:
             self.emit("detail", detail)
 
     def disconnect(self):
-        self.sensor_game = None
+        self.finish_game()
         self.end_listen()
         self.waiting_audio = None
         if self.board:
