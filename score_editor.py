@@ -72,6 +72,22 @@ def later(notes, first, last):
     return move(notes, first, last, 1)
 
 
+def resize(notes, first, last, delta):
+    start, duration, key = notes[first]
+    limit = notes[first+1][0] if first+1 < len(notes) else FRAMES
+    length = duration + delta
+    if first == last and 1 <= length <= limit-start:
+        return notes[:first] + ((start, length, key),) + notes[first+1:], (first, first)
+
+
+def lengthen(notes, first, last):
+    return resize(notes, first, last, 1)
+
+
+def shorten(notes, first, last):
+    return resize(notes, first, last, -1)
+
+
 class Editor:
     def __init__(self):
         self.reset()
@@ -138,6 +154,8 @@ class EditMenu(tk.Menubutton):
             ("半音下げる", "↓", lower_note),
             ("20ms 前へ", "Ctrl+←", earlier),
             ("20ms 後ろへ", "Ctrl+→", later),
+            ("20ms 長く", "Ctrl+↑", lengthen),
+            ("20ms 短く", "Ctrl+↓", shorten),
             ("中央で二音に分ける", "", split_note),
             ("つないで一音にする", "", merge_notes),
             ("休符にする", "Delete", make_rest),

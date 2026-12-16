@@ -558,6 +558,18 @@ class ViewerTests(unittest.TestCase):
         menu.invoke("20ms 後ろへ")
         self.assertFalse(view.editor.modified)
 
+    def test_resize_updates_duration_and_menu_bounds(self):
+        self.finish_song([(12, 1, 60), (14, 7, 64)])
+        view = self.view
+        self.assertTrue(view.window.bind("<Control-Up>"))
+        self.click_note(0)
+        menu = view.edit_menu.menu
+        self.assertEqual(menu.entrycget("20ms 短く", "state"), "disabled")
+        menu.invoke("20ms 長く")
+        self.assertIn("長さ 0.04 秒", view.caption(0)[1])
+        self.assertEqual(menu.entrycget("20ms 長く", "state"), "disabled")
+        self.assertEqual(view.arrangement()[0].end, 40)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
