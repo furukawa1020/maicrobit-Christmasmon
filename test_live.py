@@ -307,6 +307,24 @@ class LiveTests(unittest.TestCase):
         self.do("auto", True)
         self.assertIsNone(c.auto_remaining)
 
+    def test_which_song_uses_known_catalog_and_previous_automatic_clip(self):
+        from carols import Repertoire
+
+        songs = Repertoire()
+        self.assertIn("まだ", songs.describe("今の曲は？"))
+        listing = songs.describe("サンタもん、どんな歌が歌えるの？")
+        for song in SONGS.values():
+            self.assertIn(song.title, listing)
+        self.assertIsNone(songs.describe("さっきの曲を歌って"))
+        self.assertIsNone(songs.last)
+        c = self.chat
+        c.last_auto = 14
+        c.request("さっきの曲のタイトルは？")
+        result, synth, brain = self.process()
+        self.assertIn(SONGS[14].title, synth.call_args.args[2])
+        self.assertIsNone(result[-1])
+        brain.reply.assert_not_called()
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

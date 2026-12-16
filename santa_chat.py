@@ -251,7 +251,8 @@ class Chat:
                         if ("リクエスト" in QUIPS[previous] or "聞きたいころ" in QUIPS[previous]) and (
                                 text.strip("！。、!？? ") in ("うん", "はい", "いいよ", "お願い", "聞きたい", "聴きたい")):
                             text = "歌って！"
-                    selection = songs.choose(text)
+                    description = songs.describe(text)
+                    selection = None if description else songs.choose(text)
                     if selection:
                         wav = Path(__file__).with_name("voices").joinpath(selection.stem + ".wav").read_bytes()
                         pcm = convert_voice(wav)
@@ -263,7 +264,7 @@ class Chat:
                         continue
                     self.emit("status", "考えているのだ…")
                     self.emit("detail", "返事が終わるまで少し待ってね。")
-                    reply = self.chatter_status() if status_question else activities.reply(text)
+                    reply = description or (self.chatter_status() if status_question else activities.reply(text))
                     if reply is not None:
                         brain.remember(text, reply)
                     else:
