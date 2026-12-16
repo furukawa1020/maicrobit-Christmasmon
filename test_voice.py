@@ -71,3 +71,16 @@ class VoiceTests(unittest.TestCase):
             say("プレゼントを20個、4人で分けて")
             event()
             self.assertEqual(say("6人なら？"), "雑談なのだ。")
+
+    def test_music_pitch_queries_detuning_and_out_of_range(self):
+        for query, expected in [
+            ("440Hzは何の音？", "ラ4"), ("４４２ヘルツはどの音？", "ラ4より約8セント高い"),
+            ("438Hzは何の音ですか？", "ラ4より約8セント低い"), ("261.6Hzは何の音？", "ド4"),
+            ("ド4は何ヘルツ？", "261.6ヘルツ"), ("ラ四は何Hz？", "440ヘルツ"),
+            ("サンタもん、C#4は何ヘルツ？", "277.2ヘルツ"), ("レ♭4は何Hz？", "277.2ヘルツ"),
+            ("0Hzは何の音？", "ド0からシ8"), ("シ9は何ヘルツ？", "ド0からシ8"),
+        ]:
+            with self.subTest(query=query):
+                self.assertIn(expected, self.bot.reply(query))
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("440Hzはどんな気分になる音？"), "雑談なのだ。")
