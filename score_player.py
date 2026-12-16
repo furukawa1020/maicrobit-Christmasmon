@@ -5,7 +5,7 @@ import ctypes
 import sys
 from time import monotonic
 
-from score import Note, PPQ, events, tempo
+from score import Event, Note, PPQ, events, tempo
 
 
 def with_click(notes):
@@ -47,6 +47,7 @@ class Preview:
         self.changed = changed
         self.failed = failed
         self.port = self.timer = None
+        self.paused = False
         self.sounding = set()
 
     @property
@@ -72,7 +73,37 @@ class Preview:
         self.start = monotonic()
         self.advance()
 
+    def toggle_pause(self):
+        if not self.playing:
+            return
+        if self.paused:
+            self.paused = False
+            self.start = monotonic() - self.saved_elapsed
+            # Reconstruct the sustaining voices from their event boundaries.
+            # advance() discards all complete notes before the resume point.
+            self.pending = deque(self.sequence)
+            self.offset = 0
+            self.advance()
+            return
+
+        self.saved_elapsed = monotonic() - self.start
+        self.paused = True
+        if self.timer is not None:
+            self.root.after_cancel(self.timer)
+            self.timer = None
+        try:
+            for channel, key, source in self.sounding:
+                self.port.send(Event(0, False, key, source, channel).message())
+        except OSError:
+            self.stop()
+            self.failed()
+            return
+        self.sounding.clear()
+        self.changed()
+
     def advance(self):
+        if self.paused or not self.playing:
+            return
         self.timer = None
         elapsed = round((monotonic() - self.start) * 1000)
         due = {}
@@ -120,6 +151,7 @@ class Preview:
             self.timer = None
         self.port.close()
         self.port = None
+        self.paused = False
         self.pending.clear()
         self.sequence = ()
         self.sounding.clear()

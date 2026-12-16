@@ -58,6 +58,47 @@ class PhraseTests(unittest.TestCase):
 class PlaybackTests(unittest.TestCase):
     @patch("score_player.MidiPort")
     @patch("score_player.monotonic")
+    def test_pause_silences_chord_and_restores_only_sustaining_voices(self, clock, port):
+        root = Mock()
+        player = Preview(root, Mock(), Mock())
+        clock.return_value = 0
+        song = original([(0, 20, 60), (25, 10, 64)])
+        chords, _ = accompaniment(song)
+        player.play(song + chords)
+        clock.return_value = .25
+        player.toggle_pause()
+        self.assertTrue(player.paused)
+        self.assertFalse(player.active)
+        root.after_cancel.assert_called_once()
+        send = port.return_value.send
+        self.assertEqual(sum(c.args[0][0] < 0x90 for c in send.call_args_list), 4)
+        send.reset_mock()
+        clock.return_value = 90.25
+        player.toggle_pause()
+        self.assertFalse(player.paused)
+        self.assertEqual(player.active, {0, -1})
+        self.assertEqual(send.call_count, 4)
+        self.assertEqual(root.after.call_args.args[0], 150)
+        player.stop()
+
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_resume_inside_loop_rest_skips_elapsed_notes(self, clock, port):
+        root = Mock()
+        player = Preview(root, Mock(), Mock())
+        clock.return_value = 0
+        player.play(original([(0, 10, 60), (15, 5, 62)]), loop=True)
+        clock.return_value = 1.05
+        player.toggle_pause()
+        port.return_value.send.reset_mock()
+        clock.return_value = 12.0
+        player.toggle_pause()
+        port.return_value.send.assert_not_called()
+        self.assertEqual(root.after.call_args.args[0], 50)
+        player.stop()
+
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
     def test_resume_after_sleep_skips_expired_metronome_and_loop_notes(self, clock, port):
         root = Mock()
         player = Preview(root, Mock(), Mock())
