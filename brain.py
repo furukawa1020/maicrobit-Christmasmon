@@ -12,7 +12,7 @@ from time import monotonic
 from spoken_input import tidy_call
 from santa_skills import ChristmasStory, minutes_until, nickname_reply, share_reply, wish_reply
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
-                         sample_reply, threshold_reply)
+                         sample_reply, sensor_numbers, threshold_reply)
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -54,7 +54,8 @@ _SHAKE_QUESTION = (
 
 def _sensor_subject(key):
     key = re.sub(r"^(?:(?:いま|今|君|きみ|あなた|周り|本体|マイクロビット)[はの]?)+", "", key)
-    return re.sub(r"(?:を?教えて(?:ください)?|なの|かな|ですか|でしょうか|だよね|だっけ|だい)$", "", key)
+    return re.sub(r"(?:を?教えて(?:ください)?|なの|かな|ですか|でしょうか|だよね|だっけ|だい)$",
+                  "", sensor_numbers(key))
 
 
 def _sensor_reply(key, context):
