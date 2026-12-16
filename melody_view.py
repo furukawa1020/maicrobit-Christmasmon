@@ -5,6 +5,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
+import score_project
 from score import FPS, accompaniment, midi_file, phrase
 from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
@@ -52,6 +53,7 @@ class MelodyView:
         self.center = None
         self.selected = self.end_note = None
         self.editor = Editor()
+        self.loaded = False
         self.previewing_reference = False
         self.player = Preview(panel.root, self.preview_changed, self.preview_error)
 
@@ -72,7 +74,8 @@ class MelodyView:
             self.notes = ()
         if started or phase == 3 or not data.get("mimic"):
             self.editor.reset()
-        if self.editable() and self.editor.original != tuple(self.notes):
+            self.loaded = False
+        if not self.loaded and self.editable() and self.editor.original != tuple(self.notes):
             self.editor.reset(self.notes)
         if not self.editable():
             self.selected = self.end_note = None
@@ -95,6 +98,12 @@ class MelodyView:
         p = panel.px
         win = self.window = tk.Toplevel(panel.root, bg=SNOW)
         win.title("サンタもんの鼻歌まねっこ")
+        self.menubar = tk.Menu(win)
+        self.files = tk.Menu(self.menubar, tearoff=False)
+        self.files.add_command(label="作業用の譜面を開く…", command=self.open_project)
+        self.files.add_command(label="譜面全体と設定を保存…", command=self.save_project)
+        self.menubar.add_cascade(label="ファイル", menu=self.files)
+        win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
         h = min(p(620), win.winfo_screenheight() - p(96))
         win.geometry(f"{w}x{h}")
@@ -165,7 +174,8 @@ class MelodyView:
 
     def editable(self):
         board = self.panel.board
-        return bool(self.phase == 0 and self.notes and board.get("mimic") and board.get("has_score"))
+        return bool(self.phase == 0 and board.get("mimic") and
+                    (self.loaded or (self.notes and board.get("has_score"))))
 
     def displayed_notes(self):
         return self.editor.notes if self.editable() else self.notes
@@ -246,6 +256,46 @@ class MelodyView:
         self.previewing_reference = False
         messagebox.showerror("PC 試聴", "WindowsのMIDI音源を利用できません。MIDI・WAV保存は使えます。",
                              parent=self.window)
+
+    def save_project(self):
+        if not self.editable():
+            return
+        data = score_project.encode(self.displayed_notes(), self.arrange.settings())
+        path = filedialog.asksaveasfilename(parent=self.window, title="譜面全体と設定を保存",
+                                           filetypes=[("作業用の譜面", "*.json")],
+                                           defaultextension=".json", initialfile="サンタもんの譜面.json")
+        if path:
+            try:
+                Path(path).write_bytes(data)
+            except OSError as exc:
+                messagebox.showerror("譜面の保存", str(exc), parent=self.window)
+
+    def open_project(self):
+        if self.phase or not self.panel.board.get("mimic"):
+            return
+        previous = self.editor.notes
+        path = filedialog.askopenfilename(parent=self.window, title="作業用の譜面を開く",
+                                          filetypes=[("作業用の譜面", "*.json")])
+        if not path:
+            return
+        try:
+            notes, settings = score_project.read(Path(path))
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("譜面を開く", str(exc), parent=self.window)
+            return
+        if self.editor.modified and not messagebox.askyesno(
+                "譜面を開く", "現在のPC編集と履歴を置き換えますか？", parent=self.window):
+            return
+        # A native file dialog can run Tk callbacks while waiting for a path.
+        if self.phase or not self.panel.board.get("mimic") or self.editor.notes is not previous:
+            return
+        self.player.stop()
+        self.editor.reset(self.notes)
+        self.editor.notes = notes
+        self.loaded = True
+        self.selected = self.end_note = self.center = None
+        self.buttons()
+        self.arrange.load(settings)
 
     def save_score(self, *, wav=False):
         if not self.editable():
@@ -363,10 +413,12 @@ class MelodyView:
     def buttons(self):
         board = self.panel.board
         ready, mic, score = board.get("mimic"), board.get("mic"), board.get("has_score")
-        controls = ready, mic, score, self.phase, self.player.playing
+        controls = ready, mic, score, self.phase, self.player.playing, self.loaded
         if self.controls == controls:
             return False
         self.controls = controls
+        self.files.entryconfigure(0, state="normal" if ready and not self.phase else "disabled")
+        self.files.entryconfigure(1, state="normal" if self.editable() else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
         for button in (self.save, self.wav_save, self.preview, self.arrange, self.edit_menu):
             button.configure(state="normal" if self.editable() else "disabled")
@@ -390,7 +442,7 @@ class MelodyView:
             return "サンタもんの歌声", "本体のスピーカーで歌っているよ。" + key
         if self.phase == 1:
             return "鼻歌を聞いているよ", "最長 5 秒。歌い終わって少し静かにすると、まねするよ。"
-        if self.notes and self.panel.board.get("has_score"):
+        if self.editable():
             if self.selected is not None:
                 first, last = self.selection()
                 if first != last:
@@ -406,6 +458,8 @@ class MelodyView:
             low, high = min(keys), max(keys)
             extent = name(low) if low == high else f"{name(low)} 〜 {name(high)}"
             mic = "" if self.panel.board.get("mic") else "マイクはオフです。"
+            if self.loaded:
+                return "ファイルから開いた譜面", f"音域　{extent}　　本体の再演は元の鼻歌です。"
             if self.editor.modified:
                 return "PCで編集した鼻歌", f"音域　{extent}　　本体の再生・お手本・採点には元の鼻歌を使います。"
             return "聞き取った鼻歌", f"音域　{extent}　　{mic}クリックか ← → で音符を選択。"
