@@ -236,6 +236,38 @@ class LiveTests(unittest.TestCase):
             self.assertIsNone(p.feed(voice))
         self.assertEqual(len(p.feed(voice)), 80000)
 
+    def test_wrapped_frame_counter_and_delayed_pc_keep_contiguous_audio(self):
+        from dataclasses import replace
+        c = self.chat
+        c.update(replace(self.frame, seq=65535))
+        self.do("listen")
+        with patch("santa_chat.time.monotonic", return_value=c.last_seen + 1):
+            c.update(replace(self.frame, seq=0))
+        self.assertIsNotNone(c.manual_audio)
+
+    def test_a_long_usb_gap_never_splices_recordings(self):
+        from dataclasses import replace
+        c, voice = self.chat, receive(wire(810))
+        with patch("santa_chat.time.monotonic", return_value=10) as clock:
+            for _ in range(8):
+                c.update(voice)
+            self.assertTrue(c.phrases.words)
+            clock.return_value = 10.75
+            voice = replace(voice, seq=voice.seq + 38)
+            c.update(voice)
+            self.assertFalse(c.phrases.words)
+            self.assertEqual(len(c.phrases.pre), 1)
+            self.do("hold", "begin")
+            clock.return_value = 10.87
+            c.update(voice)
+            self.assertIsNotNone(c.manual_audio)
+            clock.return_value = 11.7
+            c.update(replace(voice, seq=voice.seq + 42))
+            self.assertIsNone(c.manual_audio)
+            self.do("hold", "send")
+            self.assertTrue(c.jobs.empty())
+            self.assertTrue(any("USBの音" in s for k, s in c.events.queue if k == "info"))
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
