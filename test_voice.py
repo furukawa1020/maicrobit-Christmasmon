@@ -127,3 +127,21 @@ class VoiceTests(unittest.TestCase):
             self.bot.reply("何を見つけた？")
             self.assertTrue(self.bot.last_error)
             self.assertFalse(self.bot._turns)
+
+    def test_tempo_duration_uses_quarter_note_beats_in_both_meter_formats(self):
+        for phrase, expected in [
+            ("ＢＰＭ１２０の一拍は何秒？", "0.5秒"),
+            ("テンポ90の四分音符は何秒？", "約0.667秒"),
+            ("120BPMで3/4拍子を8小節演奏すると何秒？", "12秒"),
+            ("BPM120で4分の3拍子を8小節弾くと何秒？", "12秒"),
+            ("BPM120で6/8拍子の2小節は何秒？", "3秒"),
+            ("BPM60で4拍子を8小節なら何秒？", "32秒"),
+            ("BPM0の1拍は何秒？", "テンポ"),
+            ("BPM90で8小節は何秒？", "何拍子"),
+            ("BPM120で3/0拍子の2小節は何秒？", "確かめて"),
+            ("BPM120で3/4拍子の0小節は何秒？", "確かめて"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(expected, self.bot.reply(phrase))
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("BPM120の歌は何が好き？"), "雑談なのだ。")
