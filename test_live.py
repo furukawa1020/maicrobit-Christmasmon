@@ -268,6 +268,22 @@ class LiveTests(unittest.TestCase):
             self.assertTrue(c.jobs.empty())
             self.assertTrue(any("USBの音" in s for k, s in c.events.queue if k == "info"))
 
+    def test_speed_reaches_synth_and_resets_without_changing_the_song(self):
+        from play_requests import speed_request
+
+        c = self.chat
+        self.assertIsNone(speed_request("速く話してほしくない"))
+        self.assertIsNone(speed_request("ゆっくり歌って"))
+        for command, speed in (("ゆっくり話して", .88), ("早口で話して", 1.3),
+                               ("話す速さを元に戻して", 1.09)):
+            c.speak(None, None, speed_request(command))
+            self.assertEqual(c.reply_speed, speed)
+        c.speak(None, None, speed_request("サンタもん、もう少しゆっくりしゃべって"))
+        c.request("こんにちは")
+        result, synth, _ = self.process()
+        self.assertEqual(synth.call_args.args[-1], .88)
+        self.assertEqual(result[1], b"wav")
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

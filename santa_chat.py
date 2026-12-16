@@ -19,6 +19,7 @@ from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from play_requests import AutoSelection, auto_selection
 from play_requests import SpeechPause, speech_pause_request
+from play_requests import ReplySpeed, speed_request
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
                            light_request, magnetic_request, pause_seconds, reaction_request)
@@ -110,6 +111,7 @@ class Chat:
         self.turn = 0
         self.busy = self.pc_talking = self.live = False
         self.speaker = "board"
+        self.reply_speed = 1.09
         self.pending = deque()
         self.phrases = Phrases()
         self.resume_at = self.last_ui = self.next_connect = 0
@@ -210,7 +212,8 @@ class Chat:
                         self.emit("user", text)
                     else:
                         text = source
-                    control = speech_pause_request(text) or auto_selection(text) or tune_request(text)
+                    control = (speed_request(text) or speech_pause_request(text)
+                               or auto_selection(text) or tune_request(text))
                     if control:
                         song = control
                         continue
@@ -270,17 +273,18 @@ class Chat:
                         continue
                     self.emit("status", "返事の声を作っているのだ")
                     self.emit("detail", "文字の返事を先に表示しました。少し待ってね。")
+                    speed = self.reply_speed
                     try:
                         if not url:
                             raise ConnectionError()
-                        wav = synthesize(url, 3, reply, 1.09)
+                        wav = synthesize(url, 3, reply, speed)
                     except OSError:
                         if self.stop.is_set():
                             return
                         self.emit("status", "声を準備し直しています")
                         stack.close()
                         url = stack.enter_context(engine(self.stop))
-                        wav = synthesize(url, 3, reply, 1.09)
+                        wav = synthesize(url, 3, reply, speed)
                     pcm = convert_voice(wav)
                 except Exception as exc:
                     if turn == self.turn:
@@ -342,6 +346,11 @@ class Chat:
                 self.sensor_game = game_type(time.monotonic())
                 self.last_auto = None
                 self.emit("info", f"{game_type.title}！ {game_type.intro}")
+            return
+        if isinstance(song, ReplySpeed):
+            self.resume()
+            self.reply_speed = song.scale
+            self.emit("info", f"次の返事から話す速さを「{song.label}」にします。")
             return
         if isinstance(song, SpeechPause):
             self.resume()
