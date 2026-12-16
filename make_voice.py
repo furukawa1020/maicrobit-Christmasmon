@@ -1,9 +1,11 @@
 """サンタもんの音声を作り直す。音声提供 VOICEVOX:ずんだもん"""
 
 import io
+from http.client import IncompleteRead
 import json
 import os
 import socket
+import struct
 import subprocess
 import time
 import wave
@@ -138,6 +140,23 @@ def engine(stop=None):
             process.wait()
 
 
+def checked_voice(data):
+    """An OSError lets the chat retry a failed synthesis before playback or caching."""
+    try:
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (24000, 1, 2):
+                raise OSError("合成音声が24kHz・モノラル・16ビットPCMではありません。")
+            count = wav.getnframes()
+            raw = wav.readframes(count)
+    except (wave.Error, EOFError, RuntimeError, struct.error) as exc:
+        raise OSError("VOICEVOXのWAVを読み取れません。") from exc
+    if len(raw) != 2 * count or int.from_bytes(data[4:8], "little") + 8 > len(data):
+        raise OSError("合成した音声が途中で切れています。")
+    if not raw or raw == raw[:2] * count:
+        raise OSError("合成した音声が無音または一定値です。")
+    return data
+
+
 def synthesize(url, speaker, text, speed):
     # The chat and pre-recorded quips request Zundamon's standard style as 3.
     if speaker == 3 and isinstance(url, EngineURL):
@@ -155,8 +174,11 @@ def synthesize(url, speaker, text, speed):
         data=json.dumps(query).encode(),
         headers={"Content-Type": "application/json"},
     )
-    with LOCAL.open(request, timeout=120) as response:
-        return response.read()
+    try:
+        with LOCAL.open(request, timeout=120) as response:
+            return checked_voice(response.read())
+    except IncompleteRead as exc:
+        raise OSError("VOICEVOXから音声を最後まで受信できませんでした。") from exc
 
 
 def main():
