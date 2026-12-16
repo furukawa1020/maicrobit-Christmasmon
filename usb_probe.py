@@ -137,6 +137,7 @@ def balance(stream):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--play", metavar="WAV", help="短いWAVを本体で1回再生します。会話画面は閉じてください。")
     modes.add_argument("--list", action="store_true", dest="list_boards",
                        help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
     modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
@@ -156,12 +157,16 @@ def main(argv=None):
                 print("micro:bit V2 が見つかりません。USB接続を確認してください。")
             return 0 if devices else 1
         port = selected_port()
-        with closing(serial.Serial(port, 115200, timeout=.4, write_timeout=1)) as stream:
-            ok, detail = args.probe(stream)
+        if args.play is not None:
+            from usb_media import play_file
+            ok, detail = play_file(port, args.play)
+        else:
+            with closing(serial.Serial(port, 115200, timeout=.4, write_timeout=1)) as stream:
+                ok, detail = args.probe(stream)
     except serial.SerialException:
         print("USBポートを使用できません。会話画面やシリアル端末を閉じ、接続を確認してください。")
         return 1
-    except OSError as exc:
+    except (OSError, ValueError, ImportError) as exc:
         print(f"照会できませんでした。{exc}")
         return 1
     print(f"{port}　{detail}")
