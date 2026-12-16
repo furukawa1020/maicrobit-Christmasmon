@@ -2,6 +2,35 @@ from types import SimpleNamespace
 import unittest
 
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
+from show_games import ShakeGame, shake_request
+
+
+class ShakeTests(unittest.TestCase):
+    def test_wraparound_motion_and_rest(self):
+        self.assertTrue(shake_request("ふりふりゲームを始めて"))
+        g = ShakeGame(0)
+        g.target = 2
+        f = SimpleNamespace(x=0, y=0, z=980, playing=True, shakes=254)
+        self.assertFalse(g.sample(0, f))
+        f.shakes = 0
+        for i in range(1, 7):
+            self.assertFalse(g.sample(i * .25, f))
+        self.assertEqual(g.count, 2)
+        f.playing = False
+        f.x = 900
+        self.assertFalse(g.sample(1.75, f))
+        f.x = 0
+        for i in range(8, 12):
+            self.assertFalse(g.sample(i * .25, f))
+        self.assertTrue(g.sample(3, f))
+
+    def test_one_too_many(self):
+        g = ShakeGame(0)
+        f = SimpleNamespace(shakes=0)
+        g.sample(0, f)
+        f.shakes = g.target + 1
+        self.assertFalse(g.sample(.3, f))
+        self.assertIn("振りすぎ", g.failed)
 
 
 class MazeTests(unittest.TestCase):

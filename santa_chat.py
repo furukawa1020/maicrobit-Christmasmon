@@ -18,6 +18,7 @@ from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
+from show_games import ShakeGame, shake_request
 from play_requests import AutoSelection, auto_selection
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
@@ -35,6 +36,7 @@ SENSOR_GAMES = {
     "reaction_game": (ReactionGame, reaction_request),
     "signal_game": (SignalGame, signal_request),
     "snow_maze": (SnowMaze, snow_request),
+    "shake_game": (ShakeGame, shake_request),
 }
 
 
@@ -653,7 +655,8 @@ class Chat:
                 self.emit("info", "USBの音が途切れたため録音を破棄しました。F8でもう一度話してね。")
         self.frame = frame
         self.last_seen = now
-        if self.sensor_game and (frame.tune or self.tune_pending or frame.playing):
+        shaking = isinstance(self.sensor_game, ShakeGame) and frame.clip in ShakeGame.reactions
+        if self.sensor_game and (frame.tune or self.tune_pending or (frame.playing and not shaking)):
             self.sensor_game = None
         if not frame.mic:
             self.waiting_audio = None
