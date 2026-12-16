@@ -3,6 +3,7 @@
 from contextlib import closing
 import io
 from math import gcd
+from pathlib import Path
 import time
 import wave
 
@@ -64,3 +65,32 @@ def play_file(port, path):
         wait_for(board, lambda f: f.done != previous.done and not f.playing,
                  len(pcm) / 7812.5 + 2, "音声転送後に再生完了を確認できませんでした。")
     return True, "本体のスピーカーでWAVを再生しました。"
+
+
+def replay_midi(port, path):
+    from score import midi_file, original
+
+    target = Path(path)
+    if target.suffix.lower() not in (".mid", ".midi"):
+        raise ValueError("保存するMIDIのファイル名を .mid または .midi で指定してください。")
+    if target.exists() or not target.parent.is_dir():
+        raise ValueError("保存先フォルダーにまだない新しいファイル名を指定してください。")
+    with closing(Board(port)) as board:
+        if not ready(board).has_score:
+            raise ValueError("本体に保存された鼻歌がありません。先に鼻歌をまねさせてください。")
+        board.replay_score()
+        frame = wait_for(board, lambda f: f.tune and f.tune["phase"] == 2 and
+                         not f.tune["diagnostic"] and f.tune["notes"], 2,
+                         "再演の楽譜を受信できませんでした。")
+        # TUN5 includes the complete original score on each singing frame.
+        notes = original(frame.tune["notes"])
+    data = midi_file(notes)
+    # A second process might have created the target during the USB exchange.
+    output = target.open("xb")
+    try:
+        with output:
+            output.write(data)
+    except OSError:
+        target.unlink(missing_ok=True)
+        raise
+    return True, f"本体の鼻歌 {len(notes)} 音を {target.name} に保存しました。"

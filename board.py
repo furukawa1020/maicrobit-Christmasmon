@@ -290,6 +290,11 @@ class Board:
                 return None
         return result
 
+    def replay_score(self):
+        if not self.mimic or not self.has_score:
+            raise ValueError("本体に再演できる鼻歌がありません。")
+        self._write(b"P", "鼻歌の再演")
+
     def start_auto(self, clip):
         if not self.chatter or not (clip in (5, 14) or FIRST_QUIP <= clip < FIRST_QUIP + len(LINES)):
             raise ValueError("自動再生できない音声です")
