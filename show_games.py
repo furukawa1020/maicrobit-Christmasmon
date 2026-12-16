@@ -7,6 +7,49 @@ from math import ceil, hypot
 from play_requests import request_key
 
 
+def shake_request(text):
+    return bool(re.fullmatch(r"(?:振って止める|ふりふり|フリフリ|ぴったり振る)ゲーム"
+                             r"(?:を?(?:開始|始めて|やろう))?", request_key(text)))
+
+
+class ShakeGame:
+    title = "ふりふりゲーム"
+    intro = "画面に出た数だけ振って止めよう！"
+    success = "ぴったり止めたのだ！"
+    reactions = (1, 2, 3, 6, 7)  # SHAKE1-3, DIZZY and ANGRY
+
+    def __init__(self, now):
+        self.deadline = now + 25
+        self.target = random.randint(2, 4)
+        self.count = 0
+        self.counter = self.last = self.rest = None
+        self.failed = ""
+
+    @property
+    def hint(self):
+        action = "そのまま止めて！" if self.count == self.target else f"あと{self.target - self.count}回！"
+        return f"お題は{self.target}回。今{self.count}回。{action}"
+
+    def sample(self, now, frame):
+        if self.failed or (self.last is not None and now <= self.last):
+            return False
+        if self.last is not None and now - self.last > .4:
+            self.rest = None
+        self.last = now
+        if self.counter is not None:
+            self.count += (frame.shakes - self.counter) & 255
+        self.counter = frame.shakes
+        if self.count > self.target:
+            self.failed = f"振りすぎなのだ！ お題は{self.target}回だったよ。"
+        if self.count != self.target or not 875 <= hypot(frame.x, frame.y, frame.z) <= 1125:
+            self.rest = None
+        elif self.rest is None:
+            self.rest = now
+        elif now - self.rest >= 1 and not frame.playing:
+            return True
+        return False
+
+
 def snow_request(text):
     return bool(re.fullmatch(r"(?:雪玉|ゆきだま)(?:迷路|ゲーム)(?:を?(?:開始|始めて|やろう))?",
                              request_key(text)))

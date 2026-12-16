@@ -363,6 +363,18 @@ class LiveTests(unittest.TestCase):
         self.do("clear")
         self.assertIn("まだ", c.reaction_report())
 
+    def test_shake_game_continues_during_board_reactions_only(self):
+        from dataclasses import replace
+
+        c = self.chat
+        c.speak(None, None, "shake_game")
+        c.idle()
+        c.update(replace(self.frame, flags=5, clip=1, shakes=8))
+        c.idle()
+        self.assertIsNotNone(c.sensor_game)
+        c.update(replace(self.frame, flags=5, clip=5))
+        self.assertIsNone(c.sensor_game)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
