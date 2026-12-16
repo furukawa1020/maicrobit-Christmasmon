@@ -665,6 +665,20 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.arrange.speed.get(), 50)
         self.assertTrue(self.commands.empty())
 
+    def test_file_menu_exports_only_selected_part_with_its_canon(self):
+        self.finish_song([(0, 5, 60), (5, 5, 62)])
+        self.click_note(1)
+        self.view.arrange.menu.invoke("輪唱（2拍遅れ）")
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.mid"), \
+             patch("melody_view.Path.write_bytes") as write:
+            self.view.files.invoke("声部別のMIDIを保存…")
+            data = write.call_args.args[0]
+            self.assertEqual(data[8:12], bytes.fromhex("0001 0003"))
+            self.assertIn(b"Melody", data)
+            self.assertIn(b"Canon", data)
+            self.assertNotIn(bytes.fromhex("903c50"), data)
+            self.assertIn(bytes.fromhex("903e50"), data)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 import score_project
-from score import FPS, accompaniment, midi_file, phrase
+from score import FPS, accompaniment, midi_file, midi_parts, phrase
 from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
@@ -102,6 +102,7 @@ class MelodyView:
         self.files = tk.Menu(self.menubar, tearoff=False)
         self.files.add_command(label="作業用の譜面を開く…", command=self.open_project)
         self.files.add_command(label="譜面全体と設定を保存…", command=self.save_project)
+        self.files.add_command(label="声部別のMIDIを保存…", command=lambda: self.save_score(parts=True))
         self.menubar.add_cascade(label="ファイル", menu=self.files)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -297,12 +298,15 @@ class MelodyView:
         self.buttons()
         self.arrange.load(settings)
 
-    def save_score(self, *, wav=False):
+    def save_score(self, *, wav=False, parts=False):
         if not self.editable():
             return
         # Take a snapshot before the modal dialog starts another Tk event loop.
         notes, speed = self.arrangement(), self.arrange.speed.get()
-        kind, ext, encode = ("WAV", ".wav", render_wav) if wav else ("MIDI", ".mid", midi_file)
+        if parts:
+            kind, ext, encode = "MIDI（声部別）", ".mid", midi_parts
+        else:
+            kind, ext, encode = ("WAV", ".wav", render_wav) if wav else ("MIDI", ".mid", midi_file)
         path = filedialog.asksaveasfilename(parent=self.window, title=f"鼻歌を{kind}で保存",
                                            filetypes=[(kind, "*"+ext)], defaultextension=ext,
                                            initialfile="サンタもんの鼻歌"+ext)
@@ -423,7 +427,8 @@ class MelodyView:
         if not self.editable():
             self.arrange.clear_taps()
         self.files.entryconfigure(0, state="normal" if ready and not self.phase else "disabled")
-        self.files.entryconfigure(1, state="normal" if self.editable() else "disabled")
+        for index in (1, 2):
+            self.files.entryconfigure(index, state="normal" if self.editable() else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
         for button in (self.save, self.wav_save, self.preview, self.arrange, self.edit_menu):
             button.configure(state="normal" if self.editable() else "disabled")
