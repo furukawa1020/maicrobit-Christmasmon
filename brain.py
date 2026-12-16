@@ -11,7 +11,8 @@ from time import monotonic
 
 from music_answers import pitch_reply
 from spoken_input import tidy_call
-from santa_skills import ChristmasStory, minutes_until, nickname_reply, sharing, wish_reply
+from santa_skills import (ChristmasStory, minutes_until, nickname_reply, quip_reply,
+                          sharing, wish_reply)
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          range_reply, sample_reply, sensor_numbers, threshold_reply)
 
@@ -432,6 +433,7 @@ class Brain:
             turns.extend(retained)
         self._nickname = nickname
         answer = (reading or greeting or self._story.reply(key, context)
+                  or quip_reply(key, context)
                   or wish_reply(key, self._wishes)
                   or pitch_reply(key)
                   or minutes_until(key)

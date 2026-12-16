@@ -212,3 +212,37 @@ def minutes_until(key):
     if not remaining:
         return "今がちょうどその時刻なのだ！"
     return f"あと{remaining}分なのだ！"
+
+
+# Only short answers to a question the board just asked belong here.
+# "あるよ" alone means something different for a chimney and a present.
+_QUIP_REPLIES = {
+    "お星さま、取ってくれる？": (
+        {"うん", "はい", "いいよ", "取るよ", "取ってあげる"}, "ありがとう！ツリーのてっぺんに飾るのだ。",
+        {"いや", "いいえ", "無理", "むり", "取れない"}, "じゃあ紙で一緒に星を作ろうよ！"),
+    "ここ、えんとつある？": (
+        {"うん", "はい", "ある", "あるよ"}, "じゃあ帰りはえんとつからだ！すすで真っ黒になるかも。",
+        {"ない", "ないよ", "いいえ", "ううん"}, "やっぱりドアで大正解だったのだ！"),
+    "ぼくが出てきたらうれしい？": (
+        {"うん", "はい", "嬉しい", "うれしい", "もちろん"}, "やったあ！リボンはぼくの帽子につけるのだ。",
+        {"いや", "いいえ", "ううん", "うれしくない", "嬉しくない"}, "じゃあ箱にはクッキーを詰めるのだ！"),
+}
+
+
+def quip_reply(key, context):
+    previous = re.search(r"直前に自分からこう話しかけた。『([^『』]+)』", context)
+    if not previous:
+        return None
+    line = previous[1]
+    if "雪だるまの鼻" in line:
+        if key in ("にんじん", "人参", "ニンジン", "にんじんがいい"):
+            return "にんじんだね！うさぎに見つからないようにするのだ。"
+        if key in ("エビフライ", "えびふらい", "海老フライ", "エビフライがいい"):
+            return "エビフライの鼻！しっぽの向きが大事なのだ。"
+    for question, (yes, positive, no, negative) in _QUIP_REPLIES.items():
+        if question in line:
+            if key in yes:
+                return positive
+            if key in no:
+                return negative
+    return None
