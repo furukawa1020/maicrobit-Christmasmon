@@ -116,6 +116,37 @@ class ShowcaseTests(unittest.TestCase):
         p.clear()
         self.assertEqual(view.body["text"], "")
 
+    def test_rewind_after_partial_or_complete_run_and_clear(self):
+        p = self.p
+        g = p.guide
+        g.show()
+        g.win.withdraw()
+        for name in ("雪玉迷路", "ふりふりゲーム"):
+            g.term.set(name)
+            g.register()
+        original = g.plan.copy()
+        self.assertEqual(len(original), 2)
+        g.next_example()
+        g.restart.invoke()
+        self.assertEqual(g.plan, original)
+        g.next_example()
+        self.assertEqual(p.draft.get(), "雪玉迷路")
+        self.assertEqual(g.plan, original)
+        for _ in range(2):
+            p.draft.set("")
+            g.next_example()
+        self.assertFalse(g.plan)
+        g.restart.invoke()
+        g.undo()
+        self.assertEqual(g.plan, original[:1])
+        self.assertTrue(p.commands.empty())
+        p.draft.set("")
+        g.next_example()
+        p.clear()
+        g.rewind()
+        self.assertEqual(g.plan, [])
+        self.assertEqual(g.restart["state"], "disabled")
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()

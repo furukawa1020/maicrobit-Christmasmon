@@ -44,6 +44,7 @@ class PlayHelp:
         self.panel = panel
         self.win = None
         self.plan = []
+        self.used = []
 
     def show(self, event=None):
         if self.win is not None:
@@ -86,6 +87,8 @@ class PlayHelp:
         actions.pack(fill="x", pady=(p.px(8), p.px(4)))
         p.button(actions, "実演順に追加", self.register).pack(side="left")
         p.button(actions, "最後を外す", self.undo).pack(side="left", padx=p.px(4))
+        self.restart = p.button(actions, "先頭に戻す", self.rewind)
+        self.restart.pack(side="left")
         p.button(actions, "入力欄に入れる", self.choose).pack(side="right")
         self.sequence = tk.Listbox(w, height=3, font=p.face(10), exportselection=False)
         self.sequence.pack(fill="x")
@@ -97,6 +100,7 @@ class PlayHelp:
         if self.win is None:
             return
         self.sequence.delete(0, "end")
+        self.restart.configure(state="normal" if self.used else "disabled")
         for index, (name, phrase) in enumerate(self.plan, 1):
             self.sequence.insert("end", f"{index}. {name}　「{phrase}」")
 
@@ -108,25 +112,36 @@ class PlayHelp:
             self.sequence.see("end")
 
     def undo(self):
-        if self.plan:
-            self.plan.pop()
+        if self.plan or self.used:
+            (self.plan or self.used).pop()
             self.refresh_plan()
             self.sequence.see("end")
 
+    def rewind(self):
+        self.plan[:0] = self.used
+        self.used.clear()
+        self.refresh_plan()
+        if self.win is not None:
+            self.note.configure(text="実演の先頭に戻りました。会話画面のF3で呼び出せます。")
+
     def clear_plan(self):
         self.plan.clear()
+        self.used.clear()
         self.refresh_plan()
 
     def next_example(self, event=None):
         p = self.panel
         if not self.plan:
             self.show()
-            self.note.configure(text="例文を選び「実演順に追加」を押してね。")
+            self.note.configure(text="実演が終わりました。「先頭に戻す」で繰り返せます。" if self.used
+                                else "例文を選び「実演順に追加」を押してね。")
         elif p.draft.get():
             p.entry.focus_set()
             p.entry_label.configure(text="F3　下書きを送るか消してから次へ")
         else:
-            _, phrase = self.plan.pop(0)
+            example = self.plan.pop(0)
+            self.used.append(example)
+            _, phrase = example
             self.refresh_plan()
             p.draft.set(phrase)
             p.entry.icursor("end")
