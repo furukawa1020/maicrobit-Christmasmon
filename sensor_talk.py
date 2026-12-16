@@ -96,6 +96,37 @@ def threshold_reply(key, context):
     return f"{verdict}、{sensor.label}は{value}{sensor.unit}なのだ。"
 
 
+_BOUND = r"((?:マイナス|[-−])?\d+(?:\.\d+)?)(度|回|マイクロテスラ|%|パーセント)?"
+
+
+def range_reply(key, context):
+    match = re.fullmatch(
+        rf"({_NAME})(?:は|が)?{_BOUND}(から|以上){_BOUND}(以下|未満|まで)?(?:の?間|の?範囲内)?", key)
+    if not match:
+        return None
+    name, lower, unit1, separator, upper, unit2, end = match.groups()
+    if separator == "以上" and end not in ("以下", "未満"):
+        return None
+    sensor = _BY_NAME[name]
+    units = {u.replace("パーセント", "%") for u in (unit1, unit2) if u}
+    percent = units == {"%"} and sensor.label == "明るさ"
+    if units and not percent and units != {sensor.unit}:
+        return "同じセンサーの単位で下限と上限を教えてね。"
+    low, high = (Decimal(s.replace("マイナス", "-").replace("−", "-")) for s in (lower, upper))
+    if low > high or (low == high and end == "未満"):
+        return "その範囲は空っぽなのだ。小さい方から教えてね！"
+    if percent and not 0 <= low <= high <= 100:
+        return "明るさの割合は0から100パーセントで教えてね。"
+    value = sensor.read(context)
+    if value is None:
+        return f"今は{sensor.label}を測れないのだ。"
+    if percent:
+        low, high = low * 255 / 100, high * 255 / 100
+    inside = value >= low and (value < high if end == "未満" else value <= high)
+    answer = "範囲内" if inside else "範囲外"
+    return f"{sensor.label}は{value}{sensor.unit}。{answer}なのだ！"
+
+
 def change_reply(key, context, baselines):
     match = re.fullmatch(
         rf"(?:(?:今|いま)の|さっきと比べて)?({_NAME})(?:の値)?(?:を|は)?"
