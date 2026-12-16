@@ -231,18 +231,23 @@ class Board:
         b = self.buffer
         if len(b) < SIZE:
             b.extend(self.io.read(max(SIZE-len(b), min(4096, self.io.in_waiting))))
-        pos = b.find(MAGIC)
-        if pos == -1:
-            del b[:-3]
-            return
+        # A failed checksum need not cost another event loop iteration. Search
+        # only the bytes we already have and keep partial frames for next time.
+        pos = 0
+        while True:
+            pos = b.find(MAGIC, pos)
+            if pos == -1:
+                del b[:-(len(MAGIC)-1)]
+                return
+            if len(b) - pos < SIZE:
+                del b[:pos]
+                return
+            fields = HEADER.unpack_from(b, pos)
+            if (fields[3] < len(NAMES) and fields[6] < len(MOODS)
+                    and sum(b[pos:pos+30]) + sum(b[pos+32:pos+SIZE]) == fields[-1]):
+                break
+            pos += len(MAGIC)
         del b[:pos]
-        if len(b) < SIZE:
-            return
-        fields = HEADER.unpack_from(b)
-        if (sum(b[:30])+sum(b[32:SIZE]) != fields[-1] or
-                fields[3] >= len(NAMES) or fields[6] >= len(MOODS)):
-            del b[:4]
-            return
         result = Frame(*fields[1:-1], bytes(b[32:SIZE]))
         if getattr(self, "mimic", False):
             result.mimic = True

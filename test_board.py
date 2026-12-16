@@ -135,6 +135,30 @@ class ConnectionTests(unittest.TestCase):
 
 
 class LegacyFrameTests(unittest.TestCase):
+    def test_next_good_frame_returned_without_another_read(self):
+        stream = port()
+        board = connect(stream)
+        bad = bytearray(packet(4))
+        bad[-1] = 0
+        board.buffer.extend(b"noise" + bad + packet(230) + packet(2) + packet(3))
+        self.assertEqual(board.read().clip, 2)
+        self.assertEqual(board.read().clip, 3)
+        stream.read.assert_not_called()
+
+    def test_partial_sync_after_corruption_is_preserved(self):
+        for cut in (1, 2, 3, 4, 31, 191):
+            with self.subTest(cut=cut):
+                stream = port()
+                board = connect(stream)
+                frame = packet(3)
+                board.buffer.extend(packet(233) + frame[:cut])
+                self.assertIsNone(board.read())
+                stream.read.assert_not_called()
+                stream.in_waiting = len(frame) - cut
+                stream.read.return_value = frame[cut:]
+                self.assertEqual(board.read().clip, 3)
+                stream.read.assert_called_once()
+
     def test_clip_translation_and_recovery(self):
         for model, live in ((b"ZUNDA2", FIRST_QUIP - 1), (b"SANTAMON3", FIRST_QUIP)):
             with self.subTest(model=model):
