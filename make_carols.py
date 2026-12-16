@@ -5,13 +5,16 @@ The second melody is an arrangement of J. Pierpont's Jingle Bells.
 """
 import io
 import json
+from pathlib import Path
+from shutil import copy2
+from tempfile import TemporaryDirectory
 from urllib.request import Request
 
 import numpy as np
 from scipy.io import wavfile
 
 from carols import SPARK, BELLS
-from make_voice import LOCAL, OUTPUT, engine
+from make_voice import LOCAL, OUTPUT, checked_voice, engine
 
 RATE = 24000
 
@@ -47,6 +50,16 @@ def post(url, endpoint, speaker, data):
         return res.read()
 
 
+def score_pitches(query, score, title):
+    """Require one usable frequency per score frame before editing or decoding."""
+    pitch = query.get("f0") if isinstance(query, dict) else None
+    if not isinstance(pitch, list) or len(pitch) != sum(row["frame_length"] for row in score):
+        raise ValueError(f"{title} の音程データと楽譜の長さが一致しません。")
+    if any(type(f) not in (int, float) or not 0 <= f < RATE / 2 for f in pitch):
+        raise ValueError(f"{title} の音程データに不正な値があります。")
+    return pitch
+
+
 def bell(track, at, note, strength, decay):
     pos = round(at * RATE)
     t = np.arange(min(len(track) - pos, int(RATE * 1.6))) / RATE
@@ -66,13 +79,37 @@ def render(url, frames_per_sec, part):
         else:
             score.append({"lyric": "", "frame_length": length})
     score[-1]["frame_length"] += 35
-    assert sum(row[2] for row in notes) == bar * len(harmony)
+    if sum(row[2] for row in notes) != bar * len(harmony):
+        raise ValueError(f"{song.title} の歌と伴奏の長さが一致しません。")
+    if not np.isfinite(frames_per_sec) or not 0 < frames_per_sec <= RATE:
+        raise ValueError("歌唱エンジンのフレームレートが不正です。")
     # 6000 supplies note timing and pitches, 3003 decodes the Zundamon voice.
     query = json.loads(post(url, "sing_frame_audio_query", 6000, {"notes": score}))
+    pitch = score_pitches(query, score, song.title)
+    frames = len(pitch)
+    sung = np.repeat([bool(note["lyric"]) for note in score],
+                     [note["frame_length"] for note in score])
+    # Allow unvoiced consonants, but require voiced audio over at least
+    # a fifth of the written notes. Never count the intro or rests.
+    voiced = np.flatnonzero(sung & (np.asarray(pitch) >= 50))
+    required = max(1, (sung.sum() + 4) // 5)
+    if len(voiced) < required:
+        raise ValueError(f"{song.title} の歌唱区間に有声の音程が足りません。")
     query.update(outputSamplingRate=RATE, outputStereo=False)
     raw = post(url, "frame_synthesis", 3003, query)
-    rate, vocal = wavfile.read(io.BytesIO(raw))
-    assert rate == RATE and vocal.ndim == 1
+    try:
+        checked_voice(raw)
+    except OSError as exc:
+        raise ValueError(f"{song.title} の歌声を確認してください。{exc}") from exc
+    _, vocal = wavfile.read(io.BytesIO(raw))
+    if len(vocal) != round(frames * RATE / frames_per_sec):
+        raise ValueError(f"{song.title} の歌声の長さが楽譜と一致しません。")
+    # DC-free RMS per pitch frame, with a -60 dBFS floor. A single
+    # click must not cause a nearly silent render to be amplified.
+    edges = np.rint(np.arange(frames + 1) * RATE / frames_per_sec).astype(int)
+    audible = sum(np.std(vocal[edges[i]:edges[i+1]]) >= 32 for i in voiced)
+    if audible < required:
+        raise ValueError(f"{song.title} の歌唱区間で歌声を十分に検出できません。")
     voice = vocal.astype(float) / 32768
     voice *= .22 / np.sqrt(np.mean(voice**2))
     mix = np.zeros_like(voice)
@@ -88,16 +125,41 @@ def render(url, frames_per_sec, part):
     bell(mix, start + (len(harmony)-.37)*bar_time, 86, .085, 5)
     combined = np.tanh(voice * 1.25 + mix)
     combined[-2400:] *= np.linspace(1, 0, 2400)
-    wavfile.write(OUTPUT / f"{song.stem}.wav", RATE, np.rint(30200 * combined).astype(np.int16))
-    print(f"{song.title}  {len(combined)/RATE:.2f} s")
+    return np.rint(30200 * combined).astype(np.int16)
 
 
 def render_all(url):
     OUTPUT.mkdir(exist_ok=True)
     with LOCAL.open(url + "/engine_manifest", timeout=5) as res:
         fps = json.load(res)["frame_rate"]
-    for part in PIECES:
-        render(url, fps, part)
+    # Never replace the first song while the second one is still being synthesized.
+    songs = [(part[0], render(url, fps, part)) for part in PIECES]
+    # Stage on the destination volume. If a later WAV is locked during
+    # replacement, roll back any files already installed in this batch.
+    with TemporaryDirectory(dir=OUTPUT) as folder:
+        staged = []
+        for song, samples in songs:
+            target = OUTPUT / f"{song.stem}.wav"
+            source = Path(folder) / target.name
+            wavfile.write(source, RATE, samples)
+            backup = Path(folder) / (target.name + ".bak") if target.exists() else None
+            if backup:
+                copy2(target, backup)
+            staged.append((source, target, backup))
+        replaced = []
+        try:
+            for source, target, backup in staged:
+                source.replace(target)
+                replaced.append((target, backup))
+        except BaseException:
+            for target, backup in reversed(replaced):
+                if backup:
+                    backup.replace(target)
+                else:
+                    target.unlink(missing_ok=True)
+            raise
+    for song, samples in songs:
+        print(f"{song.title}  {len(samples)/RATE:.2f} s")
 
 
 if __name__ == "__main__":
