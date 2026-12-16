@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import serial
 
-from board import MODELS, NAMES, REPORT_LIMIT, parse_report, selected_port
+from board import MODELS, NAMES, REPORT_LIMIT, microbit_devices, parse_report, selected_port
 from play_requests import BalanceGame
 
 
@@ -137,6 +137,8 @@ def balance(stream):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--list", action="store_true", dest="list_boards",
+                       help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
     modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
                        help="水平、傾き、水平の3姿勢を実際のゲーム判定で練習します。")
     modes.add_argument("--mic", action="store_const", const=microphone, dest="probe",
@@ -146,6 +148,13 @@ def main(argv=None):
     parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
     try:
+        if args.list_boards:
+            devices = microbit_devices()
+            for port, number in devices:
+                print(f"{port}  SANTA_SERIAL={number}")
+            if not devices:
+                print("micro:bit V2 が見つかりません。USB接続を確認してください。")
+            return 0 if devices else 1
         port = selected_port()
         with closing(serial.Serial(port, 115200, timeout=.4, write_timeout=1)) as stream:
             ok, detail = args.probe(stream)

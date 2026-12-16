@@ -7,7 +7,7 @@ from unittest.mock import Mock, call, patch
 import numpy as np
 from scipy.io import wavfile
 
-from board import Board, FIRST_QUIP, HEADER, MAGIC, NAMES, convert_voice
+from board import Board, FIRST_QUIP, HEADER, MAGIC, NAMES, convert_voice, selected_port
 
 
 def port(*lines):
@@ -33,13 +33,34 @@ def packet(clip, playing=False):
 
 
 class ConnectionTests(unittest.TestCase):
-    @patch.dict("os.environ", SANTA_PORT=" com7 ")
+    @patch.dict("os.environ", SANTA_SERIAL=" 9904abc ", SANTA_PORT="")
+    @patch("board.microbit_devices")
+    def test_stable_serial_tracks_the_same_board_across_port_changes(self, devices):
+        devices.return_value = [("COM3", "9904ABC")]
+        self.assertEqual(selected_port(), "COM3")
+        devices.return_value = [("COM3", "9904ABA"), ("COM9", "9904ABC")]
+        self.assertEqual(selected_port(), "COM9")
+
+    @patch.dict("os.environ", SANTA_SERIAL="9904ABC", SANTA_PORT="COM3")
+    @patch("board.microbit_devices")
+    @patch("board.serial.Serial")
+    def test_missing_ambiguous_or_conflicting_serial_never_opens_port(self, serial, devices):
+        for found in [[("COM3", "9904ABC1")], [("COM9", "9904ABC")],
+                      [("COM3", "9904ABC"), ("COM9", "9904ABC")]]:
+            with self.subTest(found=found):
+                devices.return_value = found
+                with self.assertRaisesRegex(OSError, "SANTA_SERIAL"):
+                    Board()
+        serial.assert_not_called()
+
+    @patch.dict("os.environ", SANTA_PORT=" com7 ", SANTA_SERIAL="")
     @patch("board.microbit_ports", return_value=["COM3", "COM7"])
     def test_choose_one_detected_v2_port(self, _):
         with patch("board.serial.Serial", return_value=port()) as serial, patch("board.time.sleep"):
             self.assertEqual(Board().port, "COM7")
         self.assertEqual(serial.call_args.args[0], "COM7")
 
+    @patch.dict("os.environ", SANTA_SERIAL="")
     @patch("board.serial.Serial")
     def test_no_fallback_to_a_different_board(self, serial):
         for requested, found in [("COM7", ["COM3"]), ("", ["COM3", "COM7"])]:

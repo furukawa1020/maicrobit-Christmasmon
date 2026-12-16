@@ -42,6 +42,16 @@ class ProbeTests(unittest.TestCase):
         self.stream.read_until.assert_called_once_with(b"\n", size=256)
         self.stream.close.assert_called_once()
 
+    @patch("usb_probe.microbit_devices", return_value=[("COM6", "9904AB")])
+    def test_list_does_not_claim_or_filter_ports(self, devices):
+        code, text = self.probe("--list")
+        self.assertEqual(code, 0)
+        self.assertIn("COM6  SANTA_SERIAL=9904AB", text)
+        devices.return_value = []
+        self.assertEqual(self.probe("--list")[0], 1)
+        self.selected.assert_not_called()
+        self.serial.assert_not_called()
+
     def test_old_or_partial_image_gets_firmware_hint(self):
         for identity in [b"ZUNDA2 id=51\n", b"SANTAMON3 auto_mute=1 tune=1\n",
                          b"SANTAMON4 auto_mute=1 tune=10\n"]:

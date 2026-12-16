@@ -298,7 +298,7 @@ class CommandTests(unittest.TestCase):
 
 
 class DoctorTests(unittest.TestCase):
-    @patch.dict("os.environ", SANTA_PORT="com7")
+    @patch.dict("os.environ", SANTA_PORT="com7", SANTA_SERIAL="")
     @patch("board.serial.Serial")
     @patch("board.microbit_ports", return_value=["COM3", "COM7"])
     def test_usb_uses_the_same_port_as_the_app(self, ports, serial):
@@ -309,7 +309,7 @@ class DoctorTests(unittest.TestCase):
         self.assertFalse(doctor.usb()[0])
         serial.assert_not_called()
 
-    @patch.dict("os.environ", SANTA_PORT="")
+    @patch.dict("os.environ", SANTA_PORT="", SANTA_SERIAL="")
     @patch("board.serial.Serial")
     @patch("board.comports")
     def test_usb_checks_candidates_only(self, ports, serial):
