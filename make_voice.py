@@ -60,6 +60,35 @@ class LocalEngineClient:
 LOCAL = LocalEngineClient()
 
 
+class EngineURL(str):
+    """Keep the installed speech style scoped to one private engine lifetime."""
+    def __new__(cls, url, style):
+        endpoint = super().__new__(cls, url)
+        endpoint.normal_style = style
+        return endpoint
+
+
+def normal_style(url):
+    with LOCAL.open(url + "/speakers", timeout=30) as response:
+        speakers = json.load(response)
+    if not isinstance(speakers, list):
+        raise ValueError("VOICEVOXの話者一覧を読み取れません。")
+    matches = []
+    for voice in speakers:
+        if not isinstance(voice, dict) or voice.get("name") != "ずんだもん":
+            continue
+        if not isinstance(voice.get("styles"), list):
+            continue
+        for style in voice["styles"]:
+            if (isinstance(style, dict) and style.get("name") == "ノーマル"
+                    and style.get("type", "talk") == "talk"
+                    and type(style.get("id")) is int and style["id"] >= 0):
+                matches.append(style["id"])
+    if len(matches) != 1:
+        raise ValueError("VOICEVOXのずんだもん（ノーマル）を特定できません。話者の導入を確認してください。")
+    return matches[0]
+
+
 @contextmanager
 def engine(stop=None):
     """このスクリプト専用のローカルエンジンを起動して、終了時に止める。"""
@@ -102,7 +131,7 @@ def engine(stop=None):
                 time.sleep(0.25)
         else:
             raise TimeoutError("VOICEVOX の起動がタイムアウトしました。")
-        yield url
+        yield EngineURL(url, normal_style(url))
     finally:
         if process.poll() is None:
             process.terminate()
@@ -110,6 +139,9 @@ def engine(stop=None):
 
 
 def synthesize(url, speaker, text, speed):
+    # The chat and pre-recorded quips request Zundamon's standard style as 3.
+    if speaker == 3 and isinstance(url, EngineURL):
+        speaker = url.normal_style
     params = urlencode({"speaker": speaker, "text": text})
     with LOCAL.open(url + "/audio_query?" + params, data=b"", timeout=60) as response:
         query = json.load(response)
@@ -132,12 +164,7 @@ def main():
     clips = {}
     total = 0.0
     with engine() as url:
-        with LOCAL.open(url + "/speakers", timeout=30) as response:
-            speakers = json.load(response)
-        speaker = next(
-            style["id"] for voice in speakers if voice["name"] == "ずんだもん"
-            for style in voice["styles"] if style["name"] == "ノーマル"
-        )
+        speaker = url.normal_style
         print(f"VOICEVOX:ずんだもん（ノーマル {speaker}）")
         for name, (text, speed) in LINES.items():
             data = synthesize(url, speaker, text, speed)

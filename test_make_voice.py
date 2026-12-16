@@ -1,8 +1,10 @@
 """Exercise the private synthesis process and its HTTP client without network access."""
 
 import io
+import json
 import unittest
 from unittest.mock import patch
+import wave
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request
 
@@ -10,6 +12,45 @@ import make_voice
 
 
 URL = "http://127.0.0.1:51000"
+
+
+def audio(samples=b"\x10\x00\xef\xff" * 240):
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setparams((1, 2, 24000, 0, "NONE", ""))
+        wav.writeframes(samples)
+    return buffer.getvalue()
+
+
+def voices(style_id):
+    return [{"name": "別の声", "styles": [{"name": "ノーマル", "id": 3}]},
+            {"name": "ずんだもん", "styles": [{"name": "ノーマル", "type": "talk", "id": style_id},
+                                       {"name": "ノーマル", "type": "sing", "id": 3003}]}]
+
+
+class StyleTests(unittest.TestCase):
+    @patch.object(make_voice.LOCAL, "open")
+    def test_select_style_once_and_use_it_for_query_and_synthesis(self, request):
+        request.side_effect = [io.BytesIO(json.dumps(voices(42)).encode()),
+                               io.BytesIO(b"{}"), io.BytesIO(audio()),
+                               io.BytesIO(b"{}"), io.BytesIO(audio())]
+        url = make_voice.EngineURL(URL, make_voice.normal_style(URL))
+        for speed in (1.09, 1.25):
+            self.assertEqual(make_voice.synthesize(url, 3, "雪だよ", speed), audio())
+        calls = request.call_args_list
+        self.assertEqual(len(calls), 5)
+        self.assertTrue(calls[0].args[0].endswith("/speakers"))
+        for index in (1, 3):
+            self.assertIn("speaker=42&", calls[index].args[0])
+            self.assertTrue(calls[index+1].args[0].full_url.endswith("speaker=42"))
+        self.assertEqual(json.loads(calls[-1].args[0].data)["speedScale"], 1.25)
+
+    @patch.object(make_voice.LOCAL, "open")
+    def test_missing_or_ambiguous_style_never_falls_back_to_other_voice(self, request):
+        for data in ([], voices(None), voices(True), voices(42) * 2, voices(42)[:1]):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, "ずんだもん"):
+                request.return_value = io.BytesIO(json.dumps(data).encode())
+                make_voice.normal_style(URL)
 
 
 class ClientTests(unittest.TestCase):
