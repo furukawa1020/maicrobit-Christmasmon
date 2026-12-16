@@ -9,9 +9,9 @@ import time
 import wave
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.error import URLError
-from urllib.parse import urlencode
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
 OUTPUT = Path(__file__).resolve().parent / "voices"
@@ -31,7 +31,33 @@ LINES = {
     "sleepy": ("おやすみなのだ。", 1.04),
     "magic": ("魔法なのだ！", 1.08),
 }
-LOCAL = build_opener(ProxyHandler({}))
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class LocalEngineClient:
+    """Keep the text in audio_query on the loopback connection, even on redirects."""
+
+    def __init__(self):
+        self.opener = build_opener(ProxyHandler({}), _NoRedirect())
+
+    def open(self, request, **kwargs):
+        address = urlsplit(request.full_url if isinstance(request, Request) else request)
+        if (address.scheme != "http" or address.hostname != "127.0.0.1" or not address.port
+                or address.username is not None):
+            raise ValueError("VOICEVOXの接続先はこのPC内の専用ポートに限ります。")
+        try:
+            return self.opener.open(request, **kwargs)
+        except HTTPError as exc:
+            # Do not keep a response open or include the text-bearing URL in the error.
+            exc.close()
+            raise URLError(f"VOICEVOX の応答エラー（HTTP {exc.code}）") from None
+
+
+LOCAL = LocalEngineClient()
 
 
 @contextmanager
