@@ -227,6 +227,26 @@ class ConvertVoiceTests(unittest.TestCase):
             self.assertEqual(convert_voice(self.wav(np.int16, last_frame + 1)), b"")
             resample.assert_not_called()
 
+    def test_excess_digital_silence_can_fit_a_reply_on_the_board(self):
+        limit = (96 * 1024 - 256) * 384 // 125
+        samples = np.zeros(limit + 4000, dtype=np.int16)
+        samples[3200:3300] = 16000
+        samples[-4500:-4400] = -16000
+        raw = io.BytesIO()
+        wavfile.write(raw, 24000, samples)
+        expected = io.BytesIO()
+        wavfile.write(expected, 24000, samples[2000:-2000])
+        pcm = convert_voice(raw.getvalue())
+        self.assertEqual(len(pcm), 96 * 1024)
+        self.assertEqual(pcm, convert_voice(expected.getvalue()))
+
+    def test_quiet_edges_and_internal_pauses_are_never_trimmed(self):
+        samples = np.zeros(310000, dtype=np.int16)
+        samples[0] = samples[-1] = 1
+        raw = io.BytesIO()
+        wavfile.write(raw, 24000, samples)
+        self.assertEqual(convert_voice(raw.getvalue()), b"")
+
     def test_waveform_edges_meet_ramps_without_a_jump(self):
         for length in (1, 64, 2400):
             with self.subTest(length=length):

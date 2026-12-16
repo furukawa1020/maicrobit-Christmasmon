@@ -128,9 +128,19 @@ def convert_voice(wav):
         raise ValueError("16ビット符号付きPCMのWAVが必要です")
     if not data.size:
         raise ValueError("WAVに音声データがありません")
-    samples = (data.size * 125 + 383) // 384
-    if samples + 2 * RAMP_SAMPLES > VOICE_BLOCKS * 1024:
-        return b""
+    capacity = (VOICE_BLOCKS * 1024 - 2 * RAMP_SAMPLES) * 384 // 125
+    if data.size > capacity:
+        # Only remove excess digital silence, never a quiet consonant or a pause.
+        # Preserve VOICEVOX's 50 ms pre-roll and 100 ms post-roll if present.
+        leading = int(np.argmax(data != 0))
+        if data[leading] == 0:
+            return b""
+        trailing = int(np.argmax(data[::-1] != 0))
+        excess = data.size - capacity
+        left = min(excess, max(0, leading - 1200))
+        if excess - left > max(0, trailing - 2400):
+            return b""
+        data = data[left:left+capacity]
     from scipy import signal
     x = signal.resample_poly(data.astype(float) / 32768, 125, 384)
     x = signal.sosfilt(signal.butter(2, 235, "high", fs=7812.5, output="sos"), x)
