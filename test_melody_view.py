@@ -570,6 +570,18 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(menu.entrycget("20ms 長く", "state"), "disabled")
         self.assertEqual(view.arrangement()[0].end, 40)
 
+    def test_duplicate_can_be_edited_and_exported_independently(self):
+        self.finish_song([(0, 3, 60), (5, 8, 64)])
+        self.click_note(0)
+        self.click_note(1, extend=True)
+        view = self.view
+        menu = view.edit_menu.menu
+        menu.invoke("選択区間を直後に複製")
+        menu.invoke("半音上げる")
+        self.assertEqual(view.selection(), (2, 3))
+        view.clear_selection(None)
+        self.assertEqual([n.key for n in view.arrangement()], [60, 64, 61, 65])
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

@@ -4,7 +4,7 @@ import unittest
 
 from score_scales import Scale, SCALES, suggest
 
-from score_editor import (Editor, earlier, later, lengthen, lower_note, make_rest,
+from score_editor import (Editor, duplicate, earlier, later, lengthen, lower_note, make_rest,
                           merge_notes, raise_note, shorten, split_note)
 
 
@@ -115,6 +115,16 @@ class EditTests(unittest.TestCase):
         self.editor.reset([(249, 1, 65)])
         self.assertIsNone(self.editor.apply(lengthen, (0, 0)))
         self.assertIsNone(self.editor.apply(shorten, (0, 0)))
+
+    def test_duplicate_shifts_tail_and_preserves_gaps(self):
+        self.assertEqual(self.editor.apply(duplicate, (0, 1)), (2, 3))
+        self.assertEqual(self.editor.notes, ((1, 4, 60), (8, 11, 63), (19, 4, 60),
+                                             (26, 11, 63), (37, 8, 67)))
+        self.assertEqual(self.editor.restore(False), (0, 1))
+        self.editor.reset([(10, 5, 60), (240, 5, 62)])
+        self.assertEqual(self.editor.apply(duplicate, (0, 0)), (1, 1))
+        self.assertEqual(self.editor.notes[-1], (245, 5, 62))
+        self.assertIsNone(self.editor.apply(duplicate, (0, 0)))
 
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))

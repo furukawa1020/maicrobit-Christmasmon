@@ -88,6 +88,15 @@ def shorten(notes, first, last):
     return resize(notes, first, last, -1)
 
 
+def duplicate(notes, first, last):
+    length = sum(notes[last][:2]) - notes[first][0]
+    if sum(notes[-1][:2]) + length > FRAMES:
+        return
+    # Shift both the copied phrase and the following material by one phrase.
+    tail = tuple((a+length, duration, key) for a, duration, key in notes[first:])
+    return notes[:last+1] + tail, (last+1, last+1+last-first)
+
+
 class Editor:
     def __init__(self):
         self.reset()
@@ -159,6 +168,7 @@ class EditMenu(tk.Menubutton):
             ("中央で二音に分ける", "", split_note),
             ("つないで一音にする", "", merge_notes),
             ("休符にする", "Delete", make_rest),
+            ("選択区間を直後に複製", "", duplicate),
         )
         for label, key, operation in self.actions:
             self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
