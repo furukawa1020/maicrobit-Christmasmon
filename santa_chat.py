@@ -596,6 +596,16 @@ class Chat:
     def update(self, frame):
         now = time.monotonic()
         prev = self.frame
+        # Firmware increments the 16-bit sample counter every 20 ms, even
+        # when the USB transmitter is busy. PC scheduling delays alone
+        # don't mean we lost audio. Allow normal counter wraparound.
+        if prev and ((frame.seq - prev.seq) & 0xffff) > 33:
+            self.phrases.reset()
+            if self.manual_audio is not None:
+                self.end_listen()
+                self.listen_until = 0
+                self.auto_listen_after = now + .48
+                self.emit("info", "USBの音が途切れたため録音を破棄しました。F8でもう一度話してね。")
         self.frame = frame
         self.last_seen = now
         if self.sensor_game and (frame.tune or self.tune_pending or frame.playing):
