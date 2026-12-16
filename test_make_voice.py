@@ -3,8 +3,10 @@
 import io
 from http.client import IncompleteRead
 import json
+import subprocess
+from threading import Event
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 import wave
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request
@@ -76,6 +78,52 @@ class VoiceTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "最後まで"):
             make_voice.synthesize(URL, 3, "雪", 1.0)
         self.assertTrue(failed.closed)
+
+
+class LifecycleTests(unittest.TestCase):
+    def setUp(self):
+        overrides = [patch.dict("os.environ", LOCALAPPDATA="mock"),
+                     patch("make_voice.Path.is_file", return_value=True),
+                     patch("make_voice.socket.socket"), patch("make_voice.subprocess.Popen"),
+                     patch.object(make_voice.LOCAL, "open"), patch("make_voice.Thread")]
+        for item in overrides:
+            self.addCleanup(item.stop)
+        _, _, sock, self.popen, self.request, self.thread = [item.start() for item in overrides]
+        sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 51000)
+        self.child = self.popen.return_value
+        self.child.poll.return_value = None
+        self.request.side_effect = [io.BytesIO(b'"mock"'), io.BytesIO(json.dumps(voices(42)).encode())]
+
+    def test_no_start_after_stop(self):
+        stop = Event()
+        stop.set()
+        with self.assertRaises(InterruptedError), make_voice.engine(stop):
+            self.fail("cancelled")
+        self.popen.assert_not_called()
+
+    def test_watcher_and_context_stop_only_once(self):
+        stop = Event()
+        with make_voice.engine(stop) as endpoint:
+            self.assertEqual(endpoint.normal_style, 42)
+            stop.set()
+            self.thread.call_args.kwargs["target"]()
+        self.child.terminate.assert_called_once_with()
+        self.child.wait.assert_called_once_with(timeout=3)
+        self.child.kill.assert_not_called()
+
+    def test_watcher_start_failure_does_not_orphan_engine(self):
+        self.thread.return_value.start.side_effect = RuntimeError("thread")
+        with self.assertRaisesRegex(RuntimeError, "thread"), make_voice.engine(Event()):
+            self.fail("failed watcher")
+        self.child.terminate.assert_called_once()
+        self.child.wait.assert_called_once_with(timeout=3)
+
+    def test_bounded_wait_for_unresponsive_child(self):
+        self.child.wait.side_effect = [subprocess.TimeoutExpired("engine", 3), 0]
+        with make_voice.engine():
+            pass
+        self.child.kill.assert_called_once()
+        self.assertEqual(self.child.wait.call_args_list, [call(timeout=3), call(timeout=2)])
 
 
 class ClientTests(unittest.TestCase):
