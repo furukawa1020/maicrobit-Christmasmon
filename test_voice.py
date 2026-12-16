@@ -38,3 +38,21 @@ class VoiceTests(unittest.TestCase):
         self.request.assert_not_called()
         for text in ("明るさは二十十以上？", "温度は三点二十度以上？", "一昨日は何度？"):
             self.assertEqual(self.bot.reply(text, context), "雑談なのだ。")
+
+    def test_sensor_ranges_handle_both_boundaries_units_and_missing_data(self):
+        context = "チップ温度は-3度。明るさは120/255。振られた回数は10回。"
+        for phrase, expected in [
+            ("明るさが80から120の間？", "範囲内"),
+            ("明るさは八十以上百二十未満ですか", "範囲外"),
+            ("チップの温度はマイナス三度以上0度以下？", "範囲内"),
+            ("振った回数は10回から10回まで？", "範囲内"),
+            ("明るさは４０％以上５０％以下？", "範囲内"),
+            ("明るさは120以上120未満？", "空っぽ"),
+            ("温度は20度から10度の間？", "小さい方"),
+            ("温度は20度から30回の間？", "単位"),
+            ("磁場は25から80の間？", "測れない"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(expected, self.bot.reply(phrase, context))
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("明るさを80から120に変えて", context), "雑談なのだ。")

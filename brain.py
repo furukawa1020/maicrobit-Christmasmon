@@ -12,7 +12,7 @@ from time import monotonic
 from spoken_input import tidy_call
 from santa_skills import ChristmasStory, minutes_until, nickname_reply, share_reply, wish_reply
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
-                         sample_reply, sensor_numbers, threshold_reply)
+                         range_reply, sample_reply, sensor_numbers, threshold_reply)
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -75,7 +75,7 @@ def _sensor_reply(key, context):
 
 
 def _measurement(key, context):
-    answer = pair_reply(key, context) or light_percent_reply(key, context)
+    answer = pair_reply(key, context) or range_reply(key, context) or light_percent_reply(key, context)
     if answer:
         return answer
     readings = (
