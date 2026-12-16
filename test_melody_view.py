@@ -582,6 +582,16 @@ class ViewerTests(unittest.TestCase):
         view.clear_selection(None)
         self.assertEqual([n.key for n in view.arrangement()], [60, 64, 61, 65])
 
+    def test_octave_suggestion_reports_count_and_is_reversible(self):
+        self.finish_song([(0, 8, 60), (8, 10, 72), (19, 4, 61)])
+        view = self.view
+        menu = view.edit_menu.menu
+        menu.invoke("オクターブ飛びを補正（1音）")
+        self.assertEqual([n.key for n in view.arrangement()], [60, 60, 61])
+        self.assertEqual(menu.entrycget("オクターブ飛びを補正（0音）", "state"), "disabled")
+        view.restore(False)
+        self.assertEqual(view.arrangement()[1].key, 72)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

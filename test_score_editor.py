@@ -4,7 +4,7 @@ import unittest
 
 from score_scales import Scale, SCALES, suggest
 
-from score_editor import (Editor, duplicate, earlier, later, lengthen, lower_note, make_rest,
+from score_editor import (Editor, correct_octaves, duplicate, earlier, later, lengthen, lower_note, make_rest,
                           merge_notes, raise_note, shorten, split_note)
 
 
@@ -125,6 +125,17 @@ class EditTests(unittest.TestCase):
         self.assertEqual(self.editor.apply(duplicate, (0, 0)), (1, 1))
         self.assertEqual(self.editor.notes[-1], (245, 5, 62))
         self.assertIsNone(self.editor.apply(duplicate, (0, 0)))
+
+    def test_octave_outliers_only_with_supporting_neighbors(self):
+        self.editor.reset([(i*5, 4, key) for i, key in enumerate([60, 73, 62, 62, 49, 60])])
+        self.editor.apply(correct_octaves, None, all_if_empty=True)
+        self.assertEqual([n[2] for n in self.editor.notes], [60, 61, 62, 62, 61, 60])
+        self.editor.restore(False)
+        self.editor.apply(correct_octaves, (1, 1))
+        self.assertEqual([n[2] for n in self.editor.notes], [60, 61, 62, 62, 49, 60])
+        for keys in ([72, 60, 60], [60, 72, 72, 60], [60, 72, 60, 72], [60, 67, 60]):
+            self.editor.reset([(i*5, 4, key) for i, key in enumerate(keys)])
+            self.assertIsNone(self.editor.apply(correct_octaves, None, all_if_empty=True))
 
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))

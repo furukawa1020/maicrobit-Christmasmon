@@ -97,6 +97,30 @@ def duplicate(notes, first, last):
     return notes[:last+1] + tail, (last+1, last+1+last-first)
 
 
+def octave_candidates(notes):
+    candidates = {}
+    for i in range(1, len(notes)-1):
+        left, middle, right = (note[2] for note in notes[i-1:i+2])
+        if abs(left-right) > 3:
+            continue
+        proposed = middle + (12 if middle < left else -12)
+        if 12 <= proposed <= 115 and max(abs(proposed-left), abs(proposed-right)) <= 3:
+            candidates[i] = proposed
+    # An alternating octave figure has no clear "correct" register.
+    return {i: key for i, key in candidates.items() if i-1 not in candidates and i+1 not in candidates}
+
+
+def correct_octaves(notes, first, last):
+    candidates = octave_candidates(notes)
+    updated = list(notes)
+    for i, key in candidates.items():
+        if first <= i <= last:
+            start, duration, _ = notes[i]
+            updated[i] = (start, duration, key)
+    if tuple(updated) != notes:
+        return tuple(updated), (first, last)
+
+
 class Editor:
     def __init__(self):
         self.reset()
@@ -173,6 +197,8 @@ class EditMenu(tk.Menubutton):
         for label, key, operation in self.actions:
             self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
 
+        self.octaves = self.menu.index("end") + 1
+        self.menu.add_command(label="オクターブ補正", command=lambda: edit(correct_octaves, all_if_empty=True))
         self.last_state = None
         self.scales = tk.Menu(self.menu, tearoff=False)
         self.menu.add_cascade(label="音階に合わせる", menu=self.scales)
@@ -195,6 +221,10 @@ class EditMenu(tk.Menubutton):
         if self.last_state == state:
             return
         self.last_state = state
+        first, last = selection or (0, len(editor.notes)-1)
+        count = sum(first <= index <= last for index in octave_candidates(editor.notes))
+        self.menu.entryconfigure(self.octaves, label=f"オクターブ飛びを補正（{count}音）",
+                                 state="normal" if count else "disabled")
         self.suggested = suggest(editor.notes)
         scope = "選択区間" if selection else "曲全体"
         self.scales.entryconfigure(0, label=f"{scope}を候補の {self.suggested.label} に合わせる")
