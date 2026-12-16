@@ -196,6 +196,29 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(c.sensor_game)
         self.assertTrue(c.jobs.empty())
 
+    def test_sensitivity_applies_to_onset_with_or_without_model(self):
+        p = self.chat.phrases
+        for model in (None, Mock()):
+            p.detector = model
+            if model:
+                model.feed.return_value = .35
+            for profile, level, expected in ((0, 125, False), (1, 125, True), (2, 200, False)):
+                p.reset()
+                self.assertEqual(p.sensitivity, profile)
+                for _ in range(8):
+                    p.feed(receive(wire(level)))
+                self.assertEqual(bool(p.words), expected)
+                previous = bytes(p.words)
+                self.do("sensitivity")
+                self.assertEqual(bytes(p.words), previous)
+                if model and profile == 1:
+                    model.feed.return_value = .20
+        self.do("listen")
+        lead = bytes(self.chat.manual_audio)
+        self.chat.update(self.frame)
+        self.do("sensitivity")
+        self.assertEqual(self.chat.manual_audio, lead + self.frame.audio)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

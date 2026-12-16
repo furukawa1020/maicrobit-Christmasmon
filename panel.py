@@ -83,6 +83,7 @@ class _Panel:
         self.push_to_talk = False
         root.bind("<Control-KeyPress-F8>", self.hold_press)
         root.bind("<F7>", lambda _: self.commands.put(("replay_reply", None)))
+        root.bind("<F6>", lambda _: self.commands.put(("sensitivity", None)))
         root.bind("<KeyPress-F8>", self.listen_press)
         root.bind("<KeyRelease-F8>", self.listen_release)
         root.bind("<Escape>", lambda _: self.commands.put(("cancel_listen", None)), add="+")

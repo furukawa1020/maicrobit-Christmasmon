@@ -36,6 +36,7 @@ class Phrases:
 
     def __init__(self, detector=None):
         self.detector = detector
+        self.sensitivity = 0
         self.reset()
 
     def reset(self):
@@ -57,9 +58,15 @@ class Phrases:
         # installations without Silero and for deliberate close-up calls.
         floor = max(60, (frame.threshold - 70) / 3)
         loud = frame.level > max(105, floor * 1.55)
+        # Change only the onset. Once started, don't cut off quiet endings.
+        profile = self.sensitivity if not self.words else 0
+        if profile == 1:
+            loud = frame.level > max(80, floor * 1.25)
+        elif profile == 2:
+            loud = frame.level > max(170, floor * 2.35)
         if self.detector is not None:
             prob = self.detector.feed(frame.audio)
-            onset = .30 if listening else .46
+            onset = (.30 if listening else .46) + (0, -.13, .16)[profile]
             if self.words:
                 # On this mic Silero can stay above .9 long after a loud
                 # voice has dropped back to the room's noise floor. Once we
@@ -72,7 +79,8 @@ class Phrases:
                 if self.strong < 5:
                     loud = loud or prob >= .20  # keep quiet speech intact
             else:
-                loud = prob >= onset or (loud and prob >= (.08 if listening else .14))
+                assisted = (.08 if listening else .14) + (0, -.03, .13)[profile]
+                loud = prob >= onset or (loud and prob >= assisted)
         if not self.words:
             self.pre.append(frame.audio)
             self.active = self.active + 1 if loud else max(0, self.active - 1)
@@ -529,6 +537,10 @@ class Chat:
                     self.make_room(1.1)
             if key == "listen":
                 self.start_listen()
+            if key == "sensitivity":
+                self.phrases.sensitivity = (self.phrases.sensitivity + 1) % 3
+                name = ("標準", "小声向け", "騒音向け")[self.phrases.sensitivity]
+                self.emit("info", f"自動聞き取りの感度を「{name}」にしました。F6で切り替えます。")
             if key == "toggle_manual":
                 self.manual_only = not self.manual_only
                 self.phrases.reset()
@@ -680,7 +692,8 @@ class Chat:
         except Exception as exc:
             if self.phrases.detector is None:
                 raise
-            self.phrases = Phrases()
+            self.phrases.detector = None
+            self.phrases.reset()
             self.emit("info", f"音量での声の検出に切り替えました。{exc}")
             return
         if audio:
