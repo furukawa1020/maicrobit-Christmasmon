@@ -4,7 +4,7 @@ import unittest
 
 from score_scales import Scale, SCALES, suggest
 
-from score_editor import Editor, lower_note, make_rest, merge_notes, raise_note, split_note
+from score_editor import Editor, earlier, later, lower_note, make_rest, merge_notes, raise_note, split_note
 
 
 class EditTests(unittest.TestCase):
@@ -94,6 +94,15 @@ class EditTests(unittest.TestCase):
         self.assertEqual(self.editor.restore(False), (1, 2))
         self.assertEqual(self.editor.insert(0, 61, None), (0, 0))
         self.assertEqual(self.editor.notes[0], (0, 1, 61))
+
+    def test_move_checks_both_neighbors_and_score_ends(self):
+        self.assertIsNone(self.editor.apply(later, (1, 1)))
+        self.assertIsNone(self.editor.apply(earlier, (2, 2)))
+        self.assertEqual(self.editor.apply(earlier, (0, 1)), (0, 1))
+        self.assertEqual(self.editor.notes[:2], ((0, 4, 60), (7, 11, 63)))
+        self.assertIsNone(self.editor.apply(earlier, (0, 1)))
+        self.editor.reset([(235, 15, 60)])
+        self.assertIsNone(self.editor.apply(later, (0, 0)))
 
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))
