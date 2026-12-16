@@ -32,6 +32,19 @@ class Repertoire:
     def __init__(self):
         self.last = None
 
+    def describe(self, text):
+        key = unicodedata.normalize("NFKC", text)
+        key = re.sub(r"[\s、。!?！.,♪]", "", key)
+        key = re.sub(r"^(?:ねえ)?(?:サンタもん|さんたもん)?", "", key)
+        if re.fullmatch(r"(?:(?:何|なに|どんな歌|どんな曲)(?:が|を)?(?:歌|うた)える(?:の)?"
+                        r"|(?:歌える曲|歌える歌|持ち歌|曲の一覧)(?:は|を?教えて)?)", key):
+            return f"『{SPARK.title}』と『{BELLS.title}』を歌えるのだ！"
+        if re.fullmatch(r"(?:今|さっき|直前)の(?:曲|歌)(?:の(?:名前|題名|タイトル|曲名))?"
+                        r"(?:は|って|を教えて|は何|って何|はなに|ってなに)?", key):
+            if self.last:
+                return f"さっきの曲は『{self.last.title}』なのだ！"
+            return "まだ歌ってないのだ。「歌って」って頼んでね！"
+
     def choose(self, text):
         key = unicodedata.normalize("NFKC", text).lower()
         key = re.sub(r"[\s、。!?！？,.…〜～♪「」『』ー]+", "", key)
