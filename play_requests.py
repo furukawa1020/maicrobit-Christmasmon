@@ -13,6 +13,22 @@ class TimedPause:
 
 
 @dataclass(frozen=True)
+class ReplySpeed:
+    label: str
+    scale: float
+
+
+def speed_request(text):
+    key = request_key(text)
+    if re.fullmatch(r"(?:もう少し|もっと)?(?:ゆっくり|遅く)(?:話して|しゃべって|喋って)(?:ね|ください)?", key):
+        return ReplySpeed("ゆっくり", .88)
+    if re.fullmatch(r"(?:もう少し|もっと)?(?:速く|早く|早口で)(?:話して|しゃべって|喋って)(?:ね|ください)?", key):
+        return ReplySpeed("速め", 1.3)
+    if re.fullmatch(r"(?:話す速さ|話速|返事の速さ)を?(?:普通|標準|元)に(?:戻して|して)(?:ね|ください)?", key):
+        return ReplySpeed("標準", 1.09)
+
+
+@dataclass(frozen=True)
 class SpeechPause:
     frames: int
 
