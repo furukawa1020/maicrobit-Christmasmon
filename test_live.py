@@ -325,6 +325,24 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(result[-1])
         brain.reply.assert_not_called()
 
+    def test_lyric_preview_never_plays_audio_or_replaces_encore(self):
+        from carols import BELLS, SPARK, Repertoire
+
+        songs = Repertoire()
+        self.assertIn("曲名", songs.lyrics_preview("歌詞だけ見せて"))
+        songs.choose("ジングルベル")
+        self.assertIn(SPARK.lyrics, songs.lyrics_preview("スパークガレージの星の歌詞を表示して"))
+        self.assertIn(BELLS.lyrics, songs.lyrics_preview("さっきの歌の歌詞を見せて"))
+        self.assertIs(songs.choose("アンコール"), BELLS)
+        self.assertIsNone(songs.lyrics_preview("ジングルベルの歌詞は見せないで"))
+        c = self.chat
+        c.request("サンタもん、ジングルベルの歌詞だけ見せて")
+        result, synth, brain = self.process()
+        self.assertEqual(result[1:], (None, None, None))
+        self.assertTrue(any(BELLS.lyrics in text for key, text in c.events.queue if key == "santa"))
+        synth.assert_not_called()
+        brain.reply.assert_not_called()
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
