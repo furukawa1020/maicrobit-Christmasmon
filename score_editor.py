@@ -6,6 +6,9 @@ import tkinter as tk
 from score_scales import SCALES, suggest
 
 
+FRAMES = 250
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -75,6 +78,24 @@ class Editor:
         previous = selection or (None, None)
         if selection is None:
             result = result[0], previous
+        return self.record(previous, result)
+
+    def insert(self, frame, key, selection):
+        if not 0 <= frame < FRAMES or not 12 <= key <= 115:
+            return
+        index = 0
+        for start, duration, _ in self.notes:
+            if start > frame:
+                break
+            if frame < start + duration:
+                return
+            index += 1
+        limit = self.notes[index][0] if index < len(self.notes) else FRAMES
+        note = (frame, min(10, limit-frame), key)
+        notes = self.notes[:index] + (note,) + self.notes[index:]
+        return self.record(selection or (None, None), (notes, (index, index)))
+
+    def record(self, previous, result):
         self.undo.append(((self.notes, previous), result))
         self.redo.clear()
         self.notes, selected = result

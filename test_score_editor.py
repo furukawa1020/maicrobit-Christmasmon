@@ -85,6 +85,16 @@ class EditTests(unittest.TestCase):
         self.assertEqual(self.editor.restore(False), (None, None))
         self.assertFalse(self.editor.modified)
 
+    def test_insert_bounds_overlap_end_and_history(self):
+        for frame, key in ((-1, 60), (250, 60), (0, 11), (2, 80), (1, 60), (8, 116)):
+            self.assertIsNone(self.editor.insert(frame, key, None))
+        self.assertFalse(self.editor.undo)
+        self.assertEqual(self.editor.insert(249, 65, (1, 2)), (3, 3))
+        self.assertEqual(self.editor.notes[-1], (249, 1, 65))
+        self.assertEqual(self.editor.restore(False), (1, 2))
+        self.assertEqual(self.editor.insert(0, 61, None), (0, 0))
+        self.assertEqual(self.editor.notes[0], (0, 1, 61))
+
     def test_shift_selected_region_and_restore(self):
         self.assertIsNone(self.editor.apply(raise_note, None))
         self.assertEqual(self.editor.apply(lower_note, (1, 2)), (1, 2))

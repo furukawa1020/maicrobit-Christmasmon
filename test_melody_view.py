@@ -529,6 +529,22 @@ class ViewerTests(unittest.TestCase):
             dialog.assert_called_once()
             encode.assert_not_called()
 
+    def test_insert_from_piano_roll_position(self):
+        self.finish_song([(0, 6, 60), (19, 3, 66)])
+        view = self.view
+        self.assertTrue(view.sheet.bind("<Control-Button-1>"))
+        left, right, top, _, high, row = view.staff
+        event = SimpleNamespace(x=left+(right-left)*14.5/250, y=top+(high-62+.5)*row)
+        view.insert_note(event)
+        self.assertEqual(view.selection(), (1, 1))
+        self.assertEqual(view.displayed_notes()[1], (14, 5, 62))
+        view.insert_note(event)
+        view.insert_note(SimpleNamespace(x=0, y=0))
+        view.restore(False)
+        self.assertIsNone(view.selection())
+        self.assertEqual(len(view.displayed_notes()), 2)
+        self.assertTrue(self.commands.empty())
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
