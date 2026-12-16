@@ -13,6 +13,18 @@ class TimedPause:
 
 
 @dataclass(frozen=True)
+class SpeechPause:
+    frames: int
+
+
+def speech_pause_request(text):
+    match = re.fullmatch(r"(?:聞き取り|聞きとり)の?待ち時間を?(短め?|長め?|短く|長く|標準|元)"
+                         r"に?(?:して|戻して)(?:ね|ください)?", request_key(text))
+    if match:
+        return SpeechPause({"短": 25, "長": 80}.get(match[1][0], 45))
+
+
+@dataclass(frozen=True)
 class AutoSelection:
     mode: str
 

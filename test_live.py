@@ -219,6 +219,23 @@ class LiveTests(unittest.TestCase):
         self.do("sensitivity")
         self.assertEqual(self.chat.manual_audio, lead + self.frame.audio)
 
+    def test_pause_settings_preserve_recording_limit(self):
+        from play_requests import speech_pause_request
+
+        c, p = self.chat, self.chat.phrases
+        self.assertIsNone(speech_pause_request("聞き取りの待ち時間を長くしないで"))
+        voice = receive(wire(850))
+        for command, frames in (("長くして", 80), ("短めにして", 25), ("元に戻して", 45)):
+            c.speak(None, None, speech_pause_request("聞き取りの待ち時間を" + command))
+            for _ in range(12):
+                p.feed(voice)
+            for _ in range(frames - 1):
+                self.assertIsNone(p.feed(self.frame))
+            self.assertEqual(len(p.feed(self.frame)), 160 * (12 + frames))
+        for _ in range(499):
+            self.assertIsNone(p.feed(voice))
+        self.assertEqual(len(p.feed(voice)), 80000)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
