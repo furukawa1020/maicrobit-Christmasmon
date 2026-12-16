@@ -206,6 +206,21 @@ class HearingTests(unittest.TestCase):
                 hum[2392:2408] = 30000
                 self.assertIsNone(_prepare(encode(hum)))
 
+    def test_short_vowel_passes_but_not_a_tap_or_burst_of_noise(self):
+        audio = np.zeros(16000)
+        for duration in (640, 800):
+            t = np.arange(duration) / 8000
+            voice = 600 * np.sin(2 * np.pi * (160 * t + 80 * t * t))
+            audio[6400:6400+duration] = voice
+            decoded = _prepare(encode(audio))
+            self.assertIsNotNone(decoded)
+            self.assertGreater(np.max(np.abs(decoded)), .7)
+            audio[6400:6400+duration] = np.random.default_rng(1).normal(0, 800, duration)
+            self.assertIsNone(_prepare(encode(audio)))
+            audio.fill(0)
+        audio[6390:6410] = 32000
+        self.assertIsNone(_prepare(encode(audio)))
+
     def test_silence_steady_noise_and_clicks(self):
         self.assertIsNone(_prepare(bytes([255]) * 64000))
         samples = np.random.default_rng(42).normal(0, 365, 64000)
