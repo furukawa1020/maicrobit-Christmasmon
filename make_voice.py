@@ -11,6 +11,7 @@ import time
 import wave
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Event, Lock, Thread
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -94,6 +95,8 @@ def normal_style(url):
 @contextmanager
 def engine(stop=None):
     """このスクリプト専用のローカルエンジンを起動して、終了時に止める。"""
+    if stop is not None and stop.is_set():
+        raise InterruptedError("終了要求のため音声エンジンを起動しません。")
     default = Path(os.environ["LOCALAPPDATA"]) / "Programs/VOICEVOX/vv-engine/run.exe"
     exe = Path(os.environ.get("VOICEVOX_ENGINE_EXE", default)).resolve()
     if not exe.is_file():
@@ -105,24 +108,38 @@ def engine(stop=None):
     process = subprocess.Popen(
         [str(exe), "--host", "127.0.0.1", "--port", str(port), "--disable_mutable_api"],
         cwd=exe.parent,
-        creationflags=subprocess.CREATE_NO_WINDOW,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    if stop is not None:
-        # The AI worker may be waiting for an answer when the window closes.
-        # Stop only the private engine created above, even during that wait.
-        from threading import Thread
-        def watch_window():
-            while process.poll() is None:
-                if stop.wait(.1):
-                    if process.poll() is None:
-                        process.terminate()
-                    break
-        Thread(target=watch_window, daemon=True).start()
+    lock = Lock()
+    finished = Event()
+
+    def terminate():
+        # The watcher and ExitStack teardown may run at the same time.
+        with lock:
+            if finished.is_set():
+                return
+            finished.set()
+            if process.poll() is None:
+                try:
+                    process.terminate()
+                except ProcessLookupError:
+                    pass  # The engine exited between poll and terminate.
+
+    def watch_window():
+        while not finished.is_set():
+            if stop.wait(.1):
+                terminate()
+                return
+
     try:
+        if stop is not None:
+            Thread(target=watch_window, daemon=True).start()
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
+            if stop is not None and stop.is_set():
+                raise InterruptedError("音声エンジンの起動を中断しました。")
             if process.poll() is not None:
                 raise RuntimeError(f"VOICEVOX が起動できませんでした。終了コード {process.returncode}")
             try:
@@ -133,11 +150,21 @@ def engine(stop=None):
                 time.sleep(0.25)
         else:
             raise TimeoutError("VOICEVOX の起動がタイムアウトしました。")
-        yield EngineURL(url, normal_style(url))
+        endpoint = EngineURL(url, normal_style(url))
+        if stop is not None and stop.is_set():
+            raise InterruptedError("音声エンジンの起動を中断しました。")
+        yield endpoint
     finally:
-        if process.poll() is None:
-            process.terminate()
-            process.wait()
+        terminate()
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            if process.poll() is None:
+                process.kill()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired as exc:
+                raise TimeoutError("専用VOICEVOXの終了を確認できませんでした。") from exc
 
 
 def checked_voice(data):
