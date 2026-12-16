@@ -56,3 +56,18 @@ class VoiceTests(unittest.TestCase):
                 self.assertIn(expected, self.bot.reply(phrase, context))
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("明るさを80から120に変えて", context), "雑談なのだ。")
+
+    def test_change_people_or_quantity_only_in_a_distribution_conversation(self):
+        say = self.bot.reply
+        self.assertIn("ひとり4枚ずつ", say("クッキーを12枚、3人で分けると？"))
+        self.assertIn("2枚ずつ。2枚余る", say("じゃあ、五人なら？"))
+        self.assertIn("4枚ずつ。ぴったり", say("20枚だったら？"))
+        self.assertIn("0人には", say("0人の場合は？"))
+        self.assertIn("2枚ずつ。4枚余る", say("では8人だと？"))
+        self.request.assert_not_called()
+        self.assertEqual(say("2袋なら？"), "雑談なのだ。")
+        self.assertEqual(say("5人なら？"), "雑談なのだ。")
+        for event in (self.bot.clear, lambda: say("ありがとう"), lambda: self.bot.remember("質問", "返事")):
+            say("プレゼントを20個、4人で分けて")
+            event()
+            self.assertEqual(say("6人なら？"), "雑談なのだ。")
