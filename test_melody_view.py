@@ -717,6 +717,34 @@ class ViewerTests(unittest.TestCase):
         view.practice.toggle.invoke()
         self.assertFalse(view.sheet.find_withtag("reference"))
 
+    @patch("score_player.MidiPort")
+    def test_practice_best_and_change_ignore_preview_and_replay(self, port):
+        song = [(0, 10, 60), (15, 10, 62)]
+        data = self.finish_song(song)
+        view = self.view
+        practice = view.practice
+        practice.toggle.invoke()
+        listening = dict(data, tune=dict(phase=1, notes=[], frame=0))
+        def sing(notes):
+            self.panel.update_board(listening)
+            tune = dict(phase=2, notes=notes, shift=0, frame=0)
+            self.panel.update_board(dict(data, tune=tune))
+            self.panel.update_board(data)
+
+        sing([(0, 10, 60), (15, 10, 63)])
+        self.assertIn("練習 1回", practice.status["text"])
+        self.assertNotIn("前回比", practice.status["text"])
+        sing(song)
+        self.finish_song(song)  # replay without a new recording
+        view.preview.invoke()
+        view.stop.invoke()
+        self.assertIn("練習 2回", practice.status["text"])
+        self.assertIn("音程ベスト 100%", practice.status["text"])
+        self.assertIn("前回比 +25 ポイント", practice.status["text"])
+        practice.toggle.invoke()
+        self.assertNotIn("ベスト", practice.status["text"])
+        self.assertEqual(practice.history.count, 0)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)

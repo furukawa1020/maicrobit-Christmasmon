@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from score import accompaniment, arrange, delta, events, midi_file, midi_parts, Note, original, phrase
 from score_player import MidiPort, Preview, with_click
-from score_practice import overlay, pitch_hint, pitch_match, rhythm_feedback
+from score_practice import PracticeHistory, overlay, pitch_hint, pitch_match, rhythm_feedback
 
 
 class FileTests(unittest.TestCase):
@@ -338,6 +338,20 @@ class AccompanimentTests(unittest.TestCase):
 
 
 class PracticeTests(unittest.TestCase):
+    def test_history_counts_only_complete_attempts_with_intervals(self):
+        history = PracticeHistory()
+        song = self.tune([60, 62, 64])
+        for phases, score in (((2, 0), song), ((1, 0), song), ((1, 3, 0), song), ((1, 2, 0), song[:1])):
+            for phase in phases:
+                history.observe(phase, song, score)
+        self.assertEqual(history.summary(), "")
+        for attempt in (song, self.tune([60, 62, 65])):
+            for phase in (1, 1, 2, 2, 0, 0, 2, 0):
+                history.observe(phase, song, attempt)
+        self.assertEqual(history.count, 2)
+        self.assertEqual(history.best, 100)
+        self.assertEqual(history.difference, pitch_match(song, attempt)-100)
+
     def test_overlay_scales_gaps_and_key_despite_an_outlier(self):
         song = original([(4, 6, 60), (11, 4, 62), (19, 5, 64)])
         attempt = original([(2, 12, 65), (17, 7, 63), (32, 10, 69)])

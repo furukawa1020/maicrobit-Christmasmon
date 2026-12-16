@@ -91,12 +91,44 @@ def rhythm_feedback(reference, attempt):
     return f"リズム {score}%　{index}音目の{edge}が{abs(delay)}ms{timing}"
 
 
+class PracticeHistory:
+    """Accumulate only completed attempts, never a replay of a previous take."""
+
+    def __init__(self):
+        self.count = self.best = 0
+        self.previous = self.difference = None
+        self.pending = 0
+
+    def observe(self, phase, reference, score):
+        if phase == 1:
+            self.pending = 1
+        elif phase == 2 and self.pending == 1:
+            self.pending = 2
+        elif phase in (0, 3):
+            if phase == 0 and self.pending == 2:
+                match = pitch_match(reference, score)
+                if match is not None:
+                    self.count += 1
+                    self.best = max(self.best, match)
+                    if self.previous is not None:
+                        self.difference = match - self.previous
+                    self.previous = match
+            self.pending = 0
+
+    def summary(self):
+        if not self.count:
+            return ""
+        change = "" if self.difference is None else f"　前回比 {self.difference:+d} ポイント"
+        return f"練習 {self.count}回　音程ベスト {self.best}%{change}"
+
+
 class Practice(tk.Frame):
     """Keep one reference score only while this window and board stay connected."""
 
     def __init__(self, window, panel, shortcut, listen, stop, redraw):
         super().__init__(window, bg=window["bg"], padx=panel.px(18))
         self.reference = self.score = ()
+        self.history = PracticeHistory()
         self.attempted = False
         self.idle = False
         self.stop = stop
@@ -116,14 +148,18 @@ class Practice(tk.Frame):
         if not connected:
             self.reference = ()
             self.attempted = False
-        elif phase == 1 and self.reference:
-            self.attempted = True
+            self.history = PracticeHistory()
+        elif self.reference:
+            if phase == 1:
+                self.attempted = True
+            self.history.observe(phase, self.reference, self.score)
         self.refresh()
 
     def toggle_reference(self):
         if self.reference:
             self.stop()
         self.reference = () if self.reference else self.score
+        self.history = PracticeHistory()
         self.attempted = False
         self.refresh()
         self.redraw()
@@ -132,7 +168,10 @@ class Practice(tk.Frame):
         self.toggle.configure(text="お手本を解除" if self.reference else "全体をお手本に",
                               state="normal" if self.reference or len(self.score) >= 2 else "disabled")
         self.listen.configure(state="normal" if self.reference and self.idle else "disabled")
-        self.status.configure(text=self.feedback())
+        text = self.feedback()
+        if self.history.count:
+            text += "\n" + self.history.summary()
+        self.status.configure(text=text)
 
     def feedback(self):
         if not self.reference:
