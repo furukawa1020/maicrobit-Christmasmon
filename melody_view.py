@@ -151,7 +151,9 @@ class MelodyView:
         self.sheet = tk.Canvas(win, bg=SNOW, highlightthickness=0)
         self.sheet.pack(fill="both", expand=True)
         self.sheet.bind("<Configure>", self.draw)
+        self.staff = None
         self.sheet.bind("<Button-1>", self.select_note)
+        self.sheet.bind("<Control-Button-1>", self.insert_note)
         self.sheet.bind("<Shift-Button-1>", lambda event: self.select_note(event, extend=True))
         self.controls = None
         self.buttons()
@@ -207,6 +209,8 @@ class MelodyView:
             active = self.player.active
             labels = [f"【{chord}】" if -1-i in active else chord for i, chord in enumerate(names)]
             return "♪　伴奏コード（2拍ずつ）　" + " ｜ ".join(labels)
+        if self.editable():
+            return "♪　Ctrl＋クリックで空白に音を追加　　　Space  聞き取り・停止　　　R  再演"
         return "♪   サンタもん   ／   micro:bit　　　Space  聞き取り・停止　　　R  再演"
 
     def toggle_reference_preview(self):
@@ -252,6 +256,19 @@ class MelodyView:
                 Path(path).write_bytes(encode(notes, speed))
             except (OSError, ImportError) as exc:
                 messagebox.showerror(f"{kind} 保存", f"保存できませんでした。\n{exc}", parent=self.window)
+
+    def insert_note(self, event):
+        if not self.editable() or not self.staff:
+            return "break"
+        left, right, top, bottom, high, row = self.staff
+        if left <= event.x < right and top <= event.y < bottom:
+            frame = int((event.x-left) * (FPS*SECONDS) / (right-left))
+            key = high - int((event.y-top) / row)
+            result = self.editor.insert(frame, key, self.selection())
+            if result is not None:
+                self.selected, self.end_note = result
+                self.arrangement_changed()
+        return "break"
 
     def select_note(self, event, extend=False):
         if not self.editable():
@@ -454,6 +471,7 @@ class MelodyView:
         top, bottom = 166*scale, h - 38*scale
         left, right = 82*scale, w - 35*scale
         row = (bottom - top) / (high - low + 1)
+        self.staff = left, right, top, bottom, high, row
 
         def x(t):
             return left + (right-left) * min(t / (FPS*SECONDS), 1)
