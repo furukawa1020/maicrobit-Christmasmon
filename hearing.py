@@ -187,8 +187,8 @@ _OUTRO = re.compile(
 )
 
 
-def _clean(result):
-    if (result.no_speech_prob > 0.72 or result.avg_logprob < -1.12
+def _clean(result, *, min_logprob=-1.12):
+    if (result.no_speech_prob > 0.72 or result.avg_logprob < min_logprob
             or result.compression_ratio > 2.0):
         return ""
     text = _SOUND_CAPTION.sub("", result.text).strip()
@@ -282,12 +282,18 @@ class Hearing:
             mel = whisper.log_mel_spectrogram(
                 whisper.pad_or_trim(pcm), n_mels=self._model.dims.n_mels
             ).to(self.device)
-            options = whisper.DecodingOptions(
-                language="ja", task="transcribe", fp16=self.device == "cuda",
-                without_timestamps=True, temperature=0, sample_len=96,
-                beam_size=3 if self.device == "cuda" else None,
-            )
-            return _clean(whisper.decode(self._model, mel, options))
+            options = dict(language="ja", task="transcribe", fp16=self.device == "cuda",
+                           without_timestamps=True, temperature=0, sample_len=96,
+                           beam_size=3 if self.device == "cuda" else None)
+            result = whisper.decode(self._model, mel, whisper.DecodingOptions(**options))
+            # On CPU, spend a second search only on a plausible short phrase
+            # just below the greedy cutoff. Never accept the weaker threshold.
+            if (self.device == "cpu" and len(pcm) <= 3 * 16000
+                    and result.no_speech_prob <= .35 and result.avg_logprob < -1.12
+                    and _clean(result, min_logprob=-1.28)):
+                options["beam_size"] = 3
+                result = whisper.decode(self._model, mel, whisper.DecodingOptions(**options))
+            return _clean(result)
 
     def transcribe(self, audio: bytes) -> str:
         self.last_hint = ""
