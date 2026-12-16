@@ -144,6 +144,17 @@ class ConnectionTests(unittest.TestCase):
         stream.reset_input_buffer.assert_not_called()
         stream.read.assert_not_called()
 
+    def test_replay_only_uses_saved_score(self):
+        stream = port(b"SANTAMON4 tune=1 score=1\n")
+        board = connect(stream)
+        stream.reset_mock()
+        board.replay_score()
+        stream.write.assert_called_once_with(b"P")
+        board.has_score = False
+        with self.assertRaises(ValueError):
+            board.replay_score()
+        stream.write.assert_called_once()
+
     def test_first_heartbeat_failure_releases_port(self):
         for failure in (0, OSError("USB")):
             with self.subTest(failure=failure), patch("board.time.monotonic", return_value=0):

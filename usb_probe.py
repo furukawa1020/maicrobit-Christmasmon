@@ -138,6 +138,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--play", metavar="WAV", help="短いWAVを本体で1回再生します。会話画面は閉じてください。")
+    modes.add_argument("--replay-midi", metavar="FILE.mid",
+                       help="本体の鼻歌をスピーカーで再演し、原譜を新しいMIDIファイルに保存します。")
     modes.add_argument("--list", action="store_true", dest="list_boards",
                        help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
     modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
@@ -160,6 +162,9 @@ def main(argv=None):
         if args.play is not None:
             from usb_media import play_file
             ok, detail = play_file(port, args.play)
+        elif args.replay_midi is not None:
+            from usb_media import replay_midi
+            ok, detail = replay_midi(port, args.replay_midi)
         else:
             with closing(serial.Serial(port, 115200, timeout=.4, write_timeout=1)) as stream:
                 ok, detail = args.probe(stream)

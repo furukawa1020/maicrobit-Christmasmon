@@ -55,6 +55,27 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(self.command("--play", str(self.file)), 1)
         self.device.assert_not_called()
 
+    def test_midi_uses_original_pitch_and_rests_from_a_replay(self):
+        from score import midi_file, original
+        target = self.file.with_suffix(".mid")
+        notes = [(3, 10, 70), (15, 8, 75)]
+        tune = dict(phase=2, diagnostic=False, notes=notes, shift=-12)
+        self.board.read.side_effect = [frame(has_score=True), frame(tune=dict(tune, diagnostic=True)),
+                                       frame(playing=True, tune=tune)]
+        self.assertEqual(self.command("--replay-midi", str(target)), 0)
+        self.assertEqual(target.read_bytes(), midi_file(original(notes)))
+        self.board.replay_score.assert_called_once()
+        self.board.close.assert_called_once()
+        self.assertEqual(self.command("--replay-midi", str(target)), 1)
+        self.device.assert_called_once()
+
+    def test_missing_or_interrupted_replay_does_not_save(self):
+        target = self.file.with_suffix(".mid")
+        for responses in ([frame()], [frame(has_score=True), OSError("USB")]):
+            self.board.read.side_effect = responses
+            self.assertEqual(self.command("--replay-midi", str(target)), 1)
+            self.assertFalse(target.exists())
+
     @patch("usb_media.prepare_wav", return_value=b"a"*1024)
     @patch("usb_media.time.monotonic", side_effect=[0, 0, 1, 20])
     def test_missing_completion_is_an_error_and_releases_board(self, clock, prepare):
