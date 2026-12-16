@@ -17,7 +17,7 @@ from carols import Repertoire
 from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
-from show_games import SignalGame, signal_request
+from show_games import SignalGame, SnowMaze, signal_request, snow_request
 from play_requests import AutoSelection, auto_selection
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
@@ -34,6 +34,7 @@ SENSOR_GAMES = {
     "magnetic_game": (MagneticGame, magnetic_request),
     "reaction_game": (ReactionGame, reaction_request),
     "signal_game": (SignalGame, signal_request),
+    "snow_maze": (SnowMaze, snow_request),
 }
 
 

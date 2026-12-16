@@ -2,8 +2,73 @@
 
 import random
 import re
+from math import ceil, hypot
 
 from play_requests import request_key
+
+
+def snow_request(text):
+    return bool(re.fullmatch(r"(?:雪玉|ゆきだま)(?:迷路|ゲーム)(?:を?(?:開始|始めて|やろう))?",
+                             request_key(text)))
+
+
+class SnowMaze:
+    title = "雪玉迷路"
+    intro = "本体を傾けて●を動かそう。■は壁。★に着いたら本体を水平に！"
+    success = "雪玉を星まで運んだのだ！"
+    walls = {(1, 0), (1, 1), (3, 1), (3, 2), (0, 3), (1, 3), (3, 3), (4, 3)}
+
+    def __init__(self, now):
+        self.deadline = now + 50
+        self.last = now
+        self.x = self.y = .5
+        self.vx = self.vy = self.still = 0
+
+    @property
+    def hint(self):
+        def symbol(x, y):
+            if (x, y) == (int(self.x), int(self.y)):
+                return "●"
+            if (x, y) == (4, 4):
+                return "★"
+            return "■" if (x, y) in self.walls else "・"
+
+        rows = ["".join(symbol(i, j) for i in range(5)) for j in range(5)]
+        return "\n".join(rows) + ("　星の上で水平に！" if self.x >= 4 and self.y >= 4 else "")
+
+    def clear(self, x, y):
+        return 0 <= x < 5 and 0 <= y < 5 and (int(x), int(y)) not in self.walls
+
+    def sample(self, now, frame):
+        dt = now - self.last
+        if dt <= 0:
+            return self.still >= .45
+        self.last = now
+        if dt > .35 or not 780 <= hypot(frame.x, frame.y, frame.z) <= 1220:
+            self.vx = self.vy = self.still = 0
+            return False
+        # Linear drag limits terminal speed. Small steps and independent
+        # axis collision checks allow sliding without tunnelling through walls.
+        steps = ceil(dt / .02)
+        h = dt / steps
+        ax = frame.x * .020 if abs(frame.x) > 75 else 0
+        ay = frame.y * .020 if abs(frame.y) > 75 else 0
+        for _ in range(steps):
+            self.vx = (self.vx + ax * h) / (1 + 4 * h)
+            self.vy = (self.vy + ay * h) / (1 + 4 * h)
+            if self.clear(self.x + self.vx * h, self.y):
+                self.x += self.vx * h
+            else:
+                self.vx = 0
+            if self.clear(self.x, self.y + self.vy * h):
+                self.y += self.vy * h
+            else:
+                self.vy = 0
+        if self.x >= 4 and self.y >= 4 and not ax and not ay and hypot(self.vx, self.vy) < .3:
+            self.still += dt
+        else:
+            self.still = 0
+        return self.still >= .45
 
 
 def signal_request(text):
