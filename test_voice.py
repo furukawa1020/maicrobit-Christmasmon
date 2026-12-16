@@ -84,3 +84,22 @@ class VoiceTests(unittest.TestCase):
                 self.assertIn(expected, self.bot.reply(query))
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("440Hzはどんな気分になる音？"), "雑談なのだ。")
+
+    def test_one_word_answers_depend_on_the_question_actually_asked(self):
+        from banter import LINES
+
+        def context(name):
+            return f"本体は未接続。直前に自分からこう話しかけた。『{LINES[name]}』きみの返答に合わせて話す。"
+
+        for prompt, word, expected in [
+            ("star", "うん", "ツリー"), ("star", "無理", "紙"),
+            ("chimney", "うん", "えんとつ"), ("chimney", "ないよ", "ドア"),
+            ("gift", "うん", "リボン"), ("gift", "うれしくない", "クッキー"),
+            ("snowman", "人参", "うさぎ"), ("snowman", "エビフライ", "しっぽ"),
+        ]:
+            with self.subTest(prompt=prompt, word=word):
+                self.assertIn(expected, self.bot.reply(word, context(prompt)))
+        self.request.assert_not_called()
+        for word, previous in (("うん", ""), ("エビフライ", context("gift")),
+                               ("うん、雪ってどうして白い？", context("star"))):
+            self.assertEqual(self.bot.reply(word, previous), "雑談なのだ。")
