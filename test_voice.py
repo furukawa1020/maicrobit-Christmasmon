@@ -145,3 +145,41 @@ class VoiceTests(unittest.TestCase):
                 self.assertIn(expected, self.bot.reply(phrase))
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("BPM120の歌は何が好き？"), "雑談なのだ。")
+
+    def test_single_kana_prompts_for_a_word_but_keeps_the_turn(self):
+        say = self.bot.reply
+        say("しりとり")
+        self.assertIn("「た」から始まる2文字以上", say("た"))
+        self.assertIn("ごりら", say("タマゴ"))
+        self.assertIn("「ら」から始まる2文字以上", say("ラ！"))
+        self.assertIn("ぱんだ", say("らっぱ"))
+        self.request.assert_not_called()
+        say("しりとりをやめて")
+        self.assertEqual(say("た"), "雑談なのだ。")
+
+    def test_word_chain_alternates_rejects_repeats_and_finishes(self):
+        say = self.bot.reply
+        self.assertIn("「た」", say("サンタもん、しりとりしよう！"))
+        self.assertIn("惜しい", say("りんご"))
+        self.assertIn("ごりら", say("タマゴ"))
+        self.assertIn("もう出た", say("たまご"))
+        self.assertIn("もう出た", say("ゴリラ"))
+        self.assertIn("「ら」", say("次は何から？"))
+        self.assertIn("らっぱ", say("ヒント"))
+        self.assertIn("ぱんだ", say("ラッパ"))
+        self.assertIn("ぼくの勝ち", say("だいこん"))
+        self.request.assert_not_called()
+        self.assertEqual(say("たまご"), "雑談なのだ。")
+
+    def test_word_chain_handles_vowels_small_kana_interruptions_and_reset(self):
+        say = self.bot.reply
+        say("シリトリ")
+        self.assertIn("あひる", say("タワー"))
+        self.assertIn("21度", say("温度は？", "チップ温度は21度。"))
+        self.assertIn("「る」", say("しりとりの続き"))
+        self.assertIn("ここまで", say("しりとりをやめて"))
+        say("しりとりを始めて")
+        self.assertIn("やね", say("たいしゃ"))
+        self.request.assert_not_called()
+        self.bot.clear()
+        self.assertEqual(say("ねこ"), "雑談なのだ。")

@@ -11,6 +11,7 @@ from time import monotonic
 
 from music_answers import duration_reply, pitch_reply
 from spoken_input import tidy_call
+from word_game import WordChain
 from santa_skills import (ChristmasStory, minutes_until, nickname_reply, quip_reply,
                           sharing, wish_reply)
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
@@ -318,6 +319,7 @@ class Brain:
         self._nickname = None
         self._wishes = []
         self._story = ChristmasStory()
+        self._word_chain = WordChain()
         self.last_error = ""
 
     def remember(self, question, response):
@@ -467,7 +469,8 @@ class Brain:
                   or (share and share.reply())
                   or sample_reply(key, context, self._samples)
                   or change_reply(key, context, self._baselines)
-                  or _instant(key, context))
+                  or _instant(key, context)
+                  or self._word_chain.reply(key))
         if not answer:
             if not self._available():
                 return "お話の準備中なのだ。ちょっと待ってね！"
