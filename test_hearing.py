@@ -189,6 +189,23 @@ class HearingTests(unittest.TestCase):
             self.assertIsNone(_prepare(encode(steady)))
         self.assertIsNone(_prepare(encode(8 * np.sin(phase))))
 
+    def test_stable_mains_hum_does_not_hide_a_softer_call(self):
+        t = np.arange(10640) / 8000
+        voice = np.zeros_like(t)
+        voice[4800:7200] = 320 * np.sin(2 * np.pi * 220 * t[4800:7200])
+        clean = _prepare(encode(voice))
+        for frequency in (50, 60):
+            with self.subTest(frequency=frequency):
+                hum = 1600 * np.sin(2 * np.pi * frequency * t + .3)
+                self.assertIsNone(_prepare(encode(hum)))
+                mixed = _prepare(encode(voice + hum))
+                self.assertIsNotNone(mixed)
+                self.assertEqual(len(mixed), len(clean))
+                self.assertGreater(np.corrcoef(clean, mixed)[0, 1], .97)
+                self.assertLess(np.max(np.abs(mixed[:3000])), .12)
+                hum[2392:2408] = 30000
+                self.assertIsNone(_prepare(encode(hum)))
+
     def test_silence_steady_noise_and_clicks(self):
         self.assertIsNone(_prepare(bytes([255]) * 64000))
         samples = np.random.default_rng(42).normal(0, 365, 64000)
