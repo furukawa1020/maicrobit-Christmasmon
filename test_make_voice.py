@@ -1,6 +1,7 @@
 """Exercise the private synthesis process and its HTTP client without network access."""
 
 import io
+from http.client import IncompleteRead
 import json
 import unittest
 from unittest.mock import patch
@@ -51,6 +52,30 @@ class StyleTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaisesRegex(ValueError, "ずんだもん"):
                 request.return_value = io.BytesIO(json.dumps(data).encode())
                 make_voice.normal_style(URL)
+
+
+class VoiceTests(unittest.TestCase):
+    def test_valid_data_is_returned_unchanged(self):
+        wav = audio()
+        self.assertIs(make_voice.checked_voice(wav), wav)
+
+    def test_short_silent_or_malformed_results_trigger_retryable_errors(self):
+        for data in (audio(b""), audio(bytes(480)), audio(b"\x01\x00"*240),
+                     audio()[:-2], audio()[:40], b"not a WAV",
+                     audio()[:24] + (16000).to_bytes(4, "little") + audio()[28:]):
+            with self.subTest(size=len(data)), self.assertRaises(OSError):
+                make_voice.checked_voice(data)
+
+    @patch.object(make_voice.LOCAL, "open")
+    def test_synthesis_never_returns_partial_http_body(self, request):
+        failed = io.BytesIO()
+        def incomplete():
+            raise IncompleteRead(b"partial", 200)
+        failed.read = incomplete
+        request.side_effect = [io.BytesIO(b"{}"), failed]
+        with self.assertRaisesRegex(OSError, "最後まで"):
+            make_voice.synthesize(URL, 3, "雪", 1.0)
+        self.assertTrue(failed.closed)
 
 
 class ClientTests(unittest.TestCase):
