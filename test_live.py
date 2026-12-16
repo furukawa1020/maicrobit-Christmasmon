@@ -343,6 +343,26 @@ class LiveTests(unittest.TestCase):
         synth.assert_not_called()
         brain.reply.assert_not_called()
 
+    def test_reaction_stats_exclude_timeouts_and_reset_on_clear(self):
+        from live_games import ReactionGame
+        from play_requests import asks_reaction_score
+
+        c = self.chat
+        self.assertTrue(asks_reaction_score("反応ゲームの記録は？"))
+        self.assertIn("まだ", c.reaction_report())
+        for lag in (.4, .2, 21):
+            g = c.sensor_game = ReactionGame(0)
+            g.cue_at, g.reference = 1, 100
+            self.frame.light = 10
+            c.last_seen = 1 + lag
+            c.play_sensor_game(c.last_seen)
+            c.resume()
+        self.assertEqual(c.jobs.qsize(), 2)
+        self.assertIn("2回成功", c.reaction_report())
+        self.assertIn("最速は約0.2秒、平均は約0.3秒", c.reaction_report())
+        self.do("clear")
+        self.assertIn("まだ", c.reaction_report())
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

@@ -21,6 +21,7 @@ from play_requests import AutoSelection, auto_selection
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
 from play_requests import ReplySpeed, speed_request
+from play_requests import asks_reaction_score
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
                            light_request, magnetic_request, pause_seconds, reaction_request)
@@ -127,6 +128,7 @@ class Chat:
         self.chatter_gap = 0
         self.gap_until = 0
         self.sensor_game = None
+        self.reaction_score = (0, 0.0, None)
         self._game_hint = ""
         self.rotation = Rotation()
         self.auto_content = "両方"
@@ -159,6 +161,12 @@ class Chat:
             return f"自動おしゃべりはあと{self.auto_remaining}回なのだ。"
         state = "オン" if self.auto or self.pause_until else "オフ"
         return f"自動おしゃべりは{state}なのだ。"
+
+    def reaction_report(self):
+        count, total, best = self.reaction_score
+        if not count:
+            return "反応ゲームの記録はまだないのだ。"
+        return f"反応ゲームは{count}回成功！ 最速は約{best:.1f}秒、平均は約{total / count:.1f}秒なのだ！"
 
     def think(self):
         brain = Brain()
@@ -257,6 +265,8 @@ class Chat:
                             self.emit("santa", preview)
                         continue
                     description = songs.describe(text)
+                    if asks_reaction_score(text):
+                        description = self.reaction_report()
                     selection = None if description else songs.choose(text)
                     if selection:
                         wav = Path(__file__).with_name("voices").joinpath(selection.stem + ".wav").read_bytes()
@@ -559,6 +569,7 @@ class Chat:
                 self.recognizing_turn = None
                 self.last_spoken = None
                 self.pending.clear()
+                self.reaction_score = (0, 0.0, None)
                 self.emit("pending", 0)
                 self.jobs.put((self.turn, None, "", None))
                 self.last_auto = None
@@ -765,6 +776,11 @@ class Chat:
             return
         if (now - self.last_seen < .15 and not self.frame.flags & 8 and
                 game.sample(self.last_seen, self.frame) and not self.phrases.active):
+            if isinstance(game, ReactionGame):
+                elapsed = game.last_sample - game.cue_at
+                count, total, best = self.reaction_score
+                self.reaction_score = count + 1, total + elapsed, min(best, elapsed) if count else elapsed
+                self.emit("info", self.reaction_report())
             self.emit("info", f"{game.success} 成功のごほうびに一曲歌うのだ！")
             self.request(f"{game.title}成功！ 歌って！")
             return
