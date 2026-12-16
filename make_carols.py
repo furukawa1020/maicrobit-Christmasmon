@@ -68,6 +68,24 @@ def bell(track, at, note, strength, decay):
     track[pos:pos+len(t)] += strength * np.minimum(1, t * 320) * np.exp(-t * decay) * wave
 
 
+def bell_gain(voice):
+    """Duck the backing track by up to 6 dB while a syllable is audible."""
+    hop = RATE // 100  # 10 ms
+    padded = np.pad(voice, (0, -len(voice) % hop)).reshape(-1, hop)
+    levels = np.sqrt(np.mean(padded**2, axis=1))
+    # The vocal track has already been normalized to 0.22 RMS. Leave
+    # the intro alone, then ease the bells out and back between phrases.
+    targets = 1 - .5 * np.clip((levels - .02) / .10, 0, 1)
+    attack = 1 - np.exp(-.01 / .012)
+    release = 1 - np.exp(-.01 / .12)
+    points = [1.0]
+    for target in targets:
+        current = points[-1]
+        step = attack if target < current else release
+        points.append(current + (target - current) * step)
+    return np.interp(np.arange(len(voice)), np.arange(len(points)) * hop, points)
+
+
 def render(url, frames_per_sec, part):
     song, unit, notes, bar, harmony = part
     rest = {"lyric": "", "frame_length": 36}
@@ -123,7 +141,7 @@ def render(url, frames_per_sec, part):
             bell(mix, at + .018*j, key + 12, .045, 3.5)
         bell(mix, at + bar_time / 2, chord[2] + 24, .053, 7)
     bell(mix, start + (len(harmony)-.37)*bar_time, 86, .085, 5)
-    combined = np.tanh(voice * 1.25 + mix)
+    combined = np.tanh(voice * 1.25 + mix * bell_gain(voice))
     combined[-2400:] *= np.linspace(1, 0, 2400)
     return np.rint(30200 * combined).astype(np.int16)
 

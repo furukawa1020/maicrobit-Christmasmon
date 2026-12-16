@@ -21,6 +21,28 @@ def fake_vocal(frames, *, silence=False, missing=0, rate=24000):
     return data.getvalue()
 
 
+class BellMixTests(unittest.TestCase):
+    def test_bells_duck_under_singing_and_return_during_rest(self):
+        second = songs.RATE
+        voice = np.zeros(2 * second)
+        start, end = second // 4, second
+        voice[start:end] = .3 * np.sin(2*np.pi*440*np.arange(end-start)/second)
+        original = voice.copy()
+        gain = songs.bell_gain(voice)
+        self.assertEqual(len(gain), len(voice))
+        np.testing.assert_array_equal(voice, original)
+        np.testing.assert_array_equal(gain[:start], 1)
+        self.assertLess(gain[start + second//20], .52)
+        self.assertGreaterEqual(gain.min(), .5)
+        self.assertLess(gain[end + second//20], .7)
+        self.assertGreater(gain[-1], .99)
+        self.assertLess(np.max(np.abs(np.diff(gain))), .002)
+
+    def test_quiet_background_and_partial_block_are_unchanged(self):
+        samples = np.full(311, .001)
+        np.testing.assert_array_equal(songs.bell_gain(samples), np.ones(len(samples)))
+
+
 class RenderTests(unittest.TestCase):
     @patch("make_carols.post")
     def test_reject_bad_or_short_voice_before_mixing(self, post):
