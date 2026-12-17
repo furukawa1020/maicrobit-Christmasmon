@@ -64,24 +64,43 @@ def pitch_reply(key):
     return f"{_name(midi)}は約{hz}ヘルツなのだ。"
 
 
-def duration_reply(key):
+_METER = r"(?:([0-9]+)分の([0-9]+)|([0-9]+)(?:/([0-9]+))?)拍子"
+_DIGITS = str.maketrans("〇一二三四五六七八九", "0123456789")
+
+
+def duration_turn(key, pending=None):
+    """Return the spoken answer and, only if needed, the tempo and bar count."""
     # Always count BPM in quarter notes. Japanese says 4分の3 where a
     # score shows 3/4. Cancelling fractions keeps exact answers exact.
+    key = key.translate(_DIGITS)
+    followup = pending and re.fullmatch(
+        rf"(?:拍子は)?{_METER}(?:で|だよ|です|だね|でお願い)?", key)
+    if followup:
+        bpm, measures = pending
+        return _duration(bpm, measures, *followup.groups()), None
     match = re.fullmatch(
         r"(?:(?:BPM|テンポ)([0-9]{1,4})|([0-9]{1,4})BPM)(?:で|の|なら)?"
-        r"(?:[一1]拍|(?:四|4)分音符|(?:(?:([0-9]+)分の([0-9]+)|([0-9]+)(?:/([0-9]+))?)拍子(?:で|を|の)?)?"
+        rf"(?:1拍|4分音符|(?:{_METER}(?:で|を|の)?)?"
         r"([0-9]{1,4})小節)(?:は|だと|演奏すると|弾くと|なら)?(?:何秒|なんびょう)(?:ですか|かな)?",
         key, re.I)
     if not match:
-        return None
+        return None, None
     before, after, bottom, top, beats, unit, bars = match.groups()
-    bpm = int(before or after)
+    bpm, measures = int(before or after), int(bars or 1)
     if not 1 <= bpm <= 999:
-        return "テンポは1から999の間で教えてね！"
-    if bars and not (beats or top):
-        return "何拍子かな？「4拍子で8小節」みたいに教えてね！"
+        return "テンポは1から999の間で教えてね！", None
+    if bars and measures and not (beats or top):
+        return "何拍子かな？「4拍子」みたいに教えてね！", (bpm, measures)
+    return _duration(bpm, measures, bottom, top, beats, unit), None
+
+
+def duration_reply(key):
+    """Answer one standalone question without remembering a follow-up."""
+    return duration_turn(key)[0]
+
+
+def _duration(bpm, measures, bottom, top, beats, unit):
     count, denominator = int(top or beats or 1), int(bottom or unit or 4)
-    measures = int(bars or 1)
     if not 1 <= count <= 32 or denominator not in (1, 2, 4, 8, 16, 32) or not measures:
         return "拍子と小節数をもう一度確かめてね！"
     seconds = Fraction(60 * 4 * count * measures, bpm * denominator)

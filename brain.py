@@ -9,7 +9,7 @@ import unicodedata
 from threading import Lock, Thread
 from time import monotonic
 
-from music_answers import duration_reply, pitch_reply
+from music_answers import duration_turn, pitch_reply
 from spoken_input import tidy_call
 from word_game import WordChain
 from santa_skills import (ChristmasStory, minutes_until, nickname_reply, quip_reply,
@@ -348,8 +348,7 @@ class Brain:
 
     def clear(self):
         self._turns = deque(maxlen=3)
-        self._measurement_key = None
-        self._share = None
+        self.end_topic()
         self._baselines = {}
         self._samples = {}
         self._nickname = None
@@ -358,9 +357,14 @@ class Brain:
         self._word_chain = WordChain()
         self.last_error = ""
 
-    def remember(self, question, response):
+    def end_topic(self):
+        """Forget one-turn questions without adding a conversation entry."""
         self._measurement_key = None
+        self._pending_meter = None
         self._share = None
+
+    def remember(self, question, response):
+        self.end_topic()
         self._turns.append((question[:220], response))
 
     def _request(self, messages, *, warming=False):
@@ -489,10 +493,10 @@ class Brain:
         measurement_key = _sensor_subject(key)
         if self._measurement_key and key in ("今は", "いまは", "今はどう", "いまはどう", "もう一度測って"):
             measurement_key = self._measurement_key
-        self._measurement_key = None
         reading = _measurement(measurement_key, context)
+        duration, pending_meter = duration_turn(key, self._pending_meter)
         share = sharing(key, self._share)
-        self._share = None
+        self.end_topic()
         greeting, nickname = nickname_reply(key, self._nickname)
         if self._nickname and self._nickname != nickname:
             # Stop the old name from being sent back in the next model prompt.
@@ -504,7 +508,7 @@ class Brain:
                   or quip_reply(key, context)
                   or wish_reply(key, self._wishes)
                   or pitch_reply(key)
-                  or duration_reply(key)
+                  or duration
                   or minutes_until(key)
                   or (share and share.reply())
                   or sample_reply(key, context, self._samples)
@@ -543,6 +547,7 @@ class Brain:
                 self.last_error = self._failure(error)
                 return "うーん、今はちょっと考えがまとまらないのだ。"
         self.remember(text, answer)
+        self._pending_meter = pending_meter
         self._share = share
         if reading:
             self._measurement_key = measurement_key

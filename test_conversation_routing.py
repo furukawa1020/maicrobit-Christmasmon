@@ -30,10 +30,11 @@ class ConversationRoutingTests(unittest.TestCase):
 
         with (patch("santa_chat.Brain", return_value=self.bot), patch("santa_chat.Thread"),
               patch("santa_chat.engine", return_value=nullcontext("test")),
-              patch("hearing.SpeechDetector"), patch("hearing.Hearing"),
+              patch("hearing.SpeechDetector"), patch("hearing.Hearing") as hearing,
               patch("santa_chat.Path.read_bytes", return_value=b"wav"),
               patch("santa_chat.convert_voice", return_value=b"pcm"),
               patch.object(chat, "emit") as emit, patch.object(chat.answers, "put", side_effect=finish)):
+            hearing.return_value.transcribe.return_value = ""
             chat.think()
         messages = [call.args[1] for call in emit.call_args_list if call.args[0] == "santa"]
         return messages, results
@@ -55,3 +56,15 @@ class ConversationRoutingTests(unittest.TestCase):
         self.assertIn("ハモった", lines[3])
         self.assertIsNotNone(songs[-1])
         self.request.assert_not_called()
+
+    def test_meter_prompt_expires_even_for_controls_that_do_not_add_a_turn(self):
+        question = "BPM90で8小節は何秒？"
+        lines, _ = self.converse(question, b"silence", "もう一度言って", "4拍子")
+        self.assertEqual(lines[0], lines[1])
+        self.assertIn("約21.333秒", lines[-1])
+        self.request.assert_not_called()
+        for command in ("ジングルベルの歌詞を見せて", "明るさゲーム", "ゆっくり話して", "歌って"):
+            with self.subTest(command=command):
+                lines, _ = self.converse(question, command, "4拍子")
+                self.assertIn("何拍子", lines[0])
+                self.assertEqual(lines[-1], "雑談なのだ。")

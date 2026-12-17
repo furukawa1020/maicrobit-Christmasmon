@@ -212,6 +212,7 @@ class Chat:
                     continue
                 if turn != self.turn:
                     continue
+                handled_elsewhere = False
                 wav = pcm = song = None
                 try:
                     if isinstance(source, bytes):
@@ -231,6 +232,9 @@ class Chat:
                         text = source
                     control = (speed_request(text) or speech_pause_request(text)
                                or auto_count_request(text) or auto_selection(text) or tune_request(text))
+                    # A recognized command can bypass both reply() and
+                    # remember(). Silence and cancelled recordings do not.
+                    handled_elsewhere = True
                     if control:
                         song = control
                         continue
@@ -289,6 +293,7 @@ class Chat:
                     if reply is not None:
                         brain.remember(text, reply)
                     else:
+                        handled_elsewhere = False
                         reply = brain.reply(text, context)
                         if turn == self.turn and brain.last_error:
                             self.emit("info", brain.last_error)
@@ -317,6 +322,8 @@ class Chat:
                         self.emit("info", f"もう一度試してね。{exc}")
                 finally:
                     source = None
+                    if handled_elsewhere:
+                        brain.end_topic()
                     self.answers.put((turn, wav, pcm, song))
 
     def finish_game(self, result=""):
