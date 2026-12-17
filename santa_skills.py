@@ -10,6 +10,7 @@ from sensor_talk import light_level
 _LIST = r"(?:(?:欲しい|ほしい)(?:物|もの)|プレゼント)(?:の)?リスト"
 _ADD = r"(?:追加して|入れて|書いて)"
 _REMOVE = r"(?:消して|外して|削除して)"
+_SLOT = r"([0-9]{1,2}|[一二三四五六七八九])番(?:目)?"
 _WISH_NAME = re.compile(r"[ぁ-んァ-ヶー一-龥々A-Za-z0-9・]{1,8}")
 
 
@@ -21,8 +22,20 @@ def wish_reply(key, wishes):
     if re.fullmatch(rf"{_LIST}を?(?:全部)?(?:消して|空にして|リセットして)", key):
         wishes.clear()
         return "欲しいものリストを空にしたのだ。"
+    swap = re.fullmatch(
+        rf"{_LIST}の?{_SLOT}と{_SLOT}を(?:入れ替えて|いれかえて|交換して)(?:ください|ね)?", key)
+    if swap:
+        first, second = map(_count, swap.groups())
+        for position in (first, second):
+            if not 1 <= position <= len(wishes):
+                return f"{position}番目にはまだ何も入っていないのだ。"
+        if first == second:
+            return "同じ番号なのだ。違う番号を二つ教えてね！"
+        i, j = first - 1, second - 1
+        wishes[i], wishes[j] = wishes[j], wishes[i]
+        return f"入れ替えたよ！{first}番は{wishes[i]}、{second}番は{wishes[j]}なのだ。"
     slot = re.fullmatch(
-        rf"{_LIST}の?([0-9]{{1,2}}|[一二三四五六七八九])番(?:目)?"
+        rf"{_LIST}の?{_SLOT}"
         r"(?:(?:は|は何|を教えて)|を(.+?)に(?:変えて|替えて|して|変更して)(?:ください|ね)?)", key)
     if slot:
         position = _count(slot[1])
