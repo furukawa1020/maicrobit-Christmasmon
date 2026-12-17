@@ -130,6 +130,7 @@ class _Panel:
         root.bind("<F2>", self.captions.toggle)
         root.bind("<F1>", self.guide.show)
         root.bind("<F3>", self.guide.next_example)
+        root.bind("<F4>", lambda _: self.commands.put(("toggle_review", None)))
         self.last_transcript = ""
         root.bind("<Control-r>", self.edit_transcript)
         self.button(line, "遊び方  F1", self.guide.show).pack(side="left")
@@ -483,6 +484,13 @@ class _Panel:
             elif key == "transcript":
                 if not self.clear_requests:
                     self.last_transcript = value
+            elif key == "review":
+                if not self.clear_requests:
+                    if self.draft.get():
+                        self.message("info", "新しい音声入力があります。下書きを送るか消してCtrl＋Rで確認してね。")
+                    else:
+                        self.edit_transcript()
+                        self.message("info", "音声入力を確認してEnterで送信してね。")
             elif key == "game":
                 if not self.clear_requests:
                     self.captions.game(*value)
