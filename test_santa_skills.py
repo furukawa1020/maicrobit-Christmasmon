@@ -100,6 +100,21 @@ class SantaSkillsTests(unittest.TestCase):
         self.assertEqual(say("雪が欲しい"), "雑談なのだ。")
         self.assertEqual(say("欲しいものリストに絵本を追加してもいい？"), "雑談なのだ。")
 
+    def test_swap_only_two_existing_wishes_by_number(self):
+        say = self.bot.reply
+        self.assertIn("まだ何も", say("プレゼントリストの1番と3番を入れ替えて"))
+        for item in ("そり", "絵本", "リボン"):
+            say(f"欲しいものリストに{item}を追加して")
+        self.assertIn("1番はリボン、3番はそり", say("欲しいものリストの一番目と３番を入れ替えてね"))
+        for numbers in ("0番と2番", "1番と4番", "三番と三番"):
+            self.assertNotIn("入れ替えた", say(f"プレゼントのリストの{numbers}を交換して"))
+            self.assertIn("リボン、絵本、そり", say("プレゼントリストは？"))
+        self.assertIn("入れ替えた", say("ほしいものリストの2番と1番をいれかえてください"))
+        self.request.assert_not_called()
+        self.assertEqual(say("2番と1番を入れ替えて"), "雑談なのだ。")
+        self.assertEqual(say("プレゼントリストの1番と3番を交換してもいい？"), "雑談なのだ。")
+        self.assertIn("絵本、リボン、そり", say("プレゼントリストは？"))
+
     def test_story_supports_interruptions_and_four_distinct_endings(self):
         say = self.bot.reply
         endings = set()
