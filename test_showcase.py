@@ -166,6 +166,28 @@ class ShowcaseTests(unittest.TestCase):
         p.edit_transcript()
         self.assertFalse(p.draft.get())
 
+    def test_reorder_one_duplicate_without_moving_used_examples(self):
+        from play_help import EXAMPLES
+
+        g = self.p.guide
+        g.show()
+        g.win.withdraw()
+        a, b, c = EXAMPLES[:3]
+        g.plan = [a, b, c, b]
+        g.next_example()
+        g.sequence.selection_set(2)
+        g.change_order(1)
+        self.assertEqual(g.plan, [b, c, b])
+        g.change_order(-1)
+        self.assertEqual(g.plan, [b, b, c])
+        self.assertEqual(g.sequence.curselection(), (1,))
+        g.change_order(0)
+        self.assertEqual(g.plan, [b, c])
+        self.assertEqual(self.p.draft.get(), a[1])
+        g.rewind()
+        self.assertEqual(g.plan, [a, b, c])
+        self.assertTrue(self.p.commands.empty())
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()
