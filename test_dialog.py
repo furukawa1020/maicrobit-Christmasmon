@@ -35,6 +35,20 @@ class DialogTests(unittest.TestCase):
         self.bot.clear()
         self.assertEqual(say("今は？", after), "雑談なのだ。")
 
+    def test_recheck_threshold_reuses_condition_and_reads_fresh_data(self):
+        say = self.bot.reply
+        self.assertIn("ううん、", say("温度は二十五度以上？", "チップ温度は24度。"))
+        self.assertIn("うん、チップ温度は25度", say("今は？", "チップ温度は25度。"))
+        self.assertIn("測れない", say("今はどう？", "本体は未接続。"))
+        self.assertIn("ううん、", say("もう一度測って", "チップ温度は-1度。"))
+        self.assertIn("うん、", say("明るさは100未満？", "明るさは99/255。"))
+        self.assertIn("ううん、明るさは100", say("いまは？", "明るさは100/255。"))
+        self.request.assert_not_called()
+        for end in (self.bot.clear, lambda: say("ありがとう"), lambda: self.bot.remember("歌って", "歌ったよ")):
+            say("温度は25度以上？", "チップ温度は26度。")
+            end()
+            self.assertEqual(say("今は？", "チップ温度は26度。"), "雑談なのだ。")
+
     def test_light_percent_uses_the_raw_fraction_and_not_rounded_display(self):
         say = self.bot.reply
         self.assertIn("約0%", say("明るさは何パーセント？", "明るさは0/255。"))
