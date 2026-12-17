@@ -16,7 +16,7 @@ from zipfile import BadZipFile, ZipFile
 from brain import Brain
 from audio_check import audio
 from carols import BELLS, SPARK
-from firmware_check import firmware, sync
+from firmware_check import firmware, singer, sync
 from import_check import imports
 
 SONG_DIR = Path(__file__).resolve().parent / "voices"
@@ -253,6 +253,7 @@ def main(argv=None):
     checks["gui"] = ("会話画面", gui)
     checks["audio"] = ("音声変換の基準音テスト", audio)
     checks["imports"] = ("音声処理ライブラリ", imports)
+    checks["singer"] = ("鼻歌の音源とHEXの照合", singer)
     checks["sync"] = ("収録音声とHEXの照合", sync)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--only", action="append", choices=checks,

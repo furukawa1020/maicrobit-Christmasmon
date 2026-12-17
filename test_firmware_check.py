@@ -101,3 +101,51 @@ class FirmwareTests(unittest.TestCase):
             self.assertEqual(doctor.main(["--only", "firmware", "--json"]), 1)
         checks = json.loads(out.getvalue())["checks"]
         self.assertIn("test.hex", checks["firmware"]["detail"])
+
+    def test_shipped_singer_bank_matches_release_hex(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(doctor.main(["--only", "singer", "--json"]), 0)
+        self.assertIn("9音源", json.loads(output.getvalue())["checks"]["singer"]["detail"])
+
+    def test_distinguishes_changed_splits_and_changed_waveform(self):
+        import firmware_check
+
+        source = firmware_check.SINGER_BANK.read_text(encoding="utf-8")
+        path = self.path.with_suffix(".h")
+        for old, new, label in (("262, 294", "261, 294", "音域境界"),
+                                ("0,0,0,-1", "1,0,0,-1", "鼻歌の音源")):
+            with self.subTest(label=label), patch.object(firmware_check, "SINGER_BANK", path):
+                path.write_text(source.replace(old, new, 1), encoding="utf-8")
+                ok, detail = doctor.singer()
+                self.assertFalse(ok)
+                self.assertIn(label + "が配布用HEXと一致しません", detail)
+
+    def test_bad_singer_data_or_invalid_hex_fails_diagnosis(self):
+        import firmware_check
+
+        source = firmware_check.SINGER_BANK.read_text(encoding="utf-8")
+        path = self.path.with_suffix(".h")
+        for old, new in (("262, 294", "294, 294"), ("[1600]", "[1599]"),
+                         ("0,0,0,-1", "0,0,0,-129"), ("0,0,0,-1", "0,0,-1")):
+            with self.subTest(new=new), patch.object(firmware_check, "SINGER_BANK", path):
+                path.write_text(source.replace(old, new, 1), encoding="utf-8")
+                ok, detail = doctor.singer()
+                self.assertFalse(ok)
+                self.assertIn("singer_bank.h", detail)
+        self.path.write_bytes(b"incomplete")
+        with patch.object(firmware_check, "IMAGE", self.path):
+            self.assertIn("HEXを確認できません", doctor.singer()[1])
+
+    def test_singer_rejects_literals_with_different_c_and_python_meanings(self):
+        import firmware_check
+
+        source = firmware_check.SINGER_BANK.read_text(encoding="utf-8")
+        path = self.path.with_suffix(".h")
+        for old, new in (("262, 294", "0262, 294"), ("[1600]", "[01600]"),
+                         ("0,0,0,-1", "0,0,0,-01"), ("262, 294", "2_62, 294")):
+            with self.subTest(new=new), patch.object(firmware_check, "SINGER_BANK", path):
+                path.write_text(source.replace(old, new, 1), encoding="utf-8")
+                ok, detail = doctor.singer()
+                self.assertFalse(ok)
+                self.assertIn("10進表記", detail)
