@@ -188,6 +188,35 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(g.plan, [a, b, c])
         self.assertTrue(self.p.commands.empty())
 
+    def test_plan_file_excludes_draft_and_rejects_unknown_lines(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from play_help import EXAMPLES, decode_plan
+
+        g = self.p.guide
+        g.show()
+        g.win.withdraw()
+        self.p.draft.set("秘密の下書き")
+        g.used = [EXAMPLES[1]]
+        g.plan = [EXAMPLES[0], EXAMPLES[1]]
+        original = g.used + g.plan
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "plan.json"
+            with patch("play_help.filedialog.asksaveasfilename", return_value=path):
+                g.export_plan()
+            self.assertNotIn("秘密", path.read_text("utf8"))
+            g.clear_plan()
+            with patch("play_help.filedialog.askopenfilename", return_value=path):
+                g.import_plan()
+                self.assertEqual(g.plan, original)
+                path.write_text('{"version":1,"examples":["unknown"]}', encoding="utf8")
+                g.import_plan()
+                self.assertEqual(g.plan, original)
+            with self.assertRaises(ValueError):
+                decode_plan(b"[" * 65537)
+        self.assertEqual(self.p.draft.get(), "秘密の下書き")
+        self.assertTrue(self.p.commands.empty())
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()

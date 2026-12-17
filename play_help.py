@@ -2,6 +2,10 @@
 
 import tkinter as tk
 import unicodedata
+import json
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from tkinter import filedialog
 
 
 EXAMPLES = (
@@ -40,6 +44,37 @@ EXAMPLES = (
     ("残りを確認", "タイマーの残り時間は？"),
     ("合図を解除", "タイマーを止めて"),
 )
+
+
+def decode_plan(raw):
+    if len(raw) > 65536:
+        raise ValueError("実演順のファイルが大きすぎます。")
+    data = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
+        raise ValueError("対応していない実演順ファイルです。")
+    phrases = data.get("examples")
+    if not isinstance(phrases, list) or not 1 <= len(phrases) <= 200:
+        raise ValueError("例文を1〜200件指定してください。")
+    known = {item[1]: item for item in EXAMPLES}
+    if any(not isinstance(line, str) or line not in known for line in phrases):
+        raise ValueError("登録されていない例文があります。")
+    return [known[line] for line in phrases]
+
+
+def save_plan(path, examples):
+    path = Path(path)
+    raw = json.dumps({"version": 1, "examples": [item[1] for item in examples]},
+                     ensure_ascii=False, indent=2).encode("utf-8")
+    decode_plan(raw)
+    tmp = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            tmp = Path(f.name)
+            f.write(raw)
+        tmp.replace(path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 class PlayHelp:
@@ -97,6 +132,8 @@ class PlayHelp:
         self.sequence.pack(fill="x")
         self.plan_tools = tk.Frame(w, bg=w["bg"])
         self.plan_tools.pack(fill="x", pady=p.px(3))
+        p.button(self.plan_tools, "順番を保存", self.export_plan).pack(side="right")
+        p.button(self.plan_tools, "開く", self.import_plan).pack(side="right")
         for label, step in (("↑ 上へ", -1), ("↓ 下へ", 1), ("選択を削除", 0)):
             p.button(self.plan_tools, label, lambda s=step: self.change_order(s)).pack(side="left")
         for binding, step in (("<Alt-Up>", -1), ("<Alt-Down>", 1), ("<Delete>", 0)):
@@ -112,6 +149,38 @@ class PlayHelp:
         self.restart.configure(state="normal" if self.used else "disabled")
         for index, (name, phrase) in enumerate(self.plan, 1):
             self.sequence.insert("end", f"{index}. {name}　「{phrase}」")
+
+    def export_plan(self):
+        items = self.used + self.plan
+        if not items:
+            self.note.configure(text="先に例文を実演順に追加してね。")
+            return
+        path = filedialog.asksaveasfilename(parent=self.win, title="実演順を保存",
+                                           defaultextension=".json", filetypes=[("実演順", "*.json")])
+        if not path:
+            return
+        try:
+            save_plan(path, items)
+        except (OSError, ValueError) as error:
+            self.note.configure(text=f"保存できません。{error}")
+            return
+        self.note.configure(text=f"使った分を含めて{len(items)}件の順番を保存しました。")
+
+    def import_plan(self):
+        path = filedialog.askopenfilename(parent=self.win, title="実演順を開く",
+                                          filetypes=[("実演順", "*.json")])
+        if not path:
+            return
+        try:
+            with open(path, "rb") as f:
+                items = decode_plan(f.read(65537))
+        except (OSError, ValueError, RecursionError):
+            self.note.configure(text="実演順を読み込めません。別の保存ファイルを選んでください。")
+            return
+        self.used.clear()
+        self.plan = items
+        self.refresh_plan()
+        self.note.configure(text=f"{len(items)}件の実演順を読み込みました。先頭から始められます。")
 
     def change_order(self, step):
         selected = self.sequence.curselection()
