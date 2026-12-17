@@ -6,7 +6,7 @@ from score_scales import Scale, SCALES, suggest
 
 from score_editor import (Editor, correct_octaves, double_speed, duplicate, earlier, half_speed,
                           invert, later, legato, lengthen, lower_note, make_rest, merge_notes,
-                          raise_note, remove_phrase, shorten, split_note, staccato)
+                          raise_note, remove_phrase, shorten, smooth_outliers, split_note, staccato)
 
 
 class EditTests(unittest.TestCase):
@@ -184,6 +184,24 @@ class EditTests(unittest.TestCase):
         self.assertEqual(self.editor.apply(duplicate, (0, 0)), (1, 1))
         self.assertEqual(self.editor.notes[-1], (245, 5, 62))
         self.assertIsNone(self.editor.apply(duplicate, (0, 0)))
+
+    def test_smooth_shared_neighbors_and_respect_selection(self):
+        notes = ((1, 10, 60), (11, 5, 64), (16, 10, 60), (26, 4, 61), (30, 10, 60))
+        self.editor.reset(notes)
+        self.assertIsNone(self.editor.apply(smooth_outliers, (1, 3)))
+        self.assertEqual(self.editor.apply(smooth_outliers, (2, 4)), (2, 2))
+        self.assertEqual(self.editor.notes, notes[:2] + ((16, 24, 60),))
+        self.assertEqual(self.editor.restore(False), (2, 4))
+        self.assertEqual(self.editor.apply(smooth_outliers, None, all_if_empty=True), (None, None))
+        self.assertEqual(self.editor.notes, ((1, 39, 60),))
+
+    def test_smoothing_preserves_repeats_gaps_and_longer_notes(self):
+        for middle, right in (((10, 5, 60), (15, 10, 60)), ((10, 5, 62), (15, 10, 64)),
+                              ((10, 6, 62), (16, 10, 60)), ((10, 5, 62), (15, 9, 60)),
+                              ((10, 5, 62), (16, 10, 60)), ((11, 5, 62), (16, 10, 60))):
+            self.editor.reset([(0, 10, 60), middle, right])
+            self.assertIsNone(self.editor.apply(smooth_outliers, (0, 2)))
+            self.assertFalse(self.editor.undo)
 
     def test_octave_outliers_only_with_supporting_neighbors(self):
         self.editor.reset([(i*5, 4, key) for i, key in enumerate([60, 73, 62, 62, 49, 60])])
