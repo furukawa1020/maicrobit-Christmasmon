@@ -13,6 +13,32 @@ class TimedPause:
 
 
 @dataclass(frozen=True)
+class Countdown:
+    operation: str
+    seconds: int = 0
+
+
+def countdown_request(text):
+    key = request_key(text)
+    if re.fullmatch(r"(?:タイマーの?)?(?:残り時間|あと何秒)(?:は|を教えて)?\??", key) and "タイマー" in key:
+        return Countdown("status")
+    if re.fullmatch(r"タイマーを?(?:止めて|キャンセル|取り消して|解除して)", key):
+        return Countdown("cancel")
+    match = re.fullmatch(r"(?:タイマーを?)?([0-9一二三四五六七八九十]+)(分|秒)"
+                         r"(?:([0-9一二三四五六七八九十]+)秒)?(?:の?タイマー)?"
+                         r"(?:を?(?:かけて|セットして|スタート|開始|にして))?", key)
+    if not match or "タイマー" not in key:
+        return None
+    units = short_number(match[1]) or 0
+    extra = short_number(match[3]) if match[3] else 0
+    total = units * (60 if match[2] == "分" else 1) + (extra or 0)
+    if (not units or (match[3] and match[2] != "分") or extra is None or extra >= 60
+            or not 1 <= total <= 3600):
+        return Countdown("invalid")
+    return Countdown("start", total)
+
+
+@dataclass(frozen=True)
 class ReplySpeed:
     label: str
     scale: float

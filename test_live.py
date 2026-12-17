@@ -472,6 +472,29 @@ class LiveTests(unittest.TestCase):
         self.assertIn("文字入力", c.last_timing)
         self.assertIn("字幕", c.last_timing)
 
+    def test_timer_runs_while_busy_and_fires_only_once(self):
+        from play_requests import countdown_request
+
+        c = self.chat
+        self.assertIsNone(countdown_request("あと何秒？"))
+        self.assertIsNone(countdown_request("タイマーを止めないで"))
+        with patch("santa_chat.time.monotonic", return_value=10) as tick:
+            c.speak(None, None, countdown_request("一分三十秒のタイマーをかけて"))
+            self.assertEqual(c.timer_end, 100)
+            c.speak(None, None, countdown_request("1分65秒のタイマー"))
+            self.assertEqual(c.timer_end, 100)
+            c.busy = True
+            for now in (60, 60.1, 100, 101):
+                tick.return_value = now
+                c.idle()
+            self.assertIsNone(c.timer_end)
+            self.assertEqual([v for k, v in c.events.queue if k == "timer"], ["残り 01:30", "残り 00:40", ""])
+            self.assertEqual(sum("タイマー終了" in v for k, v in c.events.queue if k == "info"), 1)
+            c.speak(None, None, countdown_request("タイマーを30秒にして"))
+            self.assertEqual(c.timer_end, 131)
+            c.speak(None, None, countdown_request("タイマーを止めて"))
+            self.assertIsNone(c.timer_end)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
