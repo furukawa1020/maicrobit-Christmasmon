@@ -24,6 +24,7 @@ from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
 from play_requests import ReplySpeed, speed_request
 from play_requests import asks_reaction_score
+from play_requests import Countdown, countdown_request
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
                            light_request, magnetic_request, pause_seconds, reaction_request)
@@ -127,6 +128,7 @@ class Chat:
         self.speaker = "board"
         self.reply_speed = 1.09
         self.last_timing = None
+        self.timer_end = self.timer_left = None
         self.pending = deque()
         self.phrases = Phrases()
         self.resume_at = self.last_ui = self.next_connect = 0
@@ -265,7 +267,7 @@ class Chat:
                         self.emit("user", text)
                     else:
                         text = source
-                    control = (speed_request(text) or speech_pause_request(text)
+                    control = (countdown_request(text) or speed_request(text) or speech_pause_request(text)
                                or auto_count_request(text) or auto_selection(text) or tune_request(text))
                     if control:
                         song = control
@@ -423,6 +425,21 @@ class Chat:
                 self.emit("game", (game_type.title + "\n" + game_type.intro, False))
                 self.last_auto = None
                 self.emit("info", f"{game_type.title}！ {game_type.intro}")
+            return
+        if isinstance(song, Countdown):
+            self.resume()
+            if song.operation == "invalid":
+                self.emit("info", "タイマーは1秒から60分までです。例「1分30秒のタイマー」")
+                return
+            if song.operation == "cancel":
+                self.stop_timer()
+                self.emit("info", "タイマーを解除しました。")
+                return
+            if song.operation == "start":
+                self.timer_end = time.monotonic() + song.seconds
+            self.tick_timer()
+            self.emit("info", f"タイマーはあと{self.timer_left}秒です。" if self.timer_left
+                      else "タイマーは動いていません。")
             return
         if isinstance(song, ReplySpeed):
             self.resume()
@@ -626,6 +643,7 @@ class Chat:
                 self.recognizing_turn = None
                 self.last_spoken = None
                 self.pending.clear()
+                self.stop_timer()
                 self.reaction_score = (0, 0.0, None)
                 self.last_timing = None
                 self.emit("pending", 0)
@@ -876,7 +894,23 @@ class Chat:
             self.emit("status", title)
             self.emit("detail", detail)
 
+    def stop_timer(self):
+        self.timer_end = self.timer_left = None
+        self.emit("timer", "")
+
+    def tick_timer(self):
+        if self.timer_end is None:
+            return
+        left = ceil(self.timer_end - time.monotonic())
+        if left <= 0:
+            self.stop_timer()
+            self.emit("info", "タイマー終了！ 時間になりました。")
+        elif left != self.timer_left:
+            self.timer_left = left
+            self.emit("timer", f"残り {left // 60:02d}:{left % 60:02d}")
+
     def idle(self):
+        self.tick_timer()
         if self.pause_until and time.monotonic() >= self.pause_until:
             self.pause_until = 0
             self.auto = True

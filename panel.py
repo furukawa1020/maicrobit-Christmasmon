@@ -143,6 +143,8 @@ class _Panel:
         self.mimic = self.button(line, "鼻歌をまねる", self.melody.show, GOLD)
         self.mimic.pack(side="right", padx=p(6))
         self.clip = self.label(line, "", 10, GREEN)
+        self.timer = self.label(line, "", 11, RED, True)
+        self.timer.pack(side="left", padx=p(4))
         self.clip.pack(side="left", padx=p(10))
         self.log = tk.Text(history, bg=WHITE, fg=INK, font=self.face(12),
                            width=1, height=1, relief="flat", padx=p(15), pady=p(3),
@@ -468,6 +470,8 @@ class _Panel:
                 self.set_auto(value)
             elif key == "speaker":
                 self.choose(value, notify=False)
+            elif key == "timer":
+                self.timer.configure(text=value)
             elif key == "pending":
                 if value:
                     self.drop_pending.configure(text=f"{value}件待ち・最後を取り消す")
