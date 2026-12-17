@@ -211,6 +211,23 @@ class DialogTests(unittest.TestCase):
             self.assertEqual(self.bot.reply("どんな音？"), "鈴の音なのだ！")
             self.assertFalse(self.bot.last_error)
 
+    def test_truncated_answers_never_replace_the_last_complete_turn(self):
+        previous = self.bot.reply("こんにちは")
+        for nested in (False, True):
+            for field in ("done_reason", "finish_reason"):
+                for reason in ("length", "max_tokens"):
+                    with self.subTest(nested=nested, field=field, reason=reason):
+                        message = {"content": "帽子をかぶったら"}
+                        result = {"message": message, "done_reason": "stop"}
+                        (message if nested else result)[field] = reason
+                        self.request.return_value = result
+                        self.assertNotIn("帽子", self.bot.reply("その先は？"))
+                        self.assertTrue(self.bot.last_error)
+                        self.assertEqual(self.bot.reply("もう一度言って"), previous)
+                        self.assertEqual(len(self.bot._turns), 1)
+        self.request.return_value = {"message": {"content": "雪なのだ。", "finish_reason": "stop"}}
+        self.assertEqual(self.bot.reply("その先は？"), "雪なのだ。")
+
     def test_adjacent_repeated_sentences_leave_space_for_the_answer(self):
         for raw, expected in (
             ("うん！うん！赤が好きなのだ。", "うん！赤が好きなのだ。"),

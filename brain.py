@@ -486,17 +486,18 @@ class Brain:
                 # participant's text or a turn requesting an external tool.
                 if not isinstance(message, dict):
                     raise ValueError("invalid response message")
-                tool_reasons = ("tool_calls", "tool_call", "function_call", "function_calls", "tool_use")
+                incomplete = ("tool_calls", "tool_call", "function_call", "function_calls",
+                              "tool_use", "length", "max_tokens")
                 for part in (result, message):
                     if (part.get("role", "assistant") != "assistant"
                             or part.get("tool_calls") not in (None, [])
                             or part.get("function_call") is not None
-                            or part.get("done_reason") in tool_reasons
-                            or part.get("finish_reason") in tool_reasons):
-                        raise ValueError("unexpected conversation role or tool request")
+                            or part.get("done_reason") in incomplete
+                            or part.get("finish_reason") in incomplete):
+                        raise ValueError("unexpected or incomplete conversation turn")
                 content = message["content"]
-                if not isinstance(content, str) or result.get("done_reason") == "length":
-                    raise ValueError("invalid or truncated reply")
+                if not isinstance(content, str):
+                    raise ValueError("invalid reply")
                 answer = _spoken(content)
             except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
                 self.last_error = self._failure(error)
