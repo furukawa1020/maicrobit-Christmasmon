@@ -126,6 +126,7 @@ class Chat:
         self.busy = self.pc_talking = self.live = False
         self.speaker = "board"
         self.reply_speed = 1.09
+        self.last_timing = None
         self.pending = deque()
         self.phrases = Phrases()
         self.resume_at = self.last_ui = self.next_connect = 0
@@ -236,6 +237,8 @@ class Chat:
                 if turn != self.turn:
                     continue
                 wav = pcm = song = None
+                started = time.perf_counter()
+                recognized = replied = None
                 try:
                     if isinstance(source, bytes):
                         try:
@@ -254,6 +257,7 @@ class Chat:
                             text = addressed_text(text)
                             if text is None:
                                 continue
+                        recognized = time.perf_counter()
                         self.emit("transcript", text)
                         if self.review_audio:
                             self.emit("review", text)
@@ -326,6 +330,7 @@ class Chat:
                     if turn != self.turn or self.stop.is_set():
                         continue
                     self.emit("santa", reply)
+                    replied = time.perf_counter()
                     if self.speaker == "captions":
                         continue
                     self.emit("status", "返事の声を作っているのだ")
@@ -347,6 +352,14 @@ class Chat:
                     if turn == self.turn:
                         self.emit("info", f"もう一度試してね。{exc}")
                 finally:
+                    if replied is not None and turn == self.turn:
+                        recognition = (f"{(recognized - started) * 1000:.0f}ms"
+                                       if recognized is not None else "文字入力")
+                        generation = (replied - (recognized if recognized is not None else started)) * 1000
+                        synthesis = (f"{(time.perf_counter() - replied) * 1000:.0f}ms"
+                                     if pcm is not None else "未完了" if self.speaker != "captions" else "字幕")
+                        self.last_timing = (f"認識 {recognition}　返事作成 {generation:.0f}ms　"
+                                            f"音声合成・変換 {synthesis}")
                     source = None
                     self.answers.put((turn, wav, pcm, song))
 
@@ -614,6 +627,7 @@ class Chat:
                 self.last_spoken = None
                 self.pending.clear()
                 self.reaction_score = (0, 0.0, None)
+                self.last_timing = None
                 self.emit("pending", 0)
                 self.jobs.put((self.turn, None, "", None))
                 self.last_auto = None
@@ -638,6 +652,8 @@ class Chat:
                 self.require_name = not self.require_name
                 self.emit("info", "「サンタもん」と名前を呼んでから質問してね。F8なら名前は不要です。"
                           if self.require_name else "名前を呼ばなくても自動で聞き取ります。")
+            if key == "timing":
+                self.emit("info", self.last_timing or "返事の処理時間はまだありません。")
             if key == "reload_hearing":
                 if (not self.ready.is_set() or self.busy or self.manual_audio is not None
                         or self.waiting_audio is not None or self.phrases.active or self.pending):
