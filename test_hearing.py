@@ -84,6 +84,18 @@ class HearingTests(unittest.TestCase):
             decoded.text = phrase
             self.assertEqual(_clean(decoded), phrase)
 
+    def test_sound_labels_alone_or_beside_real_speech(self):
+        result = Mock(no_speech_prob=.08, avg_logprob=-.4, compression_ratio=1.2)
+        for raw, expected in (
+                ("雑音。", ""), ("歓声、拍手！", ""), ("♪ BGM ♪", ""),
+                ("[NOISE] Silence [cheering]", ""),
+                ("[Silence] こんにちは！【NOISE】", "こんにちは！"),
+                ("歓声が聞こえる？", "歓声が聞こえる？"),
+                ("無音にして", "無音にして"), ("BGMは好き？", "BGMは好き？")):
+            with self.subTest(raw=raw):
+                result.text = raw
+                self.assertEqual(_clean(result), expected)
+
     def test_keep_the_question_before_a_distinct_video_outro(self):
         result = Mock(no_speech_prob=.08, avg_logprob=-.4, compression_ratio=1.2)
         for raw, expected in [
