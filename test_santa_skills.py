@@ -159,6 +159,32 @@ class SantaSkillsTests(unittest.TestCase):
         self.bot.clear()
         self.assertEqual(say("屋根"), "雑談なのだ。")
 
+    def test_rewind_a_story_before_or_after_the_ending(self):
+        say = self.bot.reply
+        opening = say("クリスマスのお話を聞かせて")
+        self.assertEqual(say("物語を一つ戻して"), opening)
+        forest = say("森")
+        self.assertEqual(say("お話の前の場面に戻って"), opening)
+        roof = say("光で選んで", "明るさは255/255。")
+        self.assertIn("天の川", say("そり"))
+        self.assertEqual(say("お話を１つ前に戻してね"), roof)
+        self.assertIn("ツリー", say("はしご"))
+        self.assertEqual(say("物語をひとつ戻して"), roof)
+        self.assertEqual(say("物語を一つ戻して"), opening)
+        self.assertEqual(say("森"), forest)
+        self.assertIn("帽子", say("鈴"))
+        self.request.assert_not_called()
+        self.assertEqual(say("はしご"), "雑談なのだ。")
+        self.assertIn("ここまで", say("物語をやめて"))
+        self.assertEqual(say("物語を一つ戻して"), "雑談なのだ。")
+        say("クリスマスの物語")
+        say("屋根")
+        say("クリスマスの物語")
+        self.assertEqual(say("物語を一つ戻して"), opening)
+        say("屋根")
+        self.bot.clear()
+        self.assertEqual(say("物語を一つ戻して"), "雑談なのだ。")
+
     def test_repeat_does_not_regenerate_evict_or_turn_a_song_into_speech(self):
         from carols import Repertoire
 

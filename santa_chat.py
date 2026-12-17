@@ -272,7 +272,8 @@ class Chat:
                     description = songs.describe(text)
                     if asks_reaction_score(text):
                         description = self.reaction_report()
-                    selection = None if description else songs.choose(text)
+                    story_choice = brain.is_story_song_choice(text) is True
+                    selection = None if description or story_choice else songs.choose(text)
                     if selection:
                         wav = Path(__file__).with_name("voices").joinpath(selection.stem + ".wav").read_bytes()
                         pcm = convert_voice(wav)
