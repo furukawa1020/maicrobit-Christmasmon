@@ -402,6 +402,34 @@ class LiveTests(unittest.TestCase):
         self.do("toggle_review")
         self.assertFalse(c.review_audio)
 
+    def test_addressed_only_drops_room_speech_before_logging(self):
+        from santa_chat import AddressedAudio
+        from play_requests import addressed_text
+
+        self.assertEqual(addressed_text("ねえ、さんたモンさん、歌って！"), "歌って!")
+        self.assertIsNone(addressed_text("サンタもんの話をしたよ"))
+        self.assertIsNone(addressed_text("これはサンタもん"))
+        c = self.chat
+        self.do("toggle_name")
+        with patch.object(c.phrases, "feed", return_value=b"voice"):
+            c.update(self.frame)
+        self.assertIsInstance(c.jobs.queue[0][1], AddressedAudio)
+        _, synth, brain = self.process(lambda _: "会場の話")
+        brain.reply.assert_not_called()
+        synth.assert_not_called()
+        self.assertFalse(any(k in ("user", "transcript", "santa") for k, _ in c.events.queue))
+
+    def test_manual_recording_works_without_a_name(self):
+        c = self.chat
+        self.do("toggle_name")
+        self.do("listen")
+        for _ in range(20):
+            c.update(self.frame)
+        self.do("listen")
+        self.assertIs(type(c.jobs.queue[0][1]), bytes)
+        result, _, _ = self.process(lambda _: "ふりふりゲーム")
+        self.assertEqual(result[-1], "shake_game")
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

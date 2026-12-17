@@ -40,6 +40,10 @@ SENSOR_GAMES = {
 }
 
 
+class AddressedAudio(bytes):
+    """Automatic capture that requires a spoken name after transcription."""
+
+
 class Phrases:
     """Keep half a second of lead-in, including soft syllables before onset."""
 
@@ -127,6 +131,7 @@ class Chat:
         self.can_hear = False
         self.manual_only = False
         self.review_audio = False
+        self.require_name = False
         self.auto = True
         self.auto_remaining = None
         self.pause_until = 0
@@ -227,6 +232,11 @@ class Chat:
                             self.retry_hint = hearing.last_hint if self.can_hear else ""
                             self.retry_until = time.monotonic() + 4
                             continue
+                        if isinstance(source, AddressedAudio):
+                            from play_requests import addressed_text
+                            text = addressed_text(text)
+                            if text is None:
+                                continue
                         self.emit("transcript", text)
                         if self.review_audio:
                             self.emit("review", text)
@@ -607,6 +617,10 @@ class Chat:
                 self.phrases.sensitivity = (self.phrases.sensitivity + 1) % 3
                 name = ("標準", "小声向け", "騒音向け")[self.phrases.sensitivity]
                 self.emit("info", f"自動聞き取りの感度を「{name}」にしました。F6で切り替えます。")
+            if key == "toggle_name":
+                self.require_name = not self.require_name
+                self.emit("info", "「サンタもん」と名前を呼んでから質問してね。F8なら名前は不要です。"
+                          if self.require_name else "名前を呼ばなくても自動で聞き取ります。")
             if key == "toggle_review":
                 self.review_audio = not self.review_audio
                 self.emit("info", "音声の確認がONです。内容を確認してEnterで送信してね。"
@@ -787,7 +801,7 @@ class Chat:
             self.emit("info", f"音量での声の検出に切り替えました。{exc}")
             return
         if audio:
-            self.request(audio)
+            self.request(AddressedAudio(audio) if self.require_name else audio)
 
     def play_sensor_game(self, now):
         game = self.sensor_game

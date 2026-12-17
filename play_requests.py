@@ -91,6 +91,18 @@ def request_key(text):
     return re.sub(r"^(?:ねえ|ねぇ)?(?:(?:サンタ|さんた)(?:もん|モン|さん))?", "", key)
 
 
+def addressed_text(text):
+    text = unicodedata.normalize("NFKC", text).strip()
+    greeting = re.match(r"^(?:ね[えぇ][ 、,。!]*)?(?:サンタ|さんた)(?:もん|モン)"
+                        r"(?:さん|くん|ちゃん)?[ 、,。!?:]*", text)
+    if not greeting:
+        return None
+    rest = text[greeting.end():]
+    if rest.startswith(("の", "が", "について", "って")):
+        return None
+    return rest or "こんにちは"
+
+
 def asks_chatter_status(text):
     key = request_key(text).lower()
     return bool(re.fullmatch(
