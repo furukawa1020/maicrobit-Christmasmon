@@ -302,6 +302,63 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(practice.reference)
         self.assertTrue(self.commands.empty())
 
+    def test_pc_reference_snapshots_selected_edits_without_arrangement(self):
+        data = self.finish_song([(1, 4, 60), (7, 4, 62), (14, 3, 64)])
+        view = self.view
+        self.click_note(2)
+        self.assertEqual(view.training.entrycget("選択区間をお手本に", "state"), "disabled")
+        self.click_note(1, extend=True)
+        view.edit_menu.menu.invoke("半音上げる")
+        view.arrange.menu.invoke("逆行（終わりから）")
+        view.training.invoke("選択区間をお手本に")
+        reference = view.practice.reference
+        self.assertEqual([(n.start, n.end, n.key) for n in reference], [(0, 80, 63), (140, 200, 65)])
+        self.assertEqual([n.key for n in view.practice.score], [60, 62, 64])
+        view.restore(False)
+        self.assertEqual(view.practice.reference, reference)
+        self.panel.update_board(dict(data, tune=dict(phase=1, notes=[], frame=0)))
+        self.assertEqual(view.training.entrycget(1, "state"), "disabled")
+        tune = dict(phase=2, notes=[(0, 4, 63), (7, 3, 65)], shift=0, frame=0)
+        self.panel.update_board(dict(data, tune=tune))
+        self.panel.update_board(data)
+        self.assertIn("音程 100%", view.practice.status["text"])
+        self.assertEqual(view.practice.history.count, 1)
+        view.training.invoke("PCの譜面全体をお手本に")
+        self.assertEqual(view.practice.history.count, 0)
+        self.assertFalse(view.practice.attempted)
+        self.assertTrue(self.commands.empty())
+
+    def test_edited_reference_caption_distinguishes_board_replay(self):
+        self.finish_song([(0, 10, 60), (10, 10, 62)])
+        view = self.view
+        self.click_note(1)
+        for _ in range(5):
+            view.edit_menu.menu.invoke("半音上げる")
+        view.clear_selection(None)
+        self.assertEqual(view.practice.toggle["text"], "本体の曲をお手本に")
+        view.training.invoke("PCの譜面全体をお手本に")
+        self.assertEqual([n.key for n in view.practice.reference], [60, 67])
+        detail = view.caption(0)[1]
+        self.assertIn("本体の再演は元の鼻歌", detail)
+        self.assertNotIn("お手本", detail)
+        self.assertEqual([n.key for n in view.practice.score], [60, 62])
+
+    def test_loaded_score_can_be_a_reference_before_first_attempt(self):
+        import score_project
+
+        self.panel.update_board(self.data)
+        self.panel.mimic.invoke()
+        view = self.view
+        notes = ((5, 10, 63), (16, 8, 70))
+        with patch("melody_view.filedialog.askopenfilename", return_value="demo.json"), \
+             patch("score_project.read", return_value=(notes, score_project.DEFAULTS)):
+            view.open_project()
+        view.training.invoke("PCの譜面全体をお手本に")
+        self.assertEqual([n.key for n in view.practice.reference], [63, 70])
+        self.assertEqual(view.practice.reference[0].start, 0)
+        self.assertFalse(view.practice.score)
+        self.assertTrue(self.commands.empty())
+
     def test_single_note_cannot_be_an_interval_reference(self):
         self.finish_song([(0, 10, 57)])
         practice = self.view.practice

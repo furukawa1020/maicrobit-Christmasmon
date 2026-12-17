@@ -111,6 +111,8 @@ class MelodyView:
         self.training = tk.Menu(self.menubar, tearoff=False)
         self.guide = tk.BooleanVar(win, False)
         self.training.add_checkbutton(label="お手本の輪郭を重ねる", variable=self.guide, command=self.draw)
+        self.training.add_command(label="PCの譜面全体をお手本に", command=self.use_pc_reference,
+                                  state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -238,6 +240,23 @@ class MelodyView:
         if self.editable():
             return "♪　Ctrl＋クリックで空白に音を追加　　　Space  聞き取り・停止　　　R  再演"
         return "♪   サンタもん   ／   micro:bit　　　Space  聞き取り・停止　　　R  再演"
+
+    def reference_range(self):
+        if self.editable():
+            first, last = self.selection() or (0, len(self.displayed_notes())-1)
+            if first < last:
+                return first, last
+
+    def use_pc_reference(self):
+        selection = self.reference_range()
+        if selection is not None:
+            # Slice before arranging. Drop the lead-in, but retain internal rests.
+            self.practice.set_reference(phrase(self.displayed_notes(), selection))
+
+    def refresh_training(self):
+        scope = "選択区間" if self.selection() else "PCの譜面全体"
+        self.training.entryconfigure(1, label=f"{scope}をお手本に",
+                                     state="normal" if self.reference_range() else "disabled")
 
     def toggle_reference_preview(self):
         if self.previewing_reference:
@@ -485,7 +504,7 @@ class MelodyView:
             if self.loaded:
                 return "ファイルから開いた譜面", f"音域　{extent}　　本体の再演は元の鼻歌です。"
             if self.editor.modified:
-                return "PCで編集した鼻歌", f"音域　{extent}　　本体の再生・お手本・採点には元の鼻歌を使います。"
+                return "PCで編集した鼻歌", f"音域　{extent}　　本体の再演は元の鼻歌です。"
             return "聞き取った鼻歌", f"音域　{extent}　　{mic}クリックか ← → で音符を選択。"
         if not self.panel.board.get("mic"):
             return "マイクはオフだよ", "聞き取りには本体のマイクをオンにしてね。"
@@ -495,6 +514,7 @@ class MelodyView:
 
     def draw(self, event=None):
         canvas = self.sheet
+        self.refresh_training()
         w, h = canvas.winfo_width(), canvas.winfo_height()
         if self.editable():
             self.edit_menu.refresh(self.editor, self.selection())
