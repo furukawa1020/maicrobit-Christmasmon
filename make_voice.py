@@ -11,6 +11,8 @@ import time
 import wave
 from contextlib import contextmanager
 from pathlib import Path
+from shutil import copy2
+from tempfile import mkdtemp
 from threading import Event, Lock, Thread
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
@@ -221,6 +223,59 @@ def synthesize(url, speaker, text, speed):
         raise OSError("VOICEVOXから音声を最後まで受信できませんでした。") from exc
 
 
+@contextmanager
+def staged_wavs(output):
+    """Publish a set of WAVs only after all writes and backups have succeeded."""
+    # Keep the directory under our control. Automatic temporary-directory
+    # cleanup would destroy the old WAVs if a second lock prevents rollback.
+    folder = Path(mkdtemp(prefix="santa-wavs-", dir=output.resolve()))
+    paths = []
+    backups = {}
+    recovering = False
+
+    def stage(stem):
+        target = output / f"{stem}.wav"
+        source = folder / target.name
+        paths.append((source, target))
+        return source
+
+    try:
+        yield stage
+        for _, target in paths:
+            if target.exists():
+                backups[target] = folder / (target.name + ".bak")
+                copy2(target, backups[target])
+        replaced = []
+        try:
+            for source, target in paths:
+                source.replace(target)
+                replaced.append(target)
+        except BaseException as failure:
+            recovering = True
+            errors = []
+            for target in reversed(replaced):
+                backup = backups.get(target)
+                try:
+                    if backup is not None:
+                        backup.replace(target)
+                    else:
+                        target.unlink(missing_ok=True)
+                except OSError as error:
+                    action = f"旧版を {backup} に残しました。" if backup else "新規ファイルが残っています。"
+                    errors.append(f"{target.name} の復旧に失敗しました。{action}（{error}）")
+            if errors:
+                raise OSError("音声の更新を中断しました。" + "".join(errors)) from failure
+            recovering = False
+            raise
+    finally:
+        if not recovering:
+            for source, _ in paths:
+                source.unlink(missing_ok=True)
+            for backup in backups.values():
+                backup.unlink(missing_ok=True)
+            folder.rmdir()
+
+
 def main():
     OUTPUT.mkdir(exist_ok=True)
     clips = {}
@@ -237,8 +292,9 @@ def main():
             total += duration
             print(f"{name}.wav  {duration:.2f} 秒  {text}")
             clips[name] = data
-    for name, data in clips.items():
-        (OUTPUT / f"{name}.wav").write_bytes(data)
+    with staged_wavs(OUTPUT) as stage:
+        for name, data in clips.items():
+            stage(name).write_bytes(data)
     print(f"合計 {total:.2f} 秒")
 
 
