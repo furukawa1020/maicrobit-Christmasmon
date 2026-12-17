@@ -128,6 +128,7 @@ class _Panel:
         self.guide = PlayHelp(self)
         self.captions = Captions(self)
         root.bind("<F2>", self.captions.toggle)
+        root.bind("<F10>", self.captions.toggle_sensors)
         root.bind("<F1>", self.guide.show)
         root.bind("<F3>", self.guide.next_example)
         root.bind("<F4>", lambda _: self.commands.put(("toggle_review", None)))
@@ -338,6 +339,7 @@ class _Panel:
         return "break"
 
     def clear(self):
+        self.captions.end_sensors()
         self.last_transcript = ""
         self.guide.clear_plan()
         self.captions.game("")
@@ -434,6 +436,7 @@ class _Panel:
                                 if data.get("mic") and self.recognition is not False
                                 else "下の入力欄に「歌って！」と入れてみよう")
         self.board = data
+        self.captions.sensor_sample(data)
         self.mimic.configure(state="normal" if data.get("mimic") else "disabled",
                              bg=GOLD if data.get("mimic") else SNOW)
         self.melody.update_board(data)

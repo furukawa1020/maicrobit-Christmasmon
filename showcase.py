@@ -83,6 +83,9 @@ class Captions:
         self.line = ""
         self.game_text = ""
         self.result_timer = None
+        self.sensors = False
+        self.pending_sample = None
+        self.readout = ""
 
     def toggle(self, event=None):
         if self.window is not None:
@@ -96,9 +99,10 @@ class Captions:
         win.bind("<F2>", self.close)
         win.bind("<Escape>", self.escape)
         win.bind("<F11>", self.fullscreen)
+        win.bind("<F10>", self.toggle_sensors)
         tk.Label(win, text="サンタもん   /   SPARK GARAGE", bg="#10473e", fg="#ffd485",
                  font=self.panel.face(14, True)).pack(pady=14)
-        self.body = tk.Label(win, text=self.game_text or self.line, justify="center", bg="#10473e", fg="white")
+        self.body = tk.Label(win, text=self.visible_text(), justify="center", bg="#10473e", fg="white")
         self.body.place(relx=.5, rely=.53, anchor="center")
         win.bind("<Configure>", self.resize)
         return "break"
@@ -121,9 +125,54 @@ class Captions:
                 high = size - 1
         self.body.configure(font=(self.panel.font, -low, "bold"))
 
+    def visible_text(self):
+        return self.game_text or (self.readout if self.sensors else self.line)
+
+    def sensor_sample(self, data):
+        if not self.sensors:
+            return
+        if not data:
+            self.readout = "micro:bit 未接続"
+            self.flush_sample()
+            return
+
+        def value(key, unit):
+            v = data.get(key)
+            return f"{v}{unit}" if isinstance(v, (int, float)) else "—"
+
+        line = (f"明るさ  {value('light', ' / 255')}\n傾き  {value('tilt', '°')}\n"
+                f"本体温度  {value('temp', ' ℃')}\n磁場  {value('mag', ' µT')}")
+        if line != self.readout:
+            self.readout = line
+            if self.pending_sample is None and not self.game_text:
+                self.pending_sample = self.panel.root.after(150, self.flush_sample)
+
+    def flush_sample(self):
+        if self.pending_sample is not None:
+            self.panel.root.after_cancel(self.pending_sample)
+            self.pending_sample = None
+        if self.sensors and not self.game_text:
+            self.render(self.readout)
+
+    def end_sensors(self):
+        self.sensors = False
+        self.flush_sample()
+        self.readout = ""
+
+    def toggle_sensors(self, event=None):
+        if self.sensors:
+            self.end_sensors()
+        else:
+            self.sensors = True
+            self.sensor_sample(self.panel.board)
+        if self.window is None:
+            return self.toggle()
+        self.render(self.visible_text())
+        return "break"
+
     def update(self, text):
         self.line = text
-        if not self.game_text:
+        if not self.game_text and not self.sensors:
             self.render(text)
 
     def game(self, text, result=False):
@@ -131,7 +180,7 @@ class Captions:
             self.panel.root.after_cancel(self.result_timer)
             self.result_timer = None
         self.game_text = text
-        self.render(text or self.line)
+        self.render(self.visible_text())
         if result:
             self.result_timer = self.panel.root.after(2400, self.game, "")
 
@@ -151,6 +200,7 @@ class Captions:
 
     def close(self, event=None):
         if self.window is not None:
+            self.end_sensors()
             self.window.destroy()
             self.window = None
         return "break"
