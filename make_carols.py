@@ -104,12 +104,18 @@ def render(url, frames_per_sec, part):
     frames = len(pitch)
     sung = np.repeat([bool(note["lyric"]) for note in score],
                      [note["frame_length"] for note in score])
-    # Allow unvoiced consonants, but require voiced audio over at least
-    # a fifth of the written notes. Never count the intro or rests.
-    voiced = np.flatnonzero(sung & (np.asarray(pitch) >= 50))
-    required = max(1, (sung.sum() + 4) // 5)
-    if len(voiced) < required:
-        raise ValueError(f"{song.title} の歌唱区間に有声の音程が足りません。")
+    # Split at rests so a healthy chorus cannot mask a missing verse.
+    boundaries = np.flatnonzero(np.diff(np.r_[False, sung, False]))
+    if not len(boundaries):
+        raise ValueError(f"{song.title} に歌唱区間がありません。")
+    pitched = np.asarray(pitch) >= 50
+    phrases = []
+    for number, (start, end) in enumerate(boundaries.reshape(-1, 2), 1):
+        voiced = np.flatnonzero(pitched[start:end]) + start
+        required = (end - start + 4) // 5  # Leave room for unvoiced consonants.
+        if len(voiced) < required:
+            raise ValueError(f"{song.title} の歌唱区間 {number} に有声の音程が足りません。")
+        phrases.append((voiced, required))
     query.update(outputSamplingRate=RATE, outputStereo=False)
     raw = post(url, "frame_synthesis", 3003, query)
     try:
@@ -122,9 +128,10 @@ def render(url, frames_per_sec, part):
     # DC-free RMS per pitch frame, with a -60 dBFS floor. A single
     # click must not cause a nearly silent render to be amplified.
     edges = np.rint(np.arange(frames + 1) * RATE / frames_per_sec).astype(int)
-    audible = sum(np.std(vocal[edges[i]:edges[i+1]]) >= 32 for i in voiced)
-    if audible < required:
-        raise ValueError(f"{song.title} の歌唱区間で歌声を十分に検出できません。")
+    for number, (voiced, required) in enumerate(phrases, 1):
+        audible = sum(np.std(vocal[edges[i]:edges[i+1]]) >= 32 for i in voiced)
+        if audible < required:
+            raise ValueError(f"{song.title} の歌唱区間 {number} で歌声を十分に検出できません。")
     voice = vocal.astype(float) / 32768
     voice *= .22 / np.sqrt(np.mean(voice**2))
     mix = np.zeros_like(voice)

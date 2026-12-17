@@ -86,6 +86,32 @@ class RenderTests(unittest.TestCase):
                 songs.render("mock", 93.75, songs.PIECES[0])
 
     @patch("make_carols.post")
+    def test_missing_pitch_in_middle_phrase_stops_before_synthesis(self, post):
+        # SPARK has 15 beats of notes and one beat of rest before phrase 2.
+        frames = 36 + 40 * 20 + 35
+        start = 36 + 16 * 20
+        pitch = [440] * frames
+        pitch[start:start+12*20] = [0] * (12*20)
+        post.return_value = json.dumps({"f0": pitch})
+        with self.assertRaisesRegex(ValueError, "スパークガレージ.*歌唱区間 2.*音程"):
+            songs.render("mock", 93.75, songs.PIECES[0])
+        self.assertEqual(post.call_count, 1)
+
+    @patch("make_carols.bell")
+    @patch("make_carols.post")
+    def test_one_silent_phrase_is_not_masked_by_the_rest_or_bells(self, post, bell):
+        frames = 36 + 64 * 12 + 35
+        _, pcm = wavfile.read(io.BytesIO(fake_vocal(frames)))
+        pcm = pcm.copy()
+        pcm[(36+32*12)*256:] = 2000  # Constant offset throughout the second phrase.
+        data = io.BytesIO()
+        wavfile.write(data, songs.RATE, pcm)
+        post.side_effect = [json.dumps({"f0": [440] * frames}), data.getvalue()]
+        with self.assertRaisesRegex(ValueError, "ジングルベル.*歌唱区間 2.*歌声"):
+            songs.render("mock", 93.75, songs.PIECES[1])
+        bell.assert_not_called()
+
+    @patch("make_carols.post")
     def test_valid_synthesis_preserves_expected_duration_and_headroom(self, post):
         frames = 36 + 64 * 12 + 35
         pitch = [0] * 36 + [440, 440, 0] * 256 + [0] * 35
