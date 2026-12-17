@@ -102,6 +102,26 @@ class ViewerTests(unittest.TestCase):
             view.save.invoke()
             dialog.assert_not_called()
 
+    def test_phrase_caption_uses_score_time_and_chronological_interval(self):
+        self.finish_song([(5, 3, 67), (15, 4, 60), (20, 10, 67)])
+        view = self.view
+        self.click_note(1)
+        self.click_note(0, extend=True)
+        detail = view.caption(0)[1]
+        self.assertIn("ソ4 → ド4（-7 半音）", detail)
+        self.assertIn("0.28 秒", detail)
+        self.click_note(0)
+        self.click_note(1, extend=True)
+        view.arrange.speed_menu.invoke(0)
+        view.arrange.menu.invoke("逆行（終わりから）")
+        self.assertEqual(view.caption(0)[1], detail)
+        self.click_note(2, extend=True)
+        self.assertIn("同じ高さ", view.caption(0)[1])
+        self.assertIn("0.50 秒", view.caption(0)[1])
+        self.click_note(1)
+        self.click_note(2, extend=True)
+        self.assertIn("+7 半音", view.caption(0)[1])
+
     def test_select_backwards_then_clear_phrase(self):
         from score import midi_file, original
 

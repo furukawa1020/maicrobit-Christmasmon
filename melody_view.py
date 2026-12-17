@@ -511,8 +511,15 @@ class MelodyView:
             if self.selected is not None:
                 first, last = self.selection()
                 if first != last:
+                    notes = self.displayed_notes()
+                    start, _, first_key = notes[first]
+                    last_start, duration, last_key = notes[last]
+                    delta = last_key - first_key
+                    interval = f"{delta:+d} 半音" if delta else "同じ高さ"
+                    span = (last_start+duration-start) / FPS
                     return (f"{first+1} 〜 {last+1} 音目を選択",
-                            "選択区間を試聴・保存。Shift＋← → で範囲変更、Ctrl＋A で全体。")
+                            f"譜面　{name(first_key)} → {name(last_key)}（{interval}）　{span:.2f} 秒　"
+                            "区間を試聴・保存　Ctrl＋A で全体")
                 start, duration, key = self.displayed_notes()[self.selected]
                 title = f"{self.selected+1} 音目　{name(key)}"
                 if self.arrange.key.get():
