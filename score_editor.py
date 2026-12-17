@@ -55,6 +55,14 @@ def make_rest(notes, first, last):
         return remaining, (None, None)
 
 
+def remove_phrase(notes, first, last):
+    if first == 0 and last == len(notes)-1:
+        return
+    length = sum(notes[last][:2]) - notes[first][0]
+    tail = tuple((a-length, d, key) for a, d, key in notes[last+1:])
+    return notes[:first] + tail, (None, None)
+
+
 def move(notes, first, last, delta):
     left = sum(notes[first-1][:2]) if first else 0
     right = notes[last+1][0] if last+1 < len(notes) else FRAMES
@@ -192,6 +200,7 @@ class EditMenu(tk.Menubutton):
             ("中央で二音に分ける", "", split_note),
             ("つないで一音にする", "", merge_notes),
             ("休符にする", "Delete", make_rest),
+            ("削除して後ろを詰める", "", remove_phrase),
             ("選択区間を直後に複製", "", duplicate),
         )
         for label, key, operation in self.actions:

@@ -5,7 +5,7 @@ import unittest
 from score_scales import Scale, SCALES, suggest
 
 from score_editor import (Editor, correct_octaves, duplicate, earlier, later, lengthen, lower_note, make_rest,
-                          merge_notes, raise_note, shorten, split_note)
+                          merge_notes, raise_note, remove_phrase, shorten, split_note)
 
 
 class EditTests(unittest.TestCase):
@@ -40,6 +40,18 @@ class EditTests(unittest.TestCase):
         self.editor.apply(make_rest, (0, 1))
         self.assertEqual(self.editor.notes, ((19, 8, 67),))
         self.assertIsNone(self.editor.apply(make_rest, (0, 0)))
+
+    def test_remove_phrase_closes_only_selected_time_and_clears_selection(self):
+        original = ((0, 5, 60), (7, 3, 61), (12, 4, 62), (19, 3, 63), (24, 5, 65))
+        self.editor.reset(original)
+        self.assertIsNone(self.editor.apply(remove_phrase, (0, 4)))
+        self.assertEqual(self.editor.apply(remove_phrase, (1, 2)), (None, None))
+        self.assertEqual(self.editor.notes, ((0, 5, 60), (10, 3, 63), (15, 5, 65)))
+        self.assertEqual(self.editor.restore(False), (1, 2))
+        self.assertEqual(self.editor.notes, original)
+        self.editor.apply(remove_phrase, (0, 3))
+        self.assertEqual(self.editor.notes, ((2, 5, 65),))
+        self.assertIsNone(self.editor.apply(remove_phrase, (0, 0)))
 
     def test_multiple_undo_redo_restore_before_and_after_selection(self):
         self.assertIsNone(self.editor.restore(False))
