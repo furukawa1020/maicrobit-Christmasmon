@@ -388,6 +388,20 @@ class LiveTests(unittest.TestCase):
         self.assertIn("反応ゲーム", updates[1][0])
         self.assertEqual(updates[-1], ("", False))
 
+    def test_review_blocks_command_until_deliberate_send(self):
+        c = self.chat
+        self.do("toggle_review")
+        c.request(b"song request")
+        result, synth, brain = self.process(lambda _: "歌って")
+        self.assertIn(("review", "歌って"), list(c.events.queue))
+        self.assertNotIn(("user", "歌って"), list(c.events.queue))
+        self.assertEqual(result, (c.turn, None, None, None))
+        brain.reply.assert_not_called()
+        brain.remember.assert_not_called()
+        synth.assert_not_called()
+        self.do("toggle_review")
+        self.assertFalse(c.review_audio)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

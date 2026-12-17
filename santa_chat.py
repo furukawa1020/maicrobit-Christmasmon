@@ -126,6 +126,7 @@ class Chat:
         self.status = ""
         self.can_hear = False
         self.manual_only = False
+        self.review_audio = False
         self.auto = True
         self.auto_remaining = None
         self.pause_until = 0
@@ -227,6 +228,9 @@ class Chat:
                             self.retry_until = time.monotonic() + 4
                             continue
                         self.emit("transcript", text)
+                        if self.review_audio:
+                            self.emit("review", text)
+                            continue
                         self.emit("user", text)
                     else:
                         text = source
@@ -603,6 +607,10 @@ class Chat:
                 self.phrases.sensitivity = (self.phrases.sensitivity + 1) % 3
                 name = ("標準", "小声向け", "騒音向け")[self.phrases.sensitivity]
                 self.emit("info", f"自動聞き取りの感度を「{name}」にしました。F6で切り替えます。")
+            if key == "toggle_review":
+                self.review_audio = not self.review_audio
+                self.emit("info", "音声の確認がONです。内容を確認してEnterで送信してね。"
+                          if self.review_audio else "音声の確認はOFFです。聞き取り後にそのまま答えます。")
             if key == "toggle_manual":
                 self.manual_only = not self.manual_only
                 self.phrases.reset()

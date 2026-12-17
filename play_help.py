@@ -58,7 +58,7 @@ class PlayHelp:
         w.configure(bg=p.root["bg"], padx=p.px(16), pady=p.px(12))
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.bind("<Escape>", self.close)
-        p.label(w, "F6  感度　 F7  返事を再生　 F8  聞き取り・送信　 Esc  取り消し", 10).pack(anchor="w")
+        p.label(w, "F4  音声の確認　 F6  感度　 F7  返事再生　 F8  録音　 Esc  取消", 10).pack(anchor="w")
         self.note = p.label(w, "例文を選んで入力欄に入れたら、編集して送信できます。", 10)
         self.note.pack(anchor="w", pady=p.px(7))
         line = tk.Frame(w, bg=w["bg"])
