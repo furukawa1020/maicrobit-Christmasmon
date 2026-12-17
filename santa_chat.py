@@ -226,6 +226,7 @@ class Chat:
                             self.retry_hint = hearing.last_hint if self.can_hear else ""
                             self.retry_until = time.monotonic() + 4
                             continue
+                        self.emit("transcript", text)
                         self.emit("user", text)
                     else:
                         text = source
