@@ -70,15 +70,21 @@ def clip_path(name):
 
 
 def packed_size(name):
-    """Exact IMA ADPCM payload from the WAV header, including both 256-sample ramps."""
+    """Exact IMA ADPCM payload from a complete WAV, including both 256-sample ramps."""
     path = clip_path(name)
     try:
         with wave.open(str(path), "rb") as source:
             if (source.getframerate(), source.getnchannels(), source.getsampwidth()) != (24000, 1, 2):
                 raise ValueError(f"{name}.wav は24kHzモノラルの16ビットPCMにしてください。")
-            samples = (source.getnframes() * 125 + 383) // 384
-    except (OSError, EOFError, wave.Error) as exc:
-        raise ValueError(f"{name}.wav のヘッダーを読み取れません。") from exc
+            count = source.getnframes()
+            # The declared data length can outlive the final frames of a partial copy.
+            if count:
+                source.setpos(count - 1)
+                if len(source.readframes(1)) != 2:
+                    raise ValueError(f"{name}.wav の音声データが途中で切れています。")
+            samples = (count * 125 + 383) // 384
+    except (OSError, EOFError, wave.Error, struct.error, RuntimeError) as exc:
+        raise ValueError(f"{name}.wav のヘッダーまたは音声データを読み取れません。") from exc
     if samples < 3:
         raise ValueError(f"{name}.wav は短すぎます。")
     return (samples + 512 + 1) // 2
