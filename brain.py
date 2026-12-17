@@ -201,6 +201,20 @@ def _spoken_numbers(text):
     # can look like fractions, especially in December and in short replies.
     text = re.sub(r"(?<![A-Za-z0-9０-９])[-−－](?=\d)", "マイナス", text)
 
+    def clock(match):
+        hour, minute, second = match.groups()
+        if not second and re.search(r"(?:比|比率|割合)(?:は|が|で)?\s*$", text[:match.start()]):
+            return f"{hour}対{minute}"
+        # Preserve an ambiguous separator rather than joining two numbers.
+        if (len(minute) != 2 or int(hour) >= 24 or int(minute) >= 60
+                or second and (len(second) != 2 or int(second) >= 60)):
+            return match[0].replace("：", "コロン").replace(":", "コロン")
+        seconds = f"{int(second)}秒" if second else ""
+        return f"{int(hour)}時{int(minute)}分{seconds}"
+
+    text = re.sub(r"(?<![\d:：])(\d{1,2})[:：](\d{1,2})(?:[:：](\d{1,2}))?(?![\d:：])",
+                  clock, text)
+
     def slash(match):
         first, second, third = match.groups()
         if third:
