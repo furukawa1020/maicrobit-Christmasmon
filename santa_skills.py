@@ -93,17 +93,29 @@ class ChristmasStory:
 
     def __init__(self):
         self.scene = None
+        self.history = []
 
     def reply(self, key, context=""):
         if re.fullmatch(r"(?:(?:クリスマス|サンタもん)の|選べる)(?:物語|お話|おはなし)"
                         r"(?:を?(?:聞かせて|きかせて|始めて|して|読んで)(?:ください|ね)?)?", key):
+            self.history.clear()
             self.scene = "start"
             return self.scenes[self.scene][0]
-        if not self.scene:
+        if not self.scene and not self.history:
             return None
         if re.fullmatch(r"(?:物語|お話|おはなし)(?:は|を)?(?:やめて|おしまい|終わり|中止して)", key):
             self.scene = None
+            self.history.clear()
             return "お話はここまでなのだ。また遊ぼうね！"
+        if re.fullmatch(r"(?:物語|お話|おはなし)(?:を|の)?(?:(?:一|1|ひと)つ(?:前に)?|前の場面に)"
+                        r"(?:戻して|戻って)(?:ください|ね)?", key):
+            if self.history:
+                self.scene = self.history.pop()
+            return self.scenes[self.scene][0]
+        # A completed story can be rewound explicitly, but should no
+        # longer consume words like 森 or a number from another game.
+        if not self.scene:
+            return None
         prompt, choices = self.scenes[self.scene]
         if key in ("お話の続き", "物語の続き", "どっちだっけ", "選択肢を教えて"):
             return prompt
@@ -117,6 +129,7 @@ class ChristmasStory:
         for index, (word, target) in enumerate(choices):
             if (key in (("1番", "一番"), ("2番", "二番"))[index]
                     or re.fullmatch(word + r"(?:で|にする|へ行く|に行く|を探す|を使う|がいい|だよ)?", key)):
+                self.history.append(self.scene)
                 if target in self.endings:
                     self.scene = None
                     return self.endings[target]

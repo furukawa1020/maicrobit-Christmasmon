@@ -452,6 +452,10 @@ class Brain:
             self.last_error = "会話アプリを再起動してください。"
         return False
 
+    def is_story_song_choice(self, text):
+        """Reserve only the forest's one-word choice for the story."""
+        return self._story.scene == "forest" and _request_key(text) in ("歌", "うた")
+
     def reply(self, text: str, context: str = "") -> str:
         self.last_error = ""
         text = text.strip()[:220]
