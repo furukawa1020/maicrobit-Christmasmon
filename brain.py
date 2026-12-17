@@ -63,7 +63,7 @@ def _sensor_subject(key):
 
 def _sensor_reply(key, context):
     key = _sensor_subject(key)
-    answer = threshold_reply(key, context) or capabilities_reply(key, context)
+    answer = capabilities_reply(key, context)
     if answer:
         return answer
     if re.fullmatch(r"(?:ご?機嫌|どんな気分|気分|調子|元気|大丈夫|怒ってる|おこってる)(?:は?どう|は)?", key):
@@ -78,7 +78,8 @@ def _sensor_reply(key, context):
 
 
 def _measurement(key, context):
-    answer = pair_reply(key, context) or range_reply(key, context) or light_percent_reply(key, context)
+    answer = (pair_reply(key, context) or range_reply(key, context)
+              or light_percent_reply(key, context) or threshold_reply(key, context))
     if answer:
         return answer
     readings = (
