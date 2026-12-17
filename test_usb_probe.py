@@ -249,3 +249,27 @@ class ProbeTests(unittest.TestCase):
         for report in (b"light=-1", b"light=256", b"light=abc", b"id=51"):
             self.stream.read_until.return_value = b"SANTAMON4 " + report + b"\n"
             self.assertEqual(self.probe("--light")[0], 1)
+
+    @patch("usb_probe.time")
+    def test_latency_counts_each_attempt_and_times_only_valid_replies(self, clock):
+        good = b"SANTAMON4 tune=1\n"
+        self.stream.read_until.side_effect = [good] * 8 + [b"", b"SANTAMON4 id=0 id=51\n"]
+        clock.monotonic.side_effect = [n for i in range(8) for n in (i, i + (i+1)/1000)] + [8, 9]
+        code, text = self.probe("--latency")
+        self.assertEqual(code, 1)
+        self.assertIn("8/10", text)
+        self.assertIn("不正な応答 2 回", text)
+        self.assertIn("中央値 4.5", text)
+        self.assertIn("最大 8.0", text)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 10)
+        self.stream.close.assert_called_once()
+
+    @patch("usb_probe.time.sleep")
+    def test_latency_all_lost_or_all_successful(self, _):
+        self.stream.read_until.return_value = b""
+        code, text = self.probe("--latency")
+        self.assertEqual(code, 1)
+        self.assertIn("0/10", text)
+        self.assertNotIn("中央値", text)
+        self.stream.read_until.return_value = b"SANTAMON4 tune=1\n"
+        self.assertEqual(self.probe("--latency")[0], 0)

@@ -12,18 +12,41 @@ from board import MODELS, NAMES, REPORT_LIMIT, microbit_devices, parse_report, s
 from play_requests import BalanceGame, LightGame
 
 
+def _report_once(stream, command, identities):
+    stream.reset_input_buffer()
+    if stream.write(command) != 1:
+        raise OSError("照会を送信できません。USB接続を確認してください。")
+    line = stream.read_until(b"\n", size=REPORT_LIMIT)
+    return parse_report(line, identities)
+
+
 def query(stream, command=b"?", identities=MODELS):
     """Request one bounded text report without enabling microphone streaming."""
     for _ in range(2):
-        stream.reset_input_buffer()
-        if stream.write(command) != 1:
-            raise OSError("照会を送信できません。USB接続を確認してください。")
-        line = stream.read_until(b"\n", size=REPORT_LIMIT)
-        report = parse_report(line, identities)
+        report = _report_once(stream, command, identities)
         if report is not None:
             model, data = report
             return model.decode("ascii"), data
     raise OSError("応答を確認できません。会話画面を閉じ、USB接続と本体のHEXを確認してください。")
+
+
+def latency(stream):
+    """Measure the host-side round trip. Do not conceal unreliable links with retries."""
+    attempts = 10
+    elapsed = []
+    for index in range(attempts):
+        if index:
+            time.sleep(.05)
+        start = time.monotonic()
+        if _report_once(stream, b"?", MODELS) is not None:
+            elapsed.append((time.monotonic() - start) * 1000)
+    lost = attempts - len(elapsed)
+    summary = f"状態照会の成功 {len(elapsed)}/{attempts} 回、欠落または不正な応答 {lost} 回。"
+    if elapsed:
+        summary += f"応答時間の中央値 {median(elapsed):.1f} ミリ秒、最大 {max(elapsed):.1f} ミリ秒。"
+    if lost:
+        return False, summary + "USB接続と本体のHEXを確認し、再測定してください。"
+    return True, summary
 
 
 def features(stream):
@@ -211,6 +234,8 @@ def main(argv=None):
                        help="本体の鼻歌をスピーカーで再演し、原譜を新しいMIDIファイルに保存します。")
     modes.add_argument("--list", action="store_true", dest="list_boards",
                        help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
+    modes.add_argument("--latency", action="store_const", const=latency, dest="probe",
+                       help="USBの状態照会を10回試して応答の欠落と待ち時間を調べます。")
     modes.add_argument("--light", action="store_const", const=light, dest="probe",
                        help="明るさゲームの遮光と復帰を会場の照明で練習します。")
     modes.add_argument("--touch", action="store_const", const=touch, dest="probe",
