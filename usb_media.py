@@ -55,7 +55,17 @@ def prepare_wav(path, *, start=0, duration=None):
         raise ValueError("モノラルにすると無音です。別のWAVを指定してください。")
     data = io.BytesIO()
     wavfile.write(data, 24000, np.clip(np.rint(converted), -32768, 32767).astype(np.int16))
-    return convert_voice(data.getvalue())
+    pcm = convert_voice(data.getvalue())
+    if not pcm:
+        raise ValueError("WAVが本体の再生上限を超えます。")
+    return pcm
+
+
+def check_wav(path, *, start=0, duration=None):
+    """Run the same conversion as playback, with no port discovery or device I/O."""
+    pcm = prepare_wav(path, start=start, duration=duration)
+    return (f"USB再生用に変換しました。転送量 {len(pcm) // 1024}/{VOICE_BLOCKS} ブロック、"
+            f"本体での再生時間は約 {len(pcm) / 7812.5:.2f} 秒です（末尾の余白を含みます）。")
 
 
 def wait_for(board, predicate, seconds, message):
@@ -74,8 +84,6 @@ def ready(board):
 
 def play_file(port, path, *, start=0, duration=None):
     pcm = prepare_wav(path, start=start, duration=duration)
-    if not pcm:
-        raise ValueError("WAVが本体の再生上限を超えます。")
     with closing(Board(port)) as board:
         previous = ready(board)
         board.send_voice(pcm)

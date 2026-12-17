@@ -229,6 +229,7 @@ def balance(stream):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--check-wav", metavar="WAV", help="本体をつながずに転送量と再生時間を確認します。")
     modes.add_argument("--play", metavar="WAV", help="短いWAVを本体で1回再生します。会話画面は閉じてください。")
     modes.add_argument("--replay-midi", metavar="FILE.mid",
                        help="本体の鼻歌をスピーカーで再演し、原譜を新しいMIDIファイルに保存します。")
@@ -250,9 +251,13 @@ def main(argv=None):
     parser.add_argument("--duration", type=float, metavar="秒", help="WAVの再生時間を秒で指定します（既定は末尾まで）。")
     parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
-    if args.play is None and (args.start is not None or args.duration is not None):
-        parser.error("--start と --duration は --play WAV と組み合わせてください。")
+    if args.play is None and args.check_wav is None and (args.start is not None or args.duration is not None):
+        parser.error("--start と --duration は --play WAV または --check-wav WAV と組み合わせてください。")
     try:
+        if args.check_wav is not None:
+            from usb_media import check_wav
+            print(check_wav(args.check_wav, start=args.start or 0, duration=args.duration))
+            return 0
         if args.list_boards:
             devices = microbit_devices()
             for port, number in devices:
