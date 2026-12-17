@@ -545,6 +545,20 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(len(view.displayed_notes()), 2)
         self.assertTrue(self.commands.empty())
 
+    def test_articulation_requires_selection_and_refreshes_after_edit(self):
+        self.finish_song([(0, 4, 60), (10, 5, 62)])
+        menu = self.view.edit_menu.phrase
+        self.assertEqual(menu.entrycget(1, "state"), "disabled")
+        self.click_note(0)
+        self.assertEqual(menu.entrycget(0, "state"), "disabled")
+        self.click_note(1, extend=True)
+        menu.invoke("レガート（次の音まで伸ばす）")
+        self.assertEqual(self.view.displayed_notes()[0], (0, 10, 60))
+        self.assertEqual(menu.entrycget(0, "state"), "disabled")
+        menu.invoke("スタッカート（半分の長さ）")
+        self.assertEqual(self.view.displayed_notes(), ((0, 5, 60), (10, 3, 62)))
+        self.assertTrue(self.commands.empty())
+
     def test_move_phrase_in_time_until_boundary(self):
         self.finish_song([(0, 3, 60), (4, 7, 62), (14, 4, 67)])
         view = self.view

@@ -96,6 +96,19 @@ def shorten(notes, first, last):
     return resize(notes, first, last, -1)
 
 
+def legato(notes, first, last):
+    joined = tuple((notes[i][0], notes[i+1][0]-notes[i][0], notes[i][2])
+                   for i in range(first, last))
+    if joined != notes[first:last]:
+        return notes[:first] + joined + notes[last:], (first, last)
+
+
+def staccato(notes, first, last):
+    short = tuple((a, (d+1)//2, key) for a, d, key in notes[first:last+1])
+    if short != notes[first:last+1]:
+        return notes[:first] + short + notes[last+1:], (first, last)
+
+
 def duplicate(notes, first, last):
     length = sum(notes[last][:2]) - notes[first][0]
     if sum(notes[-1][:2]) + length > FRAMES:
@@ -203,9 +216,17 @@ class EditMenu(tk.Menubutton):
             ("削除して後ろを詰める", "", remove_phrase),
             ("選択区間を直後に複製", "", duplicate),
         )
-        for label, key, operation in self.actions:
-            self.menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
+        self.phrase = tk.Menu(self.menu, tearoff=False)
+        self.phrase_actions = (
+            ("レガート（次の音まで伸ばす）", "", legato),
+            ("スタッカート（半分の長さ）", "", staccato),
+        )
+        self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
+        for menu, actions in self.groups:
+            for label, key, operation in actions:
+                menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
 
+        self.menu.add_cascade(label="選択区間のアレンジ", menu=self.phrase)
         self.octaves = self.menu.index("end") + 1
         self.menu.add_command(label="オクターブ補正", command=lambda: edit(correct_octaves, all_if_empty=True))
         self.last_state = None
@@ -239,6 +260,7 @@ class EditMenu(tk.Menubutton):
         self.scales.entryconfigure(0, label=f"{scope}を候補の {self.suggested.label} に合わせる")
         for label, history in (("元に戻す", editor.undo), ("やり直す", editor.redo)):
             self.menu.entryconfigure(label, state="normal" if history else "disabled")
-        for index, (_, _, operation) in enumerate(self.actions):
-            valid = selection is not None and operation(editor.notes, *selection) is not None
-            self.menu.entryconfigure(index, state="normal" if valid else "disabled")
+        for menu, actions in self.groups:
+            for index, (_, _, operation) in enumerate(actions):
+                valid = selection is not None and operation(editor.notes, *selection) is not None
+                menu.entryconfigure(index, state="normal" if valid else "disabled")

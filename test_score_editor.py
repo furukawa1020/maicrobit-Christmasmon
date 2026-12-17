@@ -4,8 +4,9 @@ import unittest
 
 from score_scales import Scale, SCALES, suggest
 
-from score_editor import (Editor, correct_octaves, duplicate, earlier, later, lengthen, lower_note, make_rest,
-                          merge_notes, raise_note, remove_phrase, shorten, split_note)
+from score_editor import (Editor, correct_octaves, duplicate, earlier, later, legato, lengthen,
+                          lower_note, make_rest, merge_notes, raise_note, remove_phrase, shorten,
+                          split_note, staccato)
 
 
 class EditTests(unittest.TestCase):
@@ -127,6 +128,21 @@ class EditTests(unittest.TestCase):
         self.editor.reset([(249, 1, 65)])
         self.assertIsNone(self.editor.apply(lengthen, (0, 0)))
         self.assertIsNone(self.editor.apply(shorten, (0, 0)))
+
+    def test_legato_keeps_last_release_and_staccato_never_erases_notes(self):
+        self.assertIsNone(self.editor.apply(legato, (1, 2)))
+        self.assertEqual(self.editor.apply(legato, (0, 1)), (0, 1))
+        self.assertEqual(self.editor.notes, ((1, 7, 60), (8, 11, 63), (19, 8, 67)))
+        self.assertIsNone(self.editor.apply(legato, (0, 2)))
+        self.editor.restore(False)
+        self.assertEqual(self.editor.apply(staccato, (1, 2)), (1, 2))
+        self.assertEqual(self.editor.notes, ((1, 4, 60), (8, 6, 63), (19, 4, 67)))
+        self.editor.restore(False)
+        self.assertFalse(self.editor.modified)
+        self.editor.reset([(0, 1, 60), (2, 2, 62)])
+        self.assertIsNone(self.editor.apply(staccato, (0, 0)))
+        self.editor.apply(staccato, (0, 1))
+        self.assertEqual(self.editor.notes, ((0, 1, 60), (2, 1, 62)))
 
     def test_duplicate_shifts_tail_and_preserves_gaps(self):
         self.assertEqual(self.editor.apply(duplicate, (0, 1)), (2, 3))
