@@ -387,6 +387,20 @@ class ViewerTests(unittest.TestCase):
         self.click_note(2)
         self.assertEqual(menu.entrycget("中央で二音に分ける", "state"), "disabled")
 
+    def test_triplet_selects_three_parts_and_undo_restores_original(self):
+        song = [(0, 4, 60), (5, 10, 61), (16, 2, 62)]
+        self.finish_song(song)
+        menu = self.view.edit_menu.menu
+        self.click_note(2)
+        self.assertEqual(menu.entrycget("三連符に分ける", "state"), "disabled")
+        self.click_note(1)
+        menu.invoke("三連符に分ける")
+        self.assertEqual(self.view.selection(), (1, 3))
+        self.assertEqual(self.view.displayed_notes()[1:4], ((5, 3, 61), (8, 4, 61), (12, 3, 61)))
+        self.view.restore(False)
+        self.assertEqual(self.view.selection(), (1, 1))
+        self.assertEqual(self.view.displayed_notes(), tuple(song))
+
     def test_merge_reverse_selection_keeps_neighbor_index_valid(self):
         self.finish_song([(0, 25, 60), (26, 10, 62), (40, 3, 67)])
         self.click_note(1)
