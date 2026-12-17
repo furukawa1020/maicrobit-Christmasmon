@@ -4,6 +4,37 @@ import unittest
 from carols import BELLS, SPARK
 from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
+from party_games import FreezeGame, freeze_request
+
+
+class FreezeTests(unittest.TestCase):
+    def samples(self, game, moving=True, cheat=False):
+        streak = 0
+        for tick in range(200):
+            if game.phase == "stop":
+                streak += 1
+                x = 400 if streak == 3 or (cheat and streak > 3) else 0
+            elif game.phase == "grace":
+                x = 0
+            else:
+                streak = 0
+                x = (400 if tick % 6 < 3 else -400) if moving else 0
+            if game.sample(tick * .1, SimpleNamespace(x=x, y=0, z=-950)):
+                return True
+            if game.failed:
+                return False
+        self.fail("game never settled")
+
+    def test_move_then_stop_with_one_bad_sample(self):
+        self.assertTrue(freeze_request("だるまさんが転んだ"))
+        from unittest.mock import patch
+        for delay in (2.4, 3.17, 4.5):
+            with patch("party_games.random.uniform", return_value=delay):
+                self.assertTrue(self.samples(FreezeGame(0)))
+
+    def test_cannot_win_by_not_moving_or_ignoring_stop(self):
+        self.assertFalse(self.samples(FreezeGame(0), moving=False))
+        self.assertFalse(self.samples(FreezeGame(0), cheat=True))
 
 
 class ClapTests(unittest.TestCase):

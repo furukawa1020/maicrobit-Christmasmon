@@ -2,10 +2,83 @@
 
 from math import hypot
 import re
+import random
 from statistics import median
 
 from carols import BELLS, SPARK
 from play_requests import request_key
+
+
+def freeze_request(text):
+    return bool(re.fullmatch(r"(?:だるまさんがころんだ|だるまさんが転んだ|ストップゲーム)"
+                             r"(?:を?(?:しよう|始めて|やろう|開始))?", request_key(text)))
+
+
+class FreezeGame:
+    title = "ストップゲーム"
+    intro = "「動いて」でゆっくり傾けて、「止まって」でぴたっと止めよう！"
+    success = "二度ともちゃんと止まれたのだ！"
+
+    def __init__(self, now):
+        self.deadline = now + 26
+        self.last = None
+        self.rounds = 0
+        self.failed = ""
+        self.start_motion(now)
+
+    def start_motion(self, now):
+        self.phase = "go"
+        self.change = now + random.uniform(2.4, 4.5)
+        self.anchor = self.off_since = None
+        self.moved = 0
+
+    @property
+    def hint(self):
+        cue = "動いて！ ゆっくり傾けよう。" if self.phase == "go" else "止まって！"
+        return f"{min(self.rounds + 1, 2)}/2　{cue}"
+
+    def sample(self, now, f):
+        if self.failed or self.rounds == 2:
+            return self.rounds == 2
+        if self.last is not None:
+            if now <= self.last:
+                return False
+            if now - self.last > .35:
+                self.start_motion(now)
+        self.last = now
+        position = (f.x, f.y, f.z)
+        if self.phase == "grace":
+            self.settling.append(position)
+            if now >= self.change:
+                self.anchor = tuple(median(axis) for axis in zip(*self.settling[-3:]))
+                self.phase = "stop"
+                self.change = now + 1.45
+            return False
+        if self.anchor is None:
+            self.anchor = position
+        delta = hypot(*(a - b for a, b in zip(position, self.anchor)))
+        if self.phase == "go":
+            if delta >= 190 and 800 <= hypot(*position) <= 1200:
+                self.moved += 1
+                self.anchor = position
+            if now >= self.change:
+                if self.moved < 3:
+                    self.failed = "動きが足りないよ。合図の間は左右に傾けてね！"
+                else:
+                    self.phase = "grace"
+                    self.settling = []
+                    self.change = now + .5
+        elif delta > 170:
+            if self.off_since is None:
+                self.off_since = now
+            elif now - self.off_since >= .18:
+                self.failed = "動いたのを見つけたのだ！"
+        else:
+            self.off_since = None
+            if now >= self.change:
+                self.rounds += 1
+                self.start_motion(now)
+        return self.rounds == 2
 
 
 def rhythm_request(text):
