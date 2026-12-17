@@ -194,3 +194,30 @@ class ProbeTests(unittest.TestCase):
         for clips in (b"-1", b"161", b"broken"):
             self.stream.read_until.return_value = mic_report().replace(b"\r", b" sat=" + clips + b"\r")
             self.assertEqual(self.probe("--mic")[0], 1)
+
+    @patch("usb_probe.time")
+    def test_touch_waits_for_stable_release_press_release(self, clock):
+        clock.monotonic.return_value = 0
+        states = [1, 0, 0, 1, 0, 1, 1, 0, 0]
+        self.stream.read_until.side_effect = [
+            f"SANTAMON4 touch={state},{20 + 30 * state}/20\n".encode() for state in states]
+        code, text = self.probe("--touch")
+        self.assertEqual(code, 0)
+        self.assertIn("計測 50", text)
+        self.assertIn("復帰", text)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * len(states))
+        self.stream.close.assert_called_once()
+
+    @patch("usb_probe.time")
+    def test_touch_stuck_or_invalid(self, clock):
+        clock.monotonic.side_effect = [0, .1, .2, .3, 5.4]
+        self.stream.read_until.return_value = b"SANTAMON4 touch=0,22/20\n"
+        code, text = self.probe("--touch")
+        self.assertEqual(code, 1)
+        self.assertIn("2/3 で時間切れ", text)
+        self.assertIn("基準 20", text)
+        clock.monotonic.side_effect = None
+        clock.monotonic.return_value = 0
+        for report in (b"id=51", b"touch=2,0/0", b"touch=0,2", b"touch=0,2/-1"):
+            self.stream.read_until.return_value = b"SANTAMON4 " + report + b"\n"
+            self.assertEqual(self.probe("--touch")[0], 1)

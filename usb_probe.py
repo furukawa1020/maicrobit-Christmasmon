@@ -121,6 +121,34 @@ def melody(stream):
     return False, f"無音テスト失敗。test={result}、期待値 [55, 59, 62, 67]、実測 {notes}。" + summary
 
 
+def touch(stream):
+    """Read the firmware's debounced logo state without sending any action command."""
+    steps = ((0, "ロゴから指を離してください。"), (1, "ロゴに指を置いてください。"),
+             (0, "もう一度ロゴから指を離してください。"))
+    for index, (target, hint) in enumerate(steps, 1):
+        print(f"{index}/3　{hint}", flush=True)
+        deadline = time.monotonic() + 5
+        matches = 0
+        while True:
+            _, data = query(stream)
+            try:
+                state, times = data["touch"].split(",")
+                measured, base = map(int, times.split("/"))
+                if state not in ("0", "1") or min(measured, base) < 0:
+                    raise ValueError
+            except (KeyError, ValueError):
+                return False, "ロゴの接触情報を読み取れません。USB接続とHEXを確認してください。"
+            detail = f"計測 {measured} マイクロ秒、基準 {base} マイクロ秒。"
+            if time.monotonic() >= deadline:
+                return False, f"{index}/3 で時間切れです。{detail}{hint}"
+            matches = matches + 1 if int(state) == target else 0
+            if matches >= 2:
+                print(detail, flush=True)
+                break
+            time.sleep(.1)
+    return True, "ロゴへの接触と指を離した後の復帰を確認しました。"
+
+
 def balance(stream):
     """Use the game's real thresholds, dwell times and deadline with read-only reports."""
     game = BalanceGame(time.monotonic())
@@ -153,6 +181,8 @@ def main(argv=None):
                        help="本体の鼻歌をスピーカーで再演し、原譜を新しいMIDIファイルに保存します。")
     modes.add_argument("--list", action="store_true", dest="list_boards",
                        help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
+    modes.add_argument("--touch", action="store_const", const=touch, dest="probe",
+                       help="ロゴに触れたときと指を離したときの反応を確認します。")
     modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
                        help="水平、傾き、水平の3姿勢を実際のゲーム判定で練習します。")
     modes.add_argument("--mic", action="store_const", const=microphone, dest="probe",
