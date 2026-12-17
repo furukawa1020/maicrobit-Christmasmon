@@ -4,7 +4,7 @@ import unittest
 
 from score_scales import Scale, SCALES, suggest
 
-from score_editor import (Editor, correct_octaves, duplicate, earlier, later, legato, lengthen,
+from score_editor import (Editor, correct_octaves, duplicate, earlier, invert, later, legato, lengthen,
                           lower_note, make_rest, merge_notes, raise_note, remove_phrase, shorten,
                           split_note, staccato)
 
@@ -143,6 +143,16 @@ class EditTests(unittest.TestCase):
         self.assertIsNone(self.editor.apply(staccato, (0, 0)))
         self.editor.apply(staccato, (0, 1))
         self.assertEqual(self.editor.notes, ((0, 1, 60), (2, 1, 62)))
+
+    def test_inversion_uses_selected_anchor_and_rejects_unsafe_keys(self):
+        self.assertEqual(self.editor.apply(invert, (1, 2)), (1, 2))
+        self.assertEqual(self.editor.notes, ((1, 4, 60), (8, 11, 63), (19, 8, 59)))
+        self.editor.apply(invert, (1, 2))
+        self.assertFalse(self.editor.modified)
+        for pair in ((12, 13), (115, 114), (60, 60)):
+            self.editor.reset([(0, 5, pair[0]), (10, 3, pair[1])])
+            self.assertIsNone(self.editor.apply(invert, (0, 1)))
+            self.assertFalse(self.editor.undo)
 
     def test_duplicate_shifts_tail_and_preserves_gaps(self):
         self.assertEqual(self.editor.apply(duplicate, (0, 1)), (2, 3))

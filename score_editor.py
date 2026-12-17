@@ -109,6 +109,14 @@ def staccato(notes, first, last):
         return notes[:first] + short + notes[last+1:], (first, last)
 
 
+def invert(notes, first, last):
+    axis = notes[first][2]
+    selected = notes[first:last+1]
+    inverted = tuple((a, d, 2*axis-key) for a, d, key in selected)
+    if inverted != selected and all(12 <= key <= 115 for _, _, key in inverted):
+        return notes[:first] + inverted + notes[last+1:], (first, last)
+
+
 def duplicate(notes, first, last):
     length = sum(notes[last][:2]) - notes[first][0]
     if sum(notes[-1][:2]) + length > FRAMES:
@@ -220,6 +228,7 @@ class EditMenu(tk.Menubutton):
         self.phrase_actions = (
             ("レガート（次の音まで伸ばす）", "", legato),
             ("スタッカート（半分の長さ）", "", staccato),
+            ("反行（最初の音を軸に上下反転）", "", invert),
         )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
         for menu, actions in self.groups:
