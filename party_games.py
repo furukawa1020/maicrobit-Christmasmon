@@ -2,9 +2,79 @@
 
 from math import hypot
 import re
+from statistics import median
 
 from carols import BELLS, SPARK
 from play_requests import request_key
+
+
+def rhythm_request(text):
+    return bool(re.fullmatch(r"(?:手拍子|てびょうし|拍手)ゲーム(?:を?(?:始めて|やろう|開始))?", request_key(text)))
+
+
+class ClapGame:
+    title = "手拍子ゲーム"
+    intro = "少し静かにしてから、画面の拍に合わせて4回たたいてね！"
+    period = .60
+
+    def __init__(self, now):
+        self.deadline = now + 23
+        self.last = self.beat_start = self.rise = None
+        self.noise = []
+        self.hits = []
+        self.failed = self.success = ""
+
+    @property
+    def hint(self):
+        if self.beat_start is None:
+            return "会場の音を測っています。少し静かにしてね。"
+        step = int((self.last - self.beat_start) / self.period) % 4
+        marks = "　".join("●" if i == step else "○" for i in range(4))
+        return f"{marks}　100 BPM　手拍子 {len(self.hits)}/4"
+
+    def sample(self, now, f):
+        if self.success or self.failed:
+            return bool(self.success)
+        if not f.mic:
+            self.failed = "マイクをONにしてから手拍子ゲームを始めてね。"
+            return False
+        if self.last is not None:
+            if now <= self.last:
+                return False
+            if now - self.last > .2:
+                self.noise.clear()
+                self.hits.clear()
+                self.beat_start = self.rise = None
+        self.last = now
+        if self.beat_start is None:
+            self.noise.append(f.level)
+            if len(self.noise) >= 35:
+                self.threshold = max(170, median(self.noise) * 2.9)
+                self.beat_start = now
+            return False
+        if self.rise is None:
+            if f.level >= self.threshold:
+                self.rise = now
+            return False
+        if f.level > self.threshold * .55:
+            return False
+        start, self.rise = self.rise, None
+        if now - start > .2 or (self.hits and start - self.hits[-1] < .26):
+            return False
+        if self.hits and start - self.hits[-1] > 1.6:
+            self.hits.clear()
+        self.hits.append(start)
+        if len(self.hits) < 4:
+            return False
+        intervals = [b - a for a, b in zip(self.hits, self.hits[1:])]
+        tempo = round(180 / sum(intervals))
+        error = max(abs(d - self.period) for d in intervals)
+        result = f"約{tempo} BPM、最大のずれは{round(error * 1000)}ミリ秒。"
+        if error <= .13:
+            self.success = result + "リズムぴったり！"
+        else:
+            self.failed = result + "もう一度、同じ間隔で挑戦してね。"
+        return bool(self.success)
 
 
 def tilt_request(text):

@@ -20,6 +20,7 @@ from live_games import MagneticGame, ReactionGame
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
 from show_games import ShakeGame, shake_request
 from party_games import TiltSelector, tilt_request
+from party_games import ClapGame, rhythm_request
 from play_requests import AutoSelection, auto_selection
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
@@ -33,6 +34,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 SENSOR_GAMES = {
     "tilt_selector": (TiltSelector, tilt_request),
+    "clap_game": (ClapGame, rhythm_request),
     "light_game": (LightGame, light_request),
     "balance_game": (BalanceGame, balance_request),
     "magnetic_game": (MagneticGame, magnetic_request),
@@ -849,6 +851,10 @@ class Chat:
         if frame.flags & 8:
             # Thinking frames contain padding, not microphone samples.
             self.phrases.reset()
+            return
+        if isinstance(self.sensor_game, ClapGame):
+            # Let the game consume the level meter without giving the same
+            # claps to speech recognition as an utterance.
             return
         if (self.manual_only or not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None
                 or now < self.auto_listen_after):
