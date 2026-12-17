@@ -95,6 +95,12 @@ class PlayHelp:
         p.button(actions, "入力欄に入れる", self.choose).pack(side="right")
         self.sequence = tk.Listbox(w, height=3, font=p.face(10), exportselection=False)
         self.sequence.pack(fill="x")
+        self.plan_tools = tk.Frame(w, bg=w["bg"])
+        self.plan_tools.pack(fill="x", pady=p.px(3))
+        for label, step in (("↑ 上へ", -1), ("↓ 下へ", 1), ("選択を削除", 0)):
+            p.button(self.plan_tools, label, lambda s=step: self.change_order(s)).pack(side="left")
+        for binding, step in (("<Alt-Up>", -1), ("<Alt-Down>", 1), ("<Delete>", 0)):
+            self.sequence.bind(binding, lambda event, s=step: self.change_order(s))
         p.label(w, "会話画面で F3 を押すと次の例文が入ります。送信は Enter です。", 10).pack(anchor="w")
         self.refresh_plan()
         return "break"
@@ -106,6 +112,27 @@ class PlayHelp:
         self.restart.configure(state="normal" if self.used else "disabled")
         for index, (name, phrase) in enumerate(self.plan, 1):
             self.sequence.insert("end", f"{index}. {name}　「{phrase}」")
+
+    def change_order(self, step):
+        selected = self.sequence.curselection()
+        if not selected:
+            self.note.configure(text="下の実演順から変更したい行を選んでね。")
+            return "break"
+        index = selected[0]
+        target = index + step
+        if not 0 <= target < len(self.plan):
+            return "break"
+        item = self.plan.pop(index)
+        if step:
+            self.plan.insert(target, item)
+        self.refresh_plan()
+        if self.plan:
+            target = min(target, len(self.plan) - 1)
+            self.sequence.selection_set(target)
+            self.sequence.activate(target)
+            self.sequence.see(target)
+        self.sequence.focus_set()
+        return "break"
 
     def register(self):
         selection = self.choices.curselection()
