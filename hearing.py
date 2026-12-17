@@ -141,8 +141,9 @@ def _prepare(audio):
     active = rms >= max(40, 1.35 * floor)
     counts = np.convolve(active, np.ones(10, dtype=np.int32), mode="valid")
     windows = np.flatnonzero(counts >= 6)
-    if not windows.size:
-        windows = np.asarray(_short_calls(frames, rms, floor))
+    # A short call can precede or follow a longer phrase after a pause.
+    # Include both in chronological order, leaving the pause intact.
+    windows = np.union1d(windows, np.asarray(_short_calls(frames, rms, floor), dtype=int))
     if windows.size:
         # Keep half a second of context on either side, including soft syllables.
         start, end = max(0, windows[0] - 25), windows[-1] + 10 + 25

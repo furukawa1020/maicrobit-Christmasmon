@@ -222,6 +222,23 @@ class HearingTests(unittest.TestCase):
         audio[6390:6410] = 32000
         self.assertIsNone(_prepare(encode(audio)))
 
+    def test_short_calls_at_both_ends_survive_a_longer_utterance(self):
+        samples = np.zeros(32000)
+        samples[14400:17600] = 700 * np.sin(2 * np.pi * 200 * np.arange(3200) / 8000)
+        middle = _prepare(encode(samples))
+        samples[1600:2240] = np.random.default_rng(123).normal(0, 600, 640)
+        samples[-1800:-1780] = 30000
+        np.testing.assert_array_equal(_prepare(encode(samples)), middle)
+
+        for length in (640, 800):
+            tone = 600 * np.sin(2 * np.pi * 160 * np.arange(length) / 8000)
+            samples[1600:1600+length] = tone
+            samples[-1600-length:-1600] = tone
+            result = _prepare(encode(samples))
+            self.assertEqual(len(result), 2 * len(samples))
+            self.assertGreater(np.max(np.abs(result[:5000])), .5)
+            self.assertGreater(np.max(np.abs(result[-5000:])), .5)
+
     def test_only_a_plausible_short_cpu_result_retries_with_the_same_features(self):
         torch, whisper = Mock(inference_mode=nullcontext), Mock()
         h = Hearing.__new__(Hearing)
