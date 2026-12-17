@@ -49,13 +49,24 @@ class ArrangementMenu(tk.Menubutton):
             self.canon_menu.add_radiobutton(label=f"{beats}拍遅れ", value=beats,
                                             variable=self.canon_beats, command=self.enable_canon)
         self.menu.add_cascade(label="輪唱の遅れを選んでオン", menu=self.canon_menu)
-        self.chords = self.option("コード伴奏")
+        self.chords = self.option("コード伴奏", self.toggle_chords)
+        self.arpeggio = self.option("伴奏を分散和音にする", self.toggle_arpeggio)
         self.menu.add_separator()
         self.loop = self.option("繰り返し試聴")
         self.click = self.option("試聴に4拍の合図とメトロノーム")
         self.menu.add_separator()
         self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
+
+    def toggle_chords(self):
+        if not self.chords.get():
+            self.arpeggio.set(False)
+        self.update_summary()
+
+    def toggle_arpeggio(self):
+        if self.arpeggio.get():
+            self.chords.set(True)
+        self.update_summary()
 
     def enable_canon(self):
         self.canon.set(True)
@@ -96,9 +107,9 @@ class ArrangementMenu(tk.Menubutton):
     def reset(self):
         self.load(DEFAULTS)
 
-    def option(self, label):
+    def option(self, label, command=None):
         enabled = tk.BooleanVar(self)
-        self.menu.add_checkbutton(label=label, variable=enabled, command=self.update_summary)
+        self.menu.add_checkbutton(label=label, variable=enabled, command=command or self.update_summary)
         return enabled
 
     def apply(self, notes):
@@ -121,7 +132,7 @@ class ArrangementMenu(tk.Menubutton):
         if self.canon.get():
             settings.append(canon)
         if self.chords.get():
-            settings.append("伴奏")
+            settings.append("分散和音" if self.arpeggio.get() else "伴奏")
         if self.loop.get():
             settings.append("反復")
         if self.click.get():

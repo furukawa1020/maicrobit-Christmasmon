@@ -302,6 +302,31 @@ class ViewerTests(unittest.TestCase):
             self.assertTrue(self.commands.empty())
 
     @patch("score_player.MidiPort")
+    def test_arpeggio_agrees_across_caption_preview_and_export(self, port):
+        from score import midi_file
+
+        self.finish_song([(0, 50, 60)])
+        view = self.view
+        view.arrange.menu.invoke("伴奏を分散和音にする")
+        self.assertTrue(view.arrange.chords.get())
+        self.assertIn("分散和音", view.arrange.summary.get())
+        view.preview.invoke()
+        self.assertIn("【C】", view.heading())
+        self.assertIn("分散和音", view.heading())
+        self.assertEqual([e.key for e in view.player.sequence if e.on and e.channel == 2],
+                         [48, 52, 55, 52])
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.mid"), \
+             patch("melody_view.Path.write_bytes") as write:
+            view.save.invoke()
+            write.assert_called_once_with(midi_file(view.arrangement()))
+        view.arrange.menu.invoke("コード伴奏")
+        self.assertFalse(view.player.playing)
+        self.assertFalse(view.arrange.arpeggio.get())
+        self.assertEqual(len(view.arrangement()), 1)
+        view.arrange.menu.invoke("コード伴奏")
+        self.assertEqual(len(view.arrangement()), 4)
+
+    @patch("score_player.MidiPort")
     def test_chord_progression_matches_preview_and_midi(self, port):
         self.finish_song([(0, 12, 60), (12, 10, 64), (22, 24, 67), (50, 10, 62)])
         view = self.view

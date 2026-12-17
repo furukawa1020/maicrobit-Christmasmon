@@ -219,7 +219,7 @@ class MelodyView:
         melody = self.arrange.apply(phrase(self.displayed_notes(), self.selection()))
         if not self.arrange.chords.get():
             return melody, []
-        backing, names = accompaniment(melody)
+        backing, names = accompaniment(melody, arpeggio=self.arrange.arpeggio.get())
         return melody + backing, names
 
     def arrangement(self):
@@ -240,7 +240,8 @@ class MelodyView:
             _, names = self.parts()
             active = self.player.active
             labels = [f"【{chord}】" if -1-i in active else chord for i, chord in enumerate(names)]
-            return "♪　伴奏コード（2拍ずつ）　" + " ｜ ".join(labels)
+            style = "分散和音" if self.arrange.arpeggio.get() else "伴奏コード"
+            return f"♪　{style}（2拍ずつ）　" + " ｜ ".join(labels)
         if self.editable():
             return "♪　Ctrl＋クリックで空白に音を追加　　　Space  聞き取り・停止　　　R  再演"
         return "♪   サンタもん   ／   micro:bit　　　Space  聞き取り・停止　　　R  再演"

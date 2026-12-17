@@ -329,6 +329,25 @@ class ArrangementTests(unittest.TestCase):
 
 
 class AccompanimentTests(unittest.TestCase):
+    def test_arpeggio_uses_major_and_minor_chord_tones(self):
+        song = original([(0, 50, 60), (50, 20, 69), (70, 15, 72), (85, 15, 76)])
+        backing, names = accompaniment(song, arpeggio=True)
+        self.assertEqual(names, ["C", "Am"])
+        self.assertEqual(names, accompaniment(song)[1])
+        self.assertEqual([n.key for n in backing], [48, 52, 55, 52, 57, 60, 64, 60])
+        self.assertEqual([n.source for n in backing], [-1]*4 + [-2]*4)
+        self.assertTrue(all(n.channel == 2 and n.end-n.start == 250 for n in backing))
+
+    def test_arpeggio_folds_overlapping_round_and_clips_internal_rests(self):
+        song = [Note(40, 200, 60, 0), Note(600, 810, 60, 1), Note(100, 400, 60, 0, 1),
+                Note(2400, 2480, 62, 2)]
+        backing, names = accompaniment(song, arpeggio=True)
+        self.assertEqual(names, ["C", "休", "D"])
+        self.assertEqual([(n.start, n.end, n.key) for n in backing],
+                         [(40, 290, 48), (290, 400, 52), (600, 790, 55), (790, 810, 52),
+                          (2400, 2480, 50)])
+        self.assertEqual(accompaniment([], arpeggio=True), ([], []))
+
     def test_minor_chord_and_silence(self):
         song = original([(4, 10, 69), (14, 15, 72), (29, 19, 76), (110, 10, 67)])
         chords, names = accompaniment(song)

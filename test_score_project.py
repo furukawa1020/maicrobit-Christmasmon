@@ -24,6 +24,15 @@ class ProjectTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 decode(encode(notes, {"canon_beats": beats}))
 
+    def test_arpeggio_requires_chords_and_preserves_legacy_settings(self):
+        notes = ((0, 10, 60),)
+        self.assertFalse(decode(encode(notes, {"chords": True}))[1]["arpeggio"])
+        enabled = dict(DEFAULTS, chords=True, arpeggio=True)
+        self.assertEqual(decode(encode(notes, enabled)), (notes, enabled))
+        for settings in (dict(arpeggio=True), dict(chords=True, arpeggio=1)):
+            with self.assertRaises(ValueError):
+                decode(encode(notes, settings))
+
     def test_malformed_notes_and_settings(self):
         for notes in ([], [[0, 0, 60]], [[0, 2, 60], [1, 2, 62]], [[249, 2, 60]],
                       [[True, 2, 60]], [[0, 2, 116]], [[1, 1]], ["bad"]):

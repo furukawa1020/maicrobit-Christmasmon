@@ -91,7 +91,27 @@ CHORD_NAMES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B�
 TRIADS = tuple((root, third) for root in range(12) for third in (4, 3))
 
 
-def accompaniment(melody):
+def arpeggiate(spans, root, third, source):
+    """Fold overlapping melody and canon spans into a single sounding voice."""
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = merged[-1][0], max(merged[-1][1], end)
+        else:
+            merged.append((start, end))
+    # Keep the eighth-note pulse through rests but play only where voices sound.
+    origin = merged[0][0]
+    step = PPQ // 2
+    pattern = (0, third, 7, third)
+    for start, end in merged:
+        while start < end:
+            index = (start-origin) // step
+            edge = min(end, origin + (index+1)*step)
+            yield Note(start, edge, 48+root+pattern[index % 4], source, channel=2)
+            start = edge
+
+
+def accompaniment(melody, *, arpeggio=False):
     """Choose major/minor triads by the time their pitch classes sound in each two beats."""
     notes, names = [], []
     length = max((n.end for n in melody), default=0)
@@ -99,13 +119,13 @@ def accompaniment(melody):
     for left in range(0, length, span):
         right = left + span
         weights = [0] * 12
-        start, end = right, left
+        spans = []
         for n in melody:
             a, b = max(left, n.start), min(right, n.end)
             if a < b:
                 weights[n.key % 12] += b - a
-                start, end = min(start, a), max(end, b)
-        if start >= end:
+                spans.append((a, b))
+        if not spans:
             names.append("休")
             continue
 
@@ -117,8 +137,13 @@ def accompaniment(melody):
         root, third = max(TRIADS, key=fit)
         names.append(CHORD_NAMES[root] + ("m" if third == 3 else ""))
         # Use negative source indices for chord highlights, distinct from melody notes.
-        for interval in (0, third, 7):
-            notes.append(Note(start, end, 48+root+interval, -len(names), channel=2))
+        if arpeggio:
+            notes.extend(arpeggiate(spans, root, third, -len(names)))
+        else:
+            start = min(a for a, _ in spans)
+            end = max(b for _, b in spans)
+            for interval in (0, third, 7):
+                notes.append(Note(start, end, 48+root+interval, -len(names), channel=2))
     return notes, names
 
 
