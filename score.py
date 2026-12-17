@@ -1,5 +1,7 @@
-"""Convert the board's score to standard MIDI without retaining microphone audio."""
+"""Arrange and export the board's score without retaining microphone audio."""
 
+import csv
+from io import StringIO
 import struct
 from typing import NamedTuple
 
@@ -7,6 +9,13 @@ from typing import NamedTuple
 FPS = 50
 PPQ = 500  # At 120 BPM one MIDI tick represents one millisecond.
 TEMPO = 500_000  # microseconds per quarter note
+
+
+NAMES = ("ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ")
+
+
+def name(midi):
+    return NAMES[midi % 12] + str(midi // 12 - 1)
 
 
 class Note(NamedTuple):
@@ -147,6 +156,20 @@ def delta(ticks):
 def tempo(speed):
     """Microseconds per quarter note at a selected percentage of the original speed."""
     return round(TEMPO * 100 / speed)
+
+
+def csv_file(notes, speed=100):
+    """A spreadsheet row per sounding note, including simultaneous voices."""
+    output = StringIO(newline="")
+    rows = csv.writer(output)
+    rows.writerow(("声部", "音名", "MIDI番号", "開始時刻（ms）", "長さ（ms）"))
+    voices = ("主旋律", "輪唱", "伴奏")
+    micros = tempo(speed) / PPQ
+    for n in sorted(notes, key=lambda note: (note.start, note.channel, note.key)):
+        start, end = round(n.start*micros), round(n.end*micros)
+        rows.writerow((voices[n.channel], name(n.key), n.key,
+                       f"{start/1000:.3f}", f"{(end-start)/1000:.3f}"))
+    return output.getvalue().encode("utf-8-sig")
 
 
 def _track(prefix, notes=()):
