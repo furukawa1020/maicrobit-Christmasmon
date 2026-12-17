@@ -242,6 +242,27 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.arrangement()[0].start, 20)
 
     @patch("score_player.MidiPort")
+    def test_canon_delay_menu_enables_echo_and_survives_project_reload(self, port):
+        import score_project
+
+        self.finish_song([(0, 5, 62)])
+        view = self.view
+        for beats in range(1, 5):
+            view.arrange.canon_menu.invoke(f"{beats}拍遅れ")
+            self.assertIn(f"{beats}拍遅れ", view.arrange.summary.get())
+            self.assertEqual(view.arrangement()[1].start, beats*500)
+        saved = score_project.encode(view.displayed_notes(), view.arrange.settings())
+        view.arrange.reset()
+        self.assertEqual(len(view.arrangement()), 1)
+        self.assertEqual(view.arrange.canon_beats.get(), 2)
+        view.arrange.load(score_project.decode(saved)[1])
+        view.preview.invoke()
+        self.assertEqual([e.tick for e in view.player.sequence if e.on], [0, 2000])
+        view.arrange.menu.invoke("輪唱（4拍遅れ）")
+        self.assertFalse(view.player.playing)
+        self.assertEqual(len(view.arrangement()), 1)
+
+    @patch("score_player.MidiPort")
     @patch("score_player.monotonic")
     def test_round_keeps_highlight_until_second_voice_ends(self, clock, port):
         self.finish_song([(0, 80, 60)])

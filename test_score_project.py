@@ -14,6 +14,16 @@ class ProjectTests(unittest.TestCase):
         self.assertLess(len(data), LIMIT)
         self.assertEqual(decode(data), (score, settings))
 
+    def test_canon_delay_has_legacy_default_and_bounded_integer_beats(self):
+        notes = ((0, 3, 64),)
+        self.assertEqual(decode(encode(notes, {"canon": True}))[1]["canon_beats"], 2)
+        for beats in range(1, 5):
+            options = dict(DEFAULTS, canon=True, canon_beats=beats)
+            self.assertEqual(decode(encode(notes, options)), (notes, options))
+        for beats in (0, 5, True, 2.0, "2"):
+            with self.assertRaises(ValueError):
+                decode(encode(notes, {"canon_beats": beats}))
+
     def test_malformed_notes_and_settings(self):
         for notes in ([], [[0, 0, 60]], [[0, 2, 60], [1, 2, 62]], [[249, 2, 60]],
                       [[True, 2, 60]], [[0, 2, 116]], [[1, 1]], ["bad"]):

@@ -70,7 +70,7 @@ def swing_tick(tick):
     return beat*PPQ + round(value/3)
 
 
-def arrange(notes, semitones=0, reverse=False, grid=0, canon=False, swing=False):
+def arrange(notes, semitones=0, reverse=False, grid=0, canon=False, swing=False, canon_beats=2):
     # The board reports MIDI keys 40-84, so ±1 octave stays well inside 0-127.
     score = [n._replace(key=n.key + semitones) for n in notes]
     if grid:
@@ -82,7 +82,7 @@ def arrange(notes, semitones=0, reverse=False, grid=0, canon=False, swing=False)
     if swing:
         score = [n._replace(start=swing_tick(n.start), end=swing_tick(n.end)) for n in score]
     if canon:
-        delay = 2 * PPQ
+        delay = canon_beats * PPQ
         score += [n._replace(start=n.start+delay, end=n.end+delay, channel=1) for n in score]
     return score
 
