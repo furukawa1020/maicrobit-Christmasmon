@@ -11,7 +11,7 @@ from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
 from score_player import Preview
-from score_practice import Practice, overlay
+from score_practice import Practice, comparison, overlay
 from score_wav import render_wav
 
 
@@ -54,7 +54,7 @@ class MelodyView:
         self.selected = self.end_note = None
         self.editor = Editor()
         self.loaded = False
-        self.previewing_reference = False
+        self.previewing_reference = self.comparing = False
         self.player = Preview(panel.root, self.preview_changed, self.preview_error)
 
     def update_board(self, data):
@@ -112,6 +112,8 @@ class MelodyView:
         self.guide = tk.BooleanVar(win, False)
         self.training.add_checkbutton(label="お手本の輪郭を重ねる", variable=self.guide, command=self.draw)
         self.training.add_command(label="PCの譜面全体をお手本に", command=self.use_pc_reference,
+                                  state="disabled")
+        self.training.add_command(label="お手本と今回を聴き比べる", command=self.toggle_comparison,
                                   state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
@@ -232,6 +234,12 @@ class MelodyView:
             return "♪　試聴を一時停止中　　P  続きから再開　　　Space  停止"
         if self.previewing_reference:
             return "♪　お手本をPCで再生中　　下の譜面は今回の鼻歌です。"
+        if self.comparing:
+            active = self.player.active
+            if not active:
+                return "♪　聴き比べ　お手本 → 今回の鼻歌"
+            part = "お手本" if min(active) < 0 else "今回の鼻歌"
+            return f"♪　聴き比べ　{part}を再生中　　　Space  停止"
         if self.editable() and self.arrange.chords.get():
             _, names = self.parts()
             active = self.player.active
@@ -257,6 +265,20 @@ class MelodyView:
         scope = "選択区間" if self.selection() else "PCの譜面全体"
         self.training.entryconfigure(1, label=f"{scope}をお手本に",
                                      state="normal" if self.reference_range() else "disabled")
+        self.training.entryconfigure(2, label="聴き比べを停止" if self.comparing else "お手本と今回を聴き比べる",
+                                     state="normal" if self.can_compare() else "disabled")
+
+    def can_compare(self):
+        return (self.practice.idle and bool(self.practice.history.latest)
+                and self.practice.history.latest == self.practice.score)
+
+    def toggle_comparison(self):
+        if self.comparing:
+            self.player.stop()
+        elif self.can_compare():
+            self.player.stop()
+            self.comparing = True
+            self.player.play(comparison(self.practice.reference, self.practice.score))
 
     def toggle_reference_preview(self):
         if self.previewing_reference:
@@ -275,7 +297,7 @@ class MelodyView:
 
     def preview_changed(self):
         if not self.player.playing:
-            self.previewing_reference = False
+            self.previewing_reference = self.comparing = False
         if self.window is not None:
             self.buttons()
             self.transport.entryconfigure(0, label="続きから再開" if self.player.paused else "一時停止",
@@ -285,7 +307,7 @@ class MelodyView:
             self.draw()
 
     def preview_error(self):
-        self.previewing_reference = False
+        self.previewing_reference = self.comparing = False
         messagebox.showerror("PC 試聴", "WindowsのMIDI音源を利用できません。MIDI・WAV保存は使えます。",
                              parent=self.window)
 
@@ -597,7 +619,8 @@ class MelodyView:
             canvas.create_line(pos, top, pos, bottom, fill="#c1d6cb")
             label(pos, bottom+20*scale, f"{i} 秒", 15, PINE)
         selected = self.selection()
-        sounding = set() if self.previewing_reference else self.player.active
+        hide_playhead = self.previewing_reference or (self.comparing and (self.loaded or self.editor.modified))
+        sounding = set() if hide_playhead else self.player.active
         for index, (start, duration, midi) in enumerate(notes):
             a, b = x(start), x(start+duration)
             active = playing and start <= frame < start+duration

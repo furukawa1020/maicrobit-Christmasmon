@@ -544,6 +544,51 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(view.previewing_reference)
         self.assertTrue(self.commands.empty())
 
+    @patch("score_player.MidiPort")
+    @patch("score_player.monotonic")
+    def test_compare_uses_original_attempt_without_new_score_or_false_highlights(self, clock, port):
+        data = self.finish_song([(2, 5, 60), (8, 5, 62)])
+        view = self.view
+        view.practice.toggle.invoke()
+        self.panel.update_board(dict(data, tune=dict(phase=1, notes=[], frame=0)))
+        tune = dict(phase=2, notes=[(3, 8, 67), (12, 6, 69)], shift=0, frame=0)
+        self.panel.update_board(dict(data, tune=tune))
+        self.panel.update_board(data)
+        view.arrange.menu.invoke("逆行（終わりから）")
+        clock.return_value = 0
+        view.training.invoke("お手本と今回を聴き比べる")
+        self.assertEqual([(e.tick, e.key) for e in view.player.sequence if e.on],
+                         [(0, 60), (120, 62), (720, 67), (900, 69)])
+        self.assertIn("お手本を再生中", view.heading())
+        self.assertEqual(view.sheet.itemcget("note:0", "fill"), "#18705c")
+        view.player.root.after_cancel(view.player.timer)
+        clock.return_value = .72
+        view.player.advance()
+        self.assertIn("今回の鼻歌を再生中", view.heading())
+        self.assertEqual(view.sheet.itemcget("note:0", "fill"), "#ae3940")
+        view.training.invoke("聴き比べを停止")
+        self.assertFalse(view.player.playing)
+        self.assertFalse(view.comparing)
+        self.assertEqual(view.practice.history.count, 1)
+        self.assertTrue(self.commands.empty())
+
+    @patch("score_player.MidiPort")
+    def test_compare_requires_reference_and_successful_take(self, port):
+        data = self.finish_song([(0, 5, 60), (5, 5, 62)])
+        view = self.view
+        view.training.invoke(2)
+        view.practice.toggle.invoke()
+        view.training.invoke(2)
+        self.panel.update_board(dict(data, tune=dict(phase=1, notes=[], frame=0)))
+        self.panel.update_board(dict(data, tune=dict(phase=3)))
+        self.panel.update_board(dict(data, has_score=False))
+        self.assertEqual(view.training.entrycget(2, "state"), "disabled")
+        view.toggle_comparison()
+        self.finish_song([(0, 5, 60), (5, 5, 62)])  # replay after failed recording
+        self.assertEqual(view.training.entrycget(2, "state"), "disabled")
+        view.toggle_comparison()
+        port.assert_not_called()
+
     def test_feedback_points_to_outlier_after_removing_key_change(self):
         data = self.finish_song([(0, 10, 60), (15, 10, 62), (25, 12, 64)])
         practice = self.view.practice
