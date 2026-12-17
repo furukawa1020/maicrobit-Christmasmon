@@ -246,6 +246,7 @@ class Chat:
                     continue
                 if turn != self.turn:
                     continue
+                handled_elsewhere = False
                 wav = pcm = song = None
                 started = time.perf_counter()
                 recognized = replied = None
@@ -277,6 +278,9 @@ class Chat:
                         text = source
                     control = (countdown_request(text) or speed_request(text) or speech_pause_request(text)
                                or auto_count_request(text) or auto_selection(text) or tune_request(text))
+                    # A recognized command can bypass both reply() and
+                    # remember(). Silence and cancelled recordings do not.
+                    handled_elsewhere = True
                     if control:
                         song = control
                         continue
@@ -335,6 +339,7 @@ class Chat:
                     if reply is not None:
                         brain.remember(text, reply)
                     else:
+                        handled_elsewhere = False
                         reply = brain.reply(text, context)
                         if turn == self.turn and brain.last_error:
                             self.emit("info", brain.last_error)
@@ -372,6 +377,8 @@ class Chat:
                         self.last_timing = (f"認識 {recognition}　返事作成 {generation:.0f}ms　"
                                             f"音声合成・変換 {synthesis}")
                     source = None
+                    if handled_elsewhere:
+                        brain.end_topic()
                     self.answers.put((turn, wav, pcm, song))
 
     def finish_game(self, result=""):

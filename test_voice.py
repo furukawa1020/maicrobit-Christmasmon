@@ -162,6 +162,29 @@ class VoiceTests(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("BPM120の歌は何が好き？"), "雑談なのだ。")
 
+    def test_missing_meter_is_supplied_once_before_the_next_topic(self):
+        say = self.bot.reply
+        for question, answer, expected in (
+                ("BPM90で8小節は何秒？", "4拍子", "約21.333秒"),
+                ("テンポ120で8小節は何秒？", "拍子は四分の三拍子だよ", "12秒"),
+                ("120BPMの2小節は何秒？", "サンタもん、６／８拍子です", "3秒"),
+                ("BPM60で4小節は何秒？", "3/0拍子", "確かめて")):
+            with self.subTest(question=question):
+                prompt = say(question)
+                self.assertIn("何拍子", prompt)
+                self.assertEqual(say("もう一度言って"), prompt)
+                self.assertIn(expected, say(answer))
+        self.assertIn("何拍子", say("BPM90で8小節は何秒？"))
+        self.assertIn("何拍子", say("BPM60で2小節は何秒？"))
+        self.assertIn("8秒", say("四拍子で"))
+        self.request.assert_not_called()
+        self.assertEqual(say("4拍子"), "雑談なのだ。")
+        for end in (self.bot.clear, lambda: say("ありがとう"), lambda: self.bot.remember("歌って", "歌ったよ"),
+                    lambda: say("BPM0で2小節は何秒？"), lambda: say("BPM90で0小節は何秒？")):
+            say("BPM90で8小節は何秒？")
+            end()
+            self.assertEqual(say("4拍子"), "雑談なのだ。")
+
     def test_single_kana_prompts_for_a_word_but_keeps_the_turn(self):
         say = self.bot.reply
         say("しりとり")
