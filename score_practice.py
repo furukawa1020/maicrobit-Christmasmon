@@ -133,7 +133,7 @@ class Practice(tk.Frame):
         self.idle = False
         self.stop = stop
         self.redraw = redraw
-        self.toggle = panel.button(self, "全体をお手本に", self.toggle_reference)
+        self.toggle = panel.button(self, "本体の曲をお手本に", self.toggle_reference)
         self.toggle.bind("<KeyPress-space>", shortcut)
         self.toggle.pack(side="left", padx=(0, panel.px(9)))
         self.listen = panel.button(self, "聴く", listen)
@@ -156,16 +156,18 @@ class Practice(tk.Frame):
         self.refresh()
 
     def toggle_reference(self):
-        if self.reference:
-            self.stop()
-        self.reference = () if self.reference else self.score
+        self.set_reference(() if self.reference else self.score)
+
+    def set_reference(self, notes):
+        self.stop()
+        self.reference = tuple(notes)
         self.history = PracticeHistory()
         self.attempted = False
         self.refresh()
         self.redraw()
 
     def refresh(self):
-        self.toggle.configure(text="お手本を解除" if self.reference else "全体をお手本に",
+        self.toggle.configure(text="お手本を解除" if self.reference else "本体の曲をお手本に",
                               state="normal" if self.reference or len(self.score) >= 2 else "disabled")
         self.listen.configure(state="normal" if self.reference and self.idle else "disabled")
         text = self.feedback()
@@ -175,7 +177,7 @@ class Practice(tk.Frame):
 
     def feedback(self):
         if not self.reference:
-            return "2音以上の曲をお手本にして、次の鼻歌とくらべよう。"
+            return "2音以上で練習しよう。「練習」からPCの譜面もお手本にできるよ。"
         if not self.attempted or not self.score:
             return f"お手本 {len(self.reference)}音　次の鼻歌は違うキーで歌ってもいいよ。"
         match = pitch_match(self.reference, self.score)
