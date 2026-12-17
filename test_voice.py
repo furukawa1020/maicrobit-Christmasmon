@@ -171,6 +171,30 @@ class VoiceTests(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(say("たまご"), "雑談なのだ。")
 
+    def test_word_chain_undo_removes_both_answers_but_skips_hints_and_rejections(self):
+        say = self.bot.reply
+        say("しりとりしよう")
+        self.assertIn("最初", say("しりとりを一つ戻して"))
+        self.assertIn("ごりら", say("タマゴ"))
+        self.assertIn("ぱんだ", say("らっぱ"))
+        say("ヒント")
+        say("らっぱ")
+        say("もみのき")
+        self.assertIn("「ら」", say("シリトリを１つ戻してね"))
+        self.assertIn("もう出た", say("ごりら"))
+        self.assertIn("ぱんだ", say("らっぱ"))
+        self.assertIn("「ら」", say("しりとりを一手戻して"))
+        self.assertIn("「た」", say("しりとりをひとつもどして"))
+        self.assertIn("ごりら", say("たまご"))
+        say("しりとり")
+        self.assertIn("最初", say("しりとりを一つ戻して"))
+        self.request.assert_not_called()
+        for end in (self.bot.clear, lambda: say("しりとり終了"), lambda: say("らいおん")):
+            say("しりとり")
+            say("たまご")
+            end()
+            self.assertEqual(say("しりとりを一つ戻して"), "雑談なのだ。")
+
     def test_word_chain_handles_vowels_small_kana_interruptions_and_reset(self):
         say = self.bot.reply
         say("シリトリ")

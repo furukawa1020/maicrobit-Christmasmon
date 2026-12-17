@@ -40,18 +40,32 @@ class WordChain:
     def __init__(self):
         self.used = set()
         self.expected = ""
+        self.rounds = []
+
+    def _finish(self):
+        self.used.clear()
+        self.rounds.clear()
+        self.expected = ""
 
     def reply(self, key):
         word = key.translate(_KANA)
         if re.fullmatch(r"しりとり(?:を?(?:しよう|やろう|始めて|はじめて|開始))?", word):
+            self.rounds.clear()
             self.used = {"さんた"}
             self.expected = "た"
             return "しりとり！ぼくは「サンタ」、次は「た」からだよ！"
         if not self.expected:
             return None
         if re.fullmatch(r"(?:しりとりを?)?(?:やめて|おしまい|降参|ぎぶあっぷ|終了)", word):
-            self.expected = ""
+            self._finish()
             return "しりとりはここまでなのだ。また遊ぼうね！"
+        if re.fullmatch(r"しりとりを?(?:一|1|ひと)(?:つ|手)(?:戻して|もどして)(?:ください|ね)?", word):
+            if not self.rounds:
+                return f"まだ最初だよ。「{self.expected}」から始めてね！"
+            player, santa = self.rounds.pop()
+            self.used.difference_update((player, santa))
+            self.expected = player[0]
+            return f"一つ戻ったのだ。「{self.expected}」から言い直してね！"
         if word in ("しりとりの続き", "何から", "次は何から", "何からだっけ"):
             return f"きみの番だよ。「{self.expected}」から始まる言葉を言ってね！"
         if word in ("ひんと", "しりとりのひんと"):
@@ -68,13 +82,14 @@ class WordChain:
         self.used.add(word)
         self.expected = _next_letter(word)
         if self.expected == "ん":
-            self.expected = ""
+            self._finish()
             return "最後に「ん」がついたのだ！ぼくの勝ち！"
         answer = self._pick()
         if not answer:
-            self.expected = ""
+            self._finish()
             return "もう思いつかないのだ。きみの勝ち！"
         self.used.add(answer)
+        self.rounds.append((word, answer))
         self.expected = _next_letter(answer)
         return f"ぼくは「{answer}」！次は「{self.expected}」からなのだ！"
 
