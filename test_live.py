@@ -510,6 +510,15 @@ class LiveTests(unittest.TestCase):
         self.assertIs(Repertoire().choose(c.jobs.get_nowait()[1]), BELLS)
         self.assertTrue(c.jobs.empty())
 
+    def test_claps_do_not_get_sent_for_transcription(self):
+        c = self.chat
+        c.speak(None, None, "clap_game")
+        c.resume_at = 0
+        with patch.object(c.phrases, "feed") as feed:
+            c.update(self.frame)
+        feed.assert_not_called()
+        self.assertTrue(c.jobs.empty())
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
