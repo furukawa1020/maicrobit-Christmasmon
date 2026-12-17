@@ -495,6 +495,21 @@ class LiveTests(unittest.TestCase):
             c.speak(None, None, countdown_request("タイマーを止めて"))
             self.assertIsNone(c.timer_end)
 
+    def test_selected_song_is_requested_exactly_once(self):
+        from carols import BELLS, Repertoire
+
+        c = self.chat
+        with patch("santa_chat.time.monotonic", return_value=10) as clock:
+            c.speak(None, None, "tilt_selector")
+            for x in [0] * 7 + [-600] * 7 + [0] * 8:
+                clock.return_value += .1
+                self.frame.x = x
+                self.frame.z = 800 if x else 1000
+                c.update(self.frame)
+                c.idle()
+        self.assertIs(Repertoire().choose(c.jobs.get_nowait()[1]), BELLS)
+        self.assertTrue(c.jobs.empty())
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

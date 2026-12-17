@@ -19,6 +19,7 @@ from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
 from show_games import ShakeGame, shake_request
+from party_games import TiltSelector, tilt_request
 from play_requests import AutoSelection, auto_selection
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
@@ -31,6 +32,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    "tilt_selector": (TiltSelector, tilt_request),
     "light_game": (LightGame, light_request),
     "balance_game": (BalanceGame, balance_request),
     "magnetic_game": (MagneticGame, magnetic_request),
@@ -872,6 +874,10 @@ class Chat:
             return
         if (now - self.last_seen < .15 and not self.frame.flags & 8 and
                 game.sample(self.last_seen, self.frame) and not self.phrases.active):
+            if isinstance(game, TiltSelector):
+                self.finish_game(game.success)
+                self.request(f"{game.choice.title}を歌って！")
+                return
             if isinstance(game, ReactionGame):
                 elapsed = game.last_sample - game.cue_at
                 count, total, best = self.reaction_score
