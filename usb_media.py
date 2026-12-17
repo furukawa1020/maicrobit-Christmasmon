@@ -2,7 +2,7 @@
 
 from contextlib import closing
 import io
-from math import gcd
+from math import gcd, isfinite
 from pathlib import Path
 import time
 import wave
@@ -10,7 +10,23 @@ import wave
 from board import Board, RAMP_SAMPLES, VOICE_BLOCKS, convert_voice
 
 
-def prepare_wav(path):
+def _interval(total, rate, start, duration):
+    if not isfinite(start) or not 0 <= start < total / rate:
+        raise ValueError("開始位置は0秒以上でWAVの末尾より前にしてください。")
+    first = round(start * rate)
+    remaining = total - first
+    if duration is None:
+        count = remaining
+    else:
+        if not isfinite(duration) or not 0 < duration <= remaining / rate:
+            raise ValueError("再生時間は正の秒数で、WAVの末尾を超えないようにしてください。")
+        count = round(duration * rate)
+    if not count:
+        raise ValueError("選択区間にWAVの音声データがありません。")
+    return first, count
+
+
+def prepare_wav(path, *, start=0, duration=None):
     """Convert common PCM16 exports to the chat speaker format without removing rests."""
     import numpy as np
     from scipy.io import wavfile
@@ -19,15 +35,16 @@ def prepare_wav(path):
     try:
         with wave.open(str(path), "rb") as source:
             rate, channels = source.getframerate(), source.getnchannels()
-            count = source.getnframes()
             if (source.getsampwidth() != 2 or channels not in (1, 2)
                     or rate not in (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)):
                 raise ValueError("8〜48kHzの標準的な16ビットPCMのモノラルまたはステレオWAVを指定してください。")
+            first, count = _interval(source.getnframes(), rate, start, duration)
             capacity = (VOICE_BLOCKS * 1024 - 2 * RAMP_SAMPLES) * 384 // 125
             if count * 24000 > capacity * rate:
                 raise ValueError("本体の再生上限を超えます。約12秒以内の区間を選んでください。")
+            source.setpos(first)
             raw = source.readframes(count)
-            if not count or len(raw) != count * channels * 2:
+            if len(raw) != count * channels * 2:
                 raise ValueError("WAVの音声データが不足しています。")
     except (EOFError, wave.Error, RuntimeError) as exc:
         raise ValueError("PCM形式のWAVを読み取れません。") from exc
@@ -55,8 +72,8 @@ def ready(board):
                     "本体の再生や聞き取りが終わってから試してください。")
 
 
-def play_file(port, path):
-    pcm = prepare_wav(path)
+def play_file(port, path, *, start=0, duration=None):
+    pcm = prepare_wav(path, start=start, duration=duration)
     if not pcm:
         raise ValueError("WAVが本体の再生上限を超えます。")
     with closing(Board(port)) as board:

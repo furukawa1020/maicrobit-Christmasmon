@@ -246,8 +246,12 @@ def main(argv=None):
                        help="マイクの音量としきい値を数値で確認します。")
     modes.add_argument("--melody", action="store_const", const=melody, dest="probe",
                        help="既に実行した無音テストの結果を照合します。楽譜は変更しません。")
+    parser.add_argument("--start", type=float, metavar="秒", help="WAVの開始位置を秒で指定します（既定は先頭）。")
+    parser.add_argument("--duration", type=float, metavar="秒", help="WAVの再生時間を秒で指定します（既定は末尾まで）。")
     parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
+    if args.play is None and (args.start is not None or args.duration is not None):
+        parser.error("--start と --duration は --play WAV と組み合わせてください。")
     try:
         if args.list_boards:
             devices = microbit_devices()
@@ -259,7 +263,7 @@ def main(argv=None):
         port = selected_port()
         if args.play is not None:
             from usb_media import play_file
-            ok, detail = play_file(port, args.play)
+            ok, detail = play_file(port, args.play, start=args.start or 0, duration=args.duration)
         elif args.replay_midi is not None:
             from usb_media import replay_midi
             ok, detail = replay_midi(port, args.replay_midi)
