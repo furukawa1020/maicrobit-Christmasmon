@@ -187,15 +187,17 @@ def _wav_problem(path, *, check_signal=False):
     return None
 
 
-def songs():
+def songs(*, check_signal=False):
     problems = []
     for song in (SPARK, BELLS):
         path = SONG_DIR / (song.stem + ".wav")
-        problem = _wav_problem(path)
+        problem = _wav_problem(path, check_signal=check_signal)
         if problem:
             problems.append(f"「{song.title}」（voices/{path.name}）{problem}。")
     if problems:
         return False, "".join(problems) + "該当するWAVを復元してください。"
+    if check_signal:
+        return True, "持ち歌2曲の波形に無音・一定値や8サンプル以上連続する振り切れはありません。"
     return True, "2曲のWAVを確認しました（24kHz・モノラル・16ビットPCM）。"
 
 
@@ -245,6 +247,7 @@ def main(argv=None):
     # Leave specialist checks opt-in for a normal conversation demo.
     defaults = tuple(checks)
     checks["firmware"] = ("配布用HEX", firmware)
+    checks["song-signal"] = ("持ち歌の波形", lambda: songs(check_signal=True))
     checks["clips"] = ("収録セリフ", clips)
     checks["torch"] = ("Torchの組み合わせ", torch_pair)
     checks["gui"] = ("会話画面", gui)

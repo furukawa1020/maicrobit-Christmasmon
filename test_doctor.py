@@ -163,6 +163,24 @@ class SongTests(unittest.TestCase):
                 self.assertIn("b.wav", detail)
                 self.assertIn("音声データ" if "frames" in kwargs else "16ビット", detail)
 
+    def test_song_signal_reports_both_problems_and_keeps_default_fast(self):
+        self.write_signal(self.spark, [375] * 32)
+        self.write_signal(self.bells, [0] * 4091 + [32767] * 8 + [0])
+        self.assertTrue(doctor.songs()[0])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(doctor.main(["--only", "song-signal", "--json"]), 1)
+        result = json.loads(output.getvalue())["checks"]["song-signal"]
+        self.assertFalse(result["ok"])
+        self.assertIn("spark.wav）無音", result["detail"])
+        self.assertIn("b.wav）振幅", result["detail"])
+
+    def test_song_signal_allows_an_isolated_peak(self):
+        for path in (self.spark, self.bells):
+            self.write_signal(path, [10, 32767, -10, 0])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(doctor.main(["--only", "song-signal"]), 0)
+
     def test_truncated_last_frame(self):
         self.write_wav(self.spark)
         self.write_wav(self.bells)
