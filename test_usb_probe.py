@@ -172,3 +172,25 @@ class ProbeTests(unittest.TestCase):
                 code, text = self.probe("--mic")
                 self.assertEqual(code, 1)
                 self.assertIn(detail, text)
+
+    @patch("usb_probe.time.sleep")
+    def test_mic_saturation_excludes_playback_and_quiet_stage(self, _):
+        def sample(clips, clip=None):
+            return mic_report(800, clip=clip).replace(b"\r", f" sat={clips}\r".encode())
+
+        for other, code in ((0, 0), (1, 1)):
+            # A low ambient level allows the loud speech to pass the ordinary level test.
+            lines = [mic_report().replace(b"\r", b" sat=12\r")] * 10
+            self.stream.read_until.side_effect = lines + [
+                sample(160, clip=0), sample(10), sample(other)] + [sample(0)] * 22
+            actual, text = self.probe("--mic")
+            self.assertEqual(actual, code)
+            self.assertIn(f"音割れの兆候 {other + 1}/24", text)
+            self.assertIn("最大 10/160", text)
+            if code:
+                self.assertIn("離れて", text)
+
+    def test_mic_rejects_impossible_saturation(self):
+        for clips in (b"-1", b"161", b"broken"):
+            self.stream.read_until.return_value = mic_report().replace(b"\r", b" sat=" + clips + b"\r")
+            self.assertEqual(self.probe("--mic")[0], 1)

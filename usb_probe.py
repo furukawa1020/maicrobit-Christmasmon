@@ -43,6 +43,7 @@ def microphone(stream):
     quiet = []
     samples = []
     playing = 0
+    saturation = []
     for index in range(35):
         if index == 10:
             if len(quiet) < 5:
@@ -58,7 +59,10 @@ def microphone(stream):
         try:
             clip = int(data["clip"])
             level, threshold = map(int, data["lvl"].split("/"))
-            if not 0 <= clip < len(NAMES) or min(level, threshold) < 0:
+            # mic.h counts clipped PCM samples in a single 160-sample frame.
+            clipped = int(data.get("sat", "0"))
+            if (not 0 <= clip < len(NAMES) or min(level, threshold) < 0
+                    or not 0 <= clipped <= 160):
                 raise ValueError
         except (ValueError, KeyError):
             return False, "本体の音量情報を読み取れません。USB接続とHEXを確認してください。"
@@ -69,6 +73,8 @@ def microphone(stream):
                 quiet.append(level)
             else:
                 samples.append((level, threshold))
+                if "sat" in data:
+                    saturation.append(clipped)
     if len(samples) < 3:
         return False, "再生中またはマイクの準備中です。本体の音声が止まってから再測定してください。"
     floor = median(quiet)
@@ -78,6 +84,11 @@ def microphone(stream):
     summary = (f"マイクON。環境音の中央値 {floor:g}、最大音量 {peak}（その時のしきい値 {threshold}）。"
                f"環境音の1.6倍としきい値の両方を超えた回数 {hits}/{len(samples)}。"
                f"再生中の {playing} 回を除外。")
+    if saturation:
+        distorted = sum(count > 0 for count in saturation)
+        summary += f"音割れの兆候 {distorted}/{len(saturation)} 回（最大 {max(saturation)}/160 サンプル）。"
+        if distorted >= 2:
+            return False, summary + "音が繰り返し振り切れています。基板から少し離れて話してください。"
     if hits >= 2:
         return True, summary + "入力を検出しました。音声認識は別に確認してください。"
     if hits == 1:
