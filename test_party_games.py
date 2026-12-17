@@ -5,6 +5,43 @@ from carols import BELLS, SPARK
 from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
+from party_games import ShadeGame, shade_request
+
+
+class ShadeTests(unittest.TestCase):
+    def setUp(self):
+        self.g = ShadeGame(0)
+        self.now = 0
+
+    def sample(self, light, n=4):
+        for _ in range(n):
+            self.now += .26
+            won = self.g.sample(self.now, SimpleNamespace(light=light))
+        return won
+
+    def test_two_light_levels_and_interrupted_hold(self):
+        self.assertTrue(shade_request("影合わせゲーム"))
+        for high, low in ((200, 20), (70, 15)):
+            self.g = ShadeGame(self.now)
+            self.sample(high)
+            self.sample(low)
+            half = (high + low) // 2
+            self.assertFalse(self.sample(half))
+            self.sample(high, 1)
+            self.assertIn("覆って", self.g.hint)
+            self.assertFalse(self.sample(half))
+            self.assertTrue(self.sample(half, 1))
+
+    def test_recalibrate_on_insufficient_contrast_or_gap(self):
+        self.sample(120)
+        self.sample(105, 27)
+        self.assertIsNone(self.g.high)
+        self.sample(110)
+        self.sample(20)
+        self.sample(65)
+        self.now += 1
+        self.assertFalse(self.sample(65, 1))
+        self.assertIsNone(self.g.low)
 
 
 class FreezeTests(unittest.TestCase):

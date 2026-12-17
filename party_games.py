@@ -9,6 +9,75 @@ from carols import BELLS, SPARK
 from play_requests import request_key
 
 
+def shade_request(text):
+    return bool(re.fullmatch(r"(?:影合わせ|かげあわせ|半分の明るさ)ゲーム(?:を?(?:始めて|やろう|開始))?",
+                             request_key(text)))
+
+
+class ShadeGame:
+    title = "影合わせゲーム"
+    intro = "明るい状態、手で覆った状態を測ってから、半分の明るさを狙ってね。"
+    success = "半分の明るさで止められたのだ！"
+
+    def __init__(self, now):
+        self.deadline = now + 35
+        self.last = None
+        self.calibrate()
+
+    def calibrate(self):
+        self.high = self.low = self.hold = self.since = None
+        self.hint = "LEDを明るい方に向けて手を離してね。"
+        self.won = False
+
+    def stable(self, now, value):
+        if self.since is None or max(value, self.hi) - min(value, self.lo) > 8:
+            self.since = now
+            self.lo = self.hi = value
+        self.lo, self.hi = min(value, self.lo), max(value, self.hi)
+        return now - self.since >= .75
+
+    def sample(self, now, f):
+        if self.won:
+            return True
+        if self.last is not None:
+            if now <= self.last:
+                return False
+            if now - self.last > .65:
+                self.calibrate()
+        self.last = now
+        light = f.light
+        if self.high is None:
+            if light < 50:
+                self.since = None
+            elif self.stable(now, light):
+                self.high = (self.hi + self.lo) / 2
+                self.since = None
+                self.cover_by = now + 7
+                self.hint = "次は手でLEDをしっかり覆ってね。"
+            return False
+        if self.low is None:
+            if now > self.cover_by:
+                self.calibrate()
+                self.hint = "明暗の差が足りません。明るい方に向けて測り直そう。"
+            elif self.high - light < 35:
+                self.since = None
+            elif self.stable(now, light):
+                self.low = (self.hi + self.lo) / 2
+                self.hint = "手を少しずつ離して、明るさ50%を狙おう！"
+            return False
+        level = 100 * (light - self.low) / (self.high - self.low)
+        if 40 <= level <= 60:
+            if self.hold is None:
+                self.hold = now
+            self.won = now - self.hold >= 1.0
+            guide = "そのまま1秒キープ！"
+        else:
+            self.hold = None
+            guide = "もう少し覆ってね。" if level > 60 else "手を少し離してね。"
+        self.hint = f"今 {min(100, max(0, round(level)))}%　{guide}"
+        return self.won
+
+
 def freeze_request(text):
     return bool(re.fullmatch(r"(?:だるまさんがころんだ|だるまさんが転んだ|ストップゲーム)"
                              r"(?:を?(?:しよう|始めて|やろう|開始))?", request_key(text)))

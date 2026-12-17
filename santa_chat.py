@@ -22,6 +22,7 @@ from show_games import ShakeGame, shake_request
 from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
+from party_games import ShadeGame, shade_request
 from play_requests import AutoSelection, auto_selection
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
@@ -37,6 +38,7 @@ SENSOR_GAMES = {
     "tilt_selector": (TiltSelector, tilt_request),
     "clap_game": (ClapGame, rhythm_request),
     "freeze_game": (FreezeGame, freeze_request),
+    "shade_game": (ShadeGame, shade_request),
     "light_game": (LightGame, light_request),
     "balance_game": (BalanceGame, balance_request),
     "magnetic_game": (MagneticGame, magnetic_request),
