@@ -131,6 +131,7 @@ class _Panel:
         root.bind("<F1>", self.guide.show)
         root.bind("<F3>", self.guide.next_example)
         root.bind("<F4>", lambda _: self.commands.put(("toggle_review", None)))
+        root.bind("<Control-j>", lambda _: self.commands.put(("toggle_name", None)))
         self.last_transcript = ""
         root.bind("<Control-r>", self.edit_transcript)
         self.button(line, "遊び方  F1", self.guide.show).pack(side="left")
