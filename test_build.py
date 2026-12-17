@@ -56,6 +56,24 @@ class ClipTests(unittest.TestCase):
                     build.wavfile.write(build.clip_path("effect"), 24000, np.zeros(frames, np.int16))
                     self.assertEqual(build.packed_size("effect"), len(build.encode(build.make_clip("effect"))))
 
+    @patch.object(build, "CLIPS", ("hello",))
+    @patch("build.pack_clips")
+    @patch("build.subprocess.run")
+    def test_truncated_audio_stops_budget_and_build_before_packing(self, run, pack):
+        with TemporaryDirectory() as folder, patch.object(build, "ROOT", Path(folder)):
+            (build.ROOT / "voices").mkdir()
+            path = build.clip_path("hello")
+            build.wavfile.write(path, 24000, np.arange(2400, dtype=np.int16))
+            complete = path.read_bytes()
+            for missing in (1, 2, 2400):
+                path.write_bytes(complete[:-missing])
+                for action in (build.check_budget, build.build):
+                    with self.subTest(missing=missing, action=action.__name__), \
+                            self.assertRaisesRegex(ValueError, "hello.wav.*途中"):
+                        action()
+        run.assert_not_called()
+        pack.assert_not_called()
+
     @patch.object(build, "CLIPS", ("quiet", "theme"))
     @patch("build.packed_size", side_effect=[2, build.FLASH_SIZE - 1])
     @patch("build.pack_clips")
