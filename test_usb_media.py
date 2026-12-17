@@ -1,6 +1,6 @@
 """Exercise media transfers with a fake board, no speaker or serial access."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -83,3 +83,34 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(self.command("--play", str(self.file)), 1)
         self.board.send_voice.assert_called_once()
         self.board.close.assert_called_once()
+
+    def test_play_reads_only_selected_stereo_segment_of_long_song(self):
+        rate = 16000
+        samples = np.zeros((16 * rate, 2), np.int16)
+        start = int(13.25 * rate)
+        samples[start:start+8000, 1] = (np.sin(2*np.pi*330*np.arange(8000)/rate)*20000).astype(np.int16)
+        wavfile.write(self.file, rate, samples)
+        self.board.read.side_effect = [frame(), frame(done=1)]
+        code = self.command("--play", str(self.file), "--start", "13.25", "--duration", ".5")
+        self.assertEqual(code, 0)
+        wavfile.write(self.file, rate, samples[start:start+8000])
+        expected = usb_media.prepare_wav(self.file)
+        self.board.send_voice.assert_called_once_with(expected)
+
+    def test_play_start_without_duration_uses_remainder(self):
+        signal = (np.sin(2*np.pi*440*np.arange(24000)/24000)*15000).astype(np.int16)
+        wavfile.write(self.file, 24000, signal)
+        tail = usb_media.prepare_wav(self.file, start=.75)
+        wavfile.write(self.file, 24000, signal[-6000:])
+        self.assertEqual(tail, usb_media.prepare_wav(self.file))
+
+    def test_invalid_intervals_never_open_board(self):
+        wavfile.write(self.file, 8000, np.arange(8000, dtype=np.int16))
+        for start, duration in (("-1", "1"), ("1", ".1"), (".25", ".8"), ("nan", "1"),
+                                ("0", "inf"), ("1e308", "1"), ("0", "0"), ("0", ".000001")):
+            with self.subTest(start=start, duration=duration):
+                self.assertEqual(self.command("--play", str(self.file), "--start", start,
+                                              "--duration", duration), 1)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.command("--mic", "--start", "0")
+        self.device.assert_not_called()
