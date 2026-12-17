@@ -430,6 +430,30 @@ class LiveTests(unittest.TestCase):
         result, _, _ = self.process(lambda _: "ふりふりゲーム")
         self.assertEqual(result[-1], "shake_game")
 
+    def test_reload_coalesces_and_rolls_back_failed_initialization(self):
+        from santa_chat import RELOAD_HEARING
+        c = self.chat
+        old = Mock()
+        c.phrases.detector = old
+        c.last_spoken = (b"hello", b"pcm")
+        self.do("reload_hearing")
+        self.do("reload_hearing")
+        self.assertFalse(c.ready.is_set())
+        self.assertIs(c.jobs.get_nowait()[1], RELOAD_HEARING)
+        self.assertTrue(c.jobs.empty())
+        with patch("hearing.Hearing", side_effect=OSError("offline")):
+            self.assertIs(c.prepare_hearing(old), old)
+        self.assertIs(c.phrases.detector, old)
+        self.assertTrue(c.can_hear)
+        self.assertTrue(c.ready.is_set())
+        with patch("hearing.Hearing") as h, patch("hearing.SpeechDetector") as d:
+            self.assertIs(c.prepare_hearing(), h.return_value)
+            self.assertIs(c.phrases.detector, d.return_value)
+        self.assertEqual(c.last_spoken, (b"hello", b"pcm"))
+        self.do("listen")
+        self.do("reload_hearing")
+        self.assertTrue(c.jobs.empty())
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

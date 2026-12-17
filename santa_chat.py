@@ -40,6 +40,9 @@ SENSOR_GAMES = {
 }
 
 
+RELOAD_HEARING = object()
+
+
 class AddressedAudio(bytes):
     """Automatic capture that requires a spoken name after transcription."""
 
@@ -179,6 +182,29 @@ class Chat:
             return "反応ゲームの記録はまだないのだ。"
         return f"反応ゲームは{count}回成功！ 最速は約{best:.1f}秒、平均は約{total / count:.1f}秒なのだ！"
 
+    def prepare_hearing(self, previous=None):
+        try:
+            from hearing import Hearing
+            hearing = Hearing()
+        except Exception as exc:
+            hearing = previous
+            note = "前の認識器を使います。" if previous is not None else "文字で話しかけてね。"
+            self.emit("info", f"音声認識を準備できません。{note}{exc}")
+        else:
+            try:
+                from hearing import SpeechDetector
+                detector = SpeechDetector()
+            except Exception as exc:
+                note = "前の検出器を使います。" if self.phrases.detector is not None else "音量で声を検出します。"
+                self.emit("info", f"{note}音声検出モデルを読み込めませんでした。{exc}")
+            else:
+                self.phrases.detector = detector
+            self.emit("info", "音声認識の準備ができました。")
+        self.can_hear = hearing is not None
+        self.emit("recognition", self.can_hear)
+        self.ready.set()
+        return hearing
+
     def think(self):
         brain = Brain()
         songs = Repertoire()
@@ -193,23 +219,14 @@ class Chat:
                 url = None
             if self.stop.is_set():
                 return
-            try:
-                from hearing import Hearing
-                try:
-                    from hearing import SpeechDetector
-                    self.phrases.detector = SpeechDetector()
-                except Exception as exc:
-                    self.emit("info", f"音量で声を検出します。音声検出モデルを読み込めませんでした。{exc}")
-                hearing = Hearing()
-                self.can_hear = True
-            except Exception as exc:
-                self.emit("info", f"音声認識を始められません。文字で話しかけてね。{exc}")
-            self.emit("recognition", self.can_hear)
-            self.ready.set()
+            hearing = self.prepare_hearing()
             while not self.stop.is_set():
                 try:
                     turn, source, context, previous = self.jobs.get(timeout=.1)
                 except Empty:
+                    continue
+                if source is RELOAD_HEARING:
+                    hearing = self.prepare_hearing(hearing)
                     continue
                 if source is None:
                     brain.clear()
@@ -621,6 +638,15 @@ class Chat:
                 self.require_name = not self.require_name
                 self.emit("info", "「サンタもん」と名前を呼んでから質問してね。F8なら名前は不要です。"
                           if self.require_name else "名前を呼ばなくても自動で聞き取ります。")
+            if key == "reload_hearing":
+                if (not self.ready.is_set() or self.busy or self.manual_audio is not None
+                        or self.waiting_audio is not None or self.phrases.active or self.pending):
+                    self.emit("info", "準備や会話が終わってからF9を押してね。")
+                else:
+                    self.ready.clear()
+                    self.phrases.reset()
+                    self.emit("info", "音声認識を準備し直しています。")
+                    self.jobs.put((self.turn, RELOAD_HEARING, "", None))
             if key == "toggle_review":
                 self.review_audio = not self.review_audio
                 self.emit("info", "音声の確認がONです。内容を確認してEnterで送信してね。"
