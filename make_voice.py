@@ -92,15 +92,28 @@ def normal_style(url):
     return matches[0]
 
 
+def engine_executable():
+    """Resolve the same executable for preflight and startup without launching it."""
+    configured = os.environ.get("VOICEVOX_ENGINE_EXE")
+    if configured is not None:
+        exe = Path(configured)
+    else:
+        local = os.environ.get("LOCALAPPDATA")
+        if not local:
+            raise FileNotFoundError("LOCALAPPDATA がありません。VOICEVOX_ENGINE_EXE に run.exe のパスを指定してください。")
+        exe = Path(local) / "Programs/VOICEVOX/vv-engine/run.exe"
+    exe = exe.resolve()
+    if not exe.is_file():
+        raise FileNotFoundError(f"{exe} が見つかりません。VOICEVOX_ENGINE_EXE に run.exe のパスを指定してください。")
+    return exe
+
+
 @contextmanager
 def engine(stop=None):
     """このスクリプト専用のローカルエンジンを起動して、終了時に止める。"""
     if stop is not None and stop.is_set():
         raise InterruptedError("終了要求のため音声エンジンを起動しません。")
-    default = Path(os.environ["LOCALAPPDATA"]) / "Programs/VOICEVOX/vv-engine/run.exe"
-    exe = Path(os.environ.get("VOICEVOX_ENGINE_EXE", default)).resolve()
-    if not exe.is_file():
-        raise FileNotFoundError(f"{exe} が見つかりません。VOICEVOX_ENGINE_EXE に run.exe のパスを指定してください。")
+    exe = engine_executable()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

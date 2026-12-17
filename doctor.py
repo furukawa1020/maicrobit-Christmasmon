@@ -5,7 +5,6 @@ from http.client import HTTPConnection, HTTPException
 from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
 import json
-import os
 from pathlib import Path
 import re
 import struct
@@ -116,10 +115,13 @@ def gui():
 
 
 def voice():
-    default = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/VOICEVOX/vv-engine/run.exe"
-    if Path(os.environ.get("VOICEVOX_ENGINE_EXE", default)).is_file():
-        return True, "音声合成エンジンが見つかりました。"
-    return False, "VOICEVOX の導入先か VOICEVOX_ENGINE_EXE を確認してください。"
+    from make_voice import engine_executable
+
+    try:
+        engine_executable()
+    except (OSError, ValueError, RuntimeError):
+        return False, "VOICEVOX の導入先を確認し、必要なら VOICEVOX_ENGINE_EXE に run.exe のパスを指定してください。"
+    return True, "音声合成エンジンが見つかりました。"
 
 
 def ollama():

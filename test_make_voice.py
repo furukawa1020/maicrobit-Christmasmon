@@ -94,6 +94,33 @@ class LifecycleTests(unittest.TestCase):
         self.child.poll.return_value = None
         self.request.side_effect = [io.BytesIO(b'"mock"'), io.BytesIO(json.dumps(voices(42)).encode())]
 
+    def test_explicit_path_does_not_require_localappdata(self):
+        import doctor
+        path = make_voice.Path("音声 エンジン/run.exe").resolve()
+        with patch.dict("os.environ", {"VOICEVOX_ENGINE_EXE": str(path)}, clear=True):
+            self.assertTrue(doctor.voice()[0])
+            self.popen.assert_not_called()
+            with make_voice.engine():
+                pass
+        self.assertEqual(self.popen.call_args.args[0][0], str(path))
+        self.assertEqual(self.popen.call_args.kwargs["cwd"], path.parent)
+
+    def test_missing_profile_explains_override_before_opening_socket(self):
+        import doctor
+        with patch.dict("os.environ", {}, clear=True):
+            ok, detail = doctor.voice()
+            self.assertFalse(ok)
+            self.assertIn("VOICEVOX_ENGINE_EXE", detail)
+            with self.assertRaisesRegex(FileNotFoundError, "VOICEVOX_ENGINE_EXE"), make_voice.engine():
+                self.fail("no path")
+        make_voice.socket.socket.assert_not_called()
+        self.popen.assert_not_called()
+
+    def test_default_path_without_override(self):
+        with patch.dict("os.environ", {"LOCALAPPDATA": "profile"}, clear=True):
+            self.assertEqual(make_voice.engine_executable(),
+                             make_voice.Path("profile/Programs/VOICEVOX/vv-engine/run.exe").resolve())
+
     def test_no_start_after_stop(self):
         stop = Event()
         stop.set()
