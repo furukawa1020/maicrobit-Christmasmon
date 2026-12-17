@@ -117,6 +117,36 @@ def invert(notes, first, last):
         return notes[:first] + inverted + notes[last+1:], (first, last)
 
 
+def stretch(notes, first, last, *, faster):
+    origin = notes[first][0]
+
+    def boundary(frame):
+        offset = frame - origin
+        return origin + ((offset+1)//2 if faster else offset*2)
+
+    end = sum(notes[last][:2])
+    delta = boundary(end) - end
+    if not delta or sum(notes[-1][:2]) + delta > FRAMES:
+        return
+    scaled = []
+    for start, duration, key in notes[first:last+1]:
+        # Scale both edges against a common origin to avoid accumulated rounding.
+        a, b = boundary(start), boundary(start+duration)
+        if a == b:
+            return
+        scaled.append((a, b-a, key))
+    tail = tuple((a+delta, d, key) for a, d, key in notes[last+1:])
+    return notes[:first] + tuple(scaled) + tail, (first, last)
+
+
+def double_speed(notes, first, last):
+    return stretch(notes, first, last, faster=True)
+
+
+def half_speed(notes, first, last):
+    return stretch(notes, first, last, faster=False)
+
+
 def duplicate(notes, first, last):
     length = sum(notes[last][:2]) - notes[first][0]
     if sum(notes[-1][:2]) + length > FRAMES:
@@ -229,6 +259,8 @@ class EditMenu(tk.Menubutton):
             ("レガート（次の音まで伸ばす）", "", legato),
             ("スタッカート（半分の長さ）", "", staccato),
             ("反行（最初の音を軸に上下反転）", "", invert),
+            ("倍速（区間を短く）", "", double_speed),
+            ("半速（区間を長く）", "", half_speed),
         )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
         for menu, actions in self.groups:

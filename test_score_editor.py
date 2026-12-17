@@ -4,9 +4,9 @@ import unittest
 
 from score_scales import Scale, SCALES, suggest
 
-from score_editor import (Editor, correct_octaves, duplicate, earlier, invert, later, legato, lengthen,
-                          lower_note, make_rest, merge_notes, raise_note, remove_phrase, shorten,
-                          split_note, staccato)
+from score_editor import (Editor, correct_octaves, double_speed, duplicate, earlier, half_speed,
+                          invert, later, legato, lengthen, lower_note, make_rest, merge_notes,
+                          raise_note, remove_phrase, shorten, split_note, staccato)
 
 
 class EditTests(unittest.TestCase):
@@ -153,6 +153,27 @@ class EditTests(unittest.TestCase):
             self.editor.reset([(0, 5, pair[0]), (10, 3, pair[1])])
             self.assertIsNone(self.editor.apply(invert, (0, 1)))
             self.assertFalse(self.editor.undo)
+
+    def test_stretch_scales_internal_rests_but_keeps_tail_gap(self):
+        original = ((0, 2, 60), (5, 3, 64), (10, 4, 67), (16, 4, 70))
+        self.editor.reset(original)
+        self.assertEqual(self.editor.apply(half_speed, (1, 2)), (1, 2))
+        self.assertEqual(self.editor.notes, ((0, 2, 60), (5, 6, 64), (15, 8, 67), (25, 4, 70)))
+        self.editor.apply(double_speed, (1, 2))
+        self.assertEqual(self.editor.notes, original)
+        self.editor.apply(double_speed, (1, 2))
+        self.assertEqual(self.editor.notes, ((0, 2, 60), (5, 2, 64), (8, 2, 67), (12, 4, 70)))
+        self.assertEqual(self.editor.restore(False), (1, 2))
+        self.assertEqual(self.editor.notes, original)
+
+    def test_stretch_prevents_lost_notes_and_tail_overflow(self):
+        self.editor.reset([(0, 1, 60), (1, 1, 62), (246, 2, 64)])
+        self.assertIsNone(self.editor.apply(double_speed, (0, 1)))
+        self.assertIsNone(self.editor.apply(double_speed, (0, 0)))
+        self.assertFalse(self.editor.undo)
+        self.editor.apply(half_speed, (0, 1))
+        self.assertEqual(self.editor.notes[-1], (248, 2, 64))
+        self.assertIsNone(self.editor.apply(half_speed, (0, 0)))
 
     def test_duplicate_shifts_tail_and_preserves_gaps(self):
         self.assertEqual(self.editor.apply(duplicate, (0, 1)), (2, 3))
