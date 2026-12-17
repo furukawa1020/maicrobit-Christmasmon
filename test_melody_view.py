@@ -596,6 +596,18 @@ class ViewerTests(unittest.TestCase):
         view.clear_selection(None)
         self.assertEqual([n.key for n in view.arrangement()], [60, 64, 61, 65])
 
+    def test_outlier_count_tracks_selection_and_undo(self):
+        self.finish_song([(0, 12, 60), (12, 5, 67), (17, 10, 60)])
+        menu = self.view.edit_menu.menu
+        self.click_note(1)
+        self.assertEqual(menu.entrycget("同音に挟まれた短音を補正（0音）", "state"), "disabled")
+        self.view.clear_selection(None)
+        menu.invoke("同音に挟まれた短音を補正（1音）")
+        self.assertEqual(self.view.displayed_notes(), ((0, 27, 60),))
+        self.assertIsNone(self.view.selection())
+        self.view.restore(False)
+        self.assertEqual(menu.entrycget("同音に挟まれた短音を補正（1音）", "state"), "normal")
+
     def test_octave_suggestion_reports_count_and_is_reversible(self):
         self.finish_song([(0, 8, 60), (8, 10, 72), (19, 4, 61)])
         view = self.view

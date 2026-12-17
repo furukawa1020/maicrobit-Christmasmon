@@ -156,6 +156,31 @@ def duplicate(notes, first, last):
     return notes[:last+1] + tail, (last+1, last+1+last-first)
 
 
+def short_outliers(notes, first, last):
+    candidates = []
+    for i in range(first+1, last):
+        left, middle, right = notes[i-1:i+2]
+        # At 50 fps, require 200 ms of the same pitch on either side of <=100 ms.
+        if (middle[1] <= 5 and min(left[1], right[1]) >= 10
+                and left[2] == right[2] != middle[2]
+                and sum(left[:2]) == middle[0] and sum(middle[:2]) == right[0]):
+            candidates.append(i)
+    return candidates
+
+
+def smooth_outliers(notes, first, last):
+    candidates = short_outliers(notes, first, last)
+    if not candidates:
+        return
+    updated = list(notes)
+    # Work backwards so two outliers may share a stable supporting note.
+    for i in reversed(candidates):
+        start, _, key = updated[i-1]
+        end = sum(updated[i+1][:2])
+        updated[i-1:i+2] = [(start, end-start, key)]
+    return tuple(updated), (first, last-2*len(candidates))
+
+
 def octave_candidates(notes):
     candidates = {}
     for i in range(1, len(notes)-1):
@@ -270,6 +295,8 @@ class EditMenu(tk.Menubutton):
         self.menu.add_cascade(label="選択区間のアレンジ", menu=self.phrase)
         self.octaves = self.menu.index("end") + 1
         self.menu.add_command(label="オクターブ補正", command=lambda: edit(correct_octaves, all_if_empty=True))
+        self.outliers = self.menu.index("end") + 1
+        self.menu.add_command(label="短音の補正", command=lambda: edit(smooth_outliers, all_if_empty=True))
         self.last_state = None
         self.scales = tk.Menu(self.menu, tearoff=False)
         self.menu.add_cascade(label="音階に合わせる", menu=self.scales)
@@ -296,6 +323,9 @@ class EditMenu(tk.Menubutton):
         count = sum(first <= index <= last for index in octave_candidates(editor.notes))
         self.menu.entryconfigure(self.octaves, label=f"オクターブ飛びを補正（{count}音）",
                                  state="normal" if count else "disabled")
+        short = len(short_outliers(editor.notes, first, last))
+        self.menu.entryconfigure(self.outliers, label=f"同音に挟まれた短音を補正（{short}音）",
+                                 state="normal" if short else "disabled")
         self.suggested = suggest(editor.notes)
         scope = "選択区間" if selection else "曲全体"
         self.scales.entryconfigure(0, label=f"{scope}を候補の {self.suggested.label} に合わせる")
