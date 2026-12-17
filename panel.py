@@ -130,6 +130,8 @@ class _Panel:
         root.bind("<F2>", self.captions.toggle)
         root.bind("<F1>", self.guide.show)
         root.bind("<F3>", self.guide.next_example)
+        self.last_transcript = ""
+        root.bind("<Control-r>", self.edit_transcript)
         self.button(line, "遊び方  F1", self.guide.show).pack(side="left")
         self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
         self.button(line, "♪ 歌って", lambda: self.commands.put(("text", "歌って！"))).pack(side="right")
@@ -286,6 +288,20 @@ class _Panel:
         else:
             self.entry_label.configure(text=ENTRY_HINT, fg=DIM)
 
+    def edit_transcript(self, event=None):
+        if not self.last_transcript:
+            self.entry_label.configure(text="音声で受け取った質問はまだありません。")
+        elif self.draft.get():
+            self.entry_label.configure(text="下書きを送るか消してからCtrl＋Rで取り出せます。")
+        else:
+            self.recall_index = None
+            self.saved_draft = ""
+            self.draft.set(self.last_transcript)
+            self.entry.icursor("end")
+            self.entry.xview_moveto(1.0)
+        self.entry.focus_set()
+        return "break"
+
     def recall(self, step):
         if self.recall_index is None:
             if not self.sent_texts or step > 0:
@@ -316,6 +332,7 @@ class _Panel:
         return "break"
 
     def clear(self):
+        self.last_transcript = ""
         self.guide.clear_plan()
         self.captions.game("")
         self.captions.update("")
@@ -463,6 +480,9 @@ class _Panel:
                                       fg=WHITE if self.capturing else PINE, bg=RED if self.capturing else GOLD)
             elif key == "cleared":
                 self.clear_requests = max(0, self.clear_requests - 1)
+            elif key == "transcript":
+                if not self.clear_requests:
+                    self.last_transcript = value
             elif key == "game":
                 if not self.clear_requests:
                     self.captions.game(*value)

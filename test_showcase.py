@@ -147,6 +147,25 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(g.plan, [])
         self.assertEqual(g.restart["state"], "disabled")
 
+    def test_edit_last_voice_keeps_text_drafts_and_never_sends(self):
+        p = self.p
+        self.assertTrue(p.root.bind("<Control-r>"))
+        p.events.put(("transcript", "雪の街"))
+        p.events.put(("user", "キーボードの質問"))
+        p.poll()
+        p.draft.set("別の下書き")
+        p.edit_transcript()
+        self.assertEqual(p.draft.get(), "別の下書き")
+        p.draft.set("")
+        p.edit_transcript()
+        self.assertEqual(p.draft.get(), "雪の街")
+        self.assertEqual(p.entry.index("insert"), 3)
+        self.assertTrue(p.commands.empty())
+        p.draft.set("")
+        p.clear()
+        p.edit_transcript()
+        self.assertFalse(p.draft.get())
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()
