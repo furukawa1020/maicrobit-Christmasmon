@@ -519,6 +519,17 @@ class LiveTests(unittest.TestCase):
         feed.assert_not_called()
         self.assertTrue(c.jobs.empty())
 
+    def test_tilt_is_hidden_during_large_acceleration(self):
+        from dataclasses import replace
+
+        c = self.chat
+        with patch("santa_chat.time.monotonic", return_value=c.last_seen + 1) as clock:
+            c.update(replace(self.frame, x=707, y=0, z=707))
+            clock.return_value += 1
+            c.update(replace(self.frame, x=1700, y=0, z=707))
+        readings = [value.get("tilt") for key, value in c.events.queue if key == "board"]
+        self.assertEqual(readings[-2:], [45, None])
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):

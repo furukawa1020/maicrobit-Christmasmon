@@ -217,6 +217,31 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(self.p.draft.get(), "秘密の下書き")
         self.assertTrue(self.p.commands.empty())
 
+    def test_sensor_projection_shows_only_allowlisted_data_and_yields_to_games(self):
+        p, view = self.p, self.p.captions
+        view.toggle_sensors()
+        view.window.withdraw()
+        self.assertIn("未接続", view.body["text"])
+        view.sensor_sample(dict(light=90, mag=None, port="PRIVATE"))
+        token = view.pending_sample
+        view.sensor_sample(dict(light=124, temp=19, tilt=45, port="PRIVATE"))
+        self.assertEqual(view.pending_sample, token)
+        view.flush_sample()
+        self.assertIn("124 / 255", view.body["text"])
+        self.assertIn("45°", view.body["text"])
+        self.assertIn("—", view.body["text"])
+        self.assertNotIn("PRIVATE", view.body["text"])
+        view.game("今！")
+        view.sensor_sample(dict(light=41))
+        view.update("お返事")
+        self.assertEqual(view.body["text"], "今！")
+        view.game("")
+        self.assertIn("41 / 255", view.body["text"])
+        view.toggle_sensors()
+        self.assertEqual(view.body["text"], "お返事")
+        view.close()
+        self.assertIsNone(view.pending_sample)
+
     def test_long_song_fits_the_same_height(self):
         view = self.p.captions
         view.toggle()

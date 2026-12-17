@@ -5,7 +5,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Thread
-from math import ceil
+from math import ceil, degrees, hypot, atan2
 import os
 import random
 import time
@@ -761,7 +761,10 @@ class Chat:
         if not frame.mic or frame.tune or self.tune_pending or (frame.playing and not frame.automatic):
             self.end_listen()
         if now - self.last_ui > .075:
-            self.emit("board", frame.panel(self.board.port))
+            data = frame.panel(self.board.port)
+            if 820 <= hypot(frame.x, frame.y, frame.z) <= 1180:
+                data["tilt"] = round(degrees(atan2(hypot(frame.x, frame.y), abs(frame.z))))
+            self.emit("board", data)
             self.last_ui = now
         if frame.tune or self.tune_pending:
             if frame.tune:
