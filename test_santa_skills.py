@@ -30,6 +30,24 @@ class SantaSkillsTests(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("クリスマスまでに何を作ろう？"), "雑談なのだ。")
 
+    @patch("brain.datetime")
+    def test_christmas_weekday_honors_explicit_year_and_next_occurrence(self, clock):
+        for day, phrase, year, expected in (
+                (24, "クリスマスイブの曜日を教えて", 2027, "12月24日、金曜日"),
+                (25, "サンタもん、イブっていつ？", 2028, "12月24日、日曜日"),
+                (25, "クリスマス当日は何曜日？", 2027, "12月25日、土曜日"),
+                (25, "今年のイブはなんようび？", 2027, "12月24日、金曜日"),
+                (23, "来年のクリスマスイヴは何月何日ですか？", 2028, "12月24日、日曜日"),
+                (31, "次のクリスマスの日付は？", 2028, "12月25日、月曜日"),
+                (31, "今年のクリスマスはいつ？", 2027, "12月25日、土曜日")):
+            clock.now.return_value = datetime(2027, 12, day, 23, 59)
+            with self.subTest(phrase=phrase):
+                answer = self.bot.reply(phrase)
+                self.assertIn(f"{year}年", answer)
+                self.assertIn(expected, answer)
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("クリスマスはいつから準備する？"), "雑談なのだ。")
+
     def test_sensor_pairs_follow_question_order_and_keep_unknowns(self):
         context = "チップ温度は-3度。明るさは0/255。磁場は50マイクロテスラ。振られた回数は6回。"
         for phrase, expected in [

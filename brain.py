@@ -107,6 +107,37 @@ def _request_key(text):
                   r"(?:ずんだ|ズンダ)(?:サンタ|さんた)|サンタさん)[ーぁ]*", "", key)
 
 
+_HOLIDAY = r"(クリスマス(?:イブ|イヴ|当日)?|イブ|イヴ)"
+
+
+def _christmas_reply(key):
+    countdown = re.fullmatch(rf"(?:今日から)?{_HOLIDAY}まで"
+                             r"(?:あと|後)?(?:何日|なんにち|何回寝たら)(?:なの|ですか|かな)?", key)
+    if countdown:
+        year, holiday = None, countdown[1]
+    else:
+        calendar = re.fullmatch(
+            rf"(?:(今年|来年|次)の?)?{_HOLIDAY}(?:は|って|の)?"
+            r"(?:(?:何曜日|なんようび|何月何日|何日|いつ)(?:なの|ですか|かな)?|"
+            r"(?:日付|曜日)(?:は|を?教えて(?:ください)?)?)", key)
+        if not calendar:
+            return None
+        year, holiday = calendar.groups()
+    eve = holiday.endswith(("イブ", "イヴ"))
+    name, day = ("クリスマスイブ", 24) if eve else ("クリスマス", 25)
+    today = datetime.now().date()
+    target = date(today.year, 12, day)
+    if year == "来年" or (year != "今年" and target < today):
+        target = target.replace(year=today.year + 1)
+    if not countdown:
+        weekday = "月火水木金土日"[target.weekday()]
+        return f"{target.year}年の{name}は12月{day}日、{weekday}曜日なのだ！"
+    days = (target - today).days
+    if days == 0:
+        return f"今日が{name}なのだ！鈴を鳴らすのだ！"
+    return f"{name}まであと{days}日なのだ！"
+
+
 def _instant(key, context):
     """Match only complete phrases, so 'こんにちは、雪はどうして白い？' gets a real reply."""
     if re.search(r"(?:ずんだ|ズンダ)(?:も|モ)ー?[んン]", key):
@@ -148,19 +179,9 @@ def _instant(key, context):
         now = datetime.now()
         minute = f"{now.minute}分" if now.minute else "ちょうど"
         return f"今は{now.hour}時{minute}なのだ！"
-    countdown = re.fullmatch(r"(?:今日から)?(クリスマス(?:イブ|イヴ|当日)?|イブ|イヴ)まで"
-                             r"(?:あと|後)?(?:何日|なんにち|何回寝たら)(?:なの|ですか|かな)?", key)
-    if countdown:
-        eve = countdown[1].endswith(("イブ", "イヴ"))
-        name, day = ("クリスマスイブ", 24) if eve else ("クリスマス", 25)
-        today = datetime.now().date()
-        target = date(today.year, 12, day)
-        if target < today:
-            target = target.replace(year=today.year + 1)
-        days = (target - today).days
-        if days == 0:
-            return f"今日が{name}なのだ！鈴を鳴らすのだ！"
-        return f"{name}まであと{days}日なのだ！"
+    holiday = _christmas_reply(key)
+    if holiday:
+        return holiday
     if key in ("疲れた", "つかれた", "疲れたよ", "つかれたよ"):
         return "おつかれさま。ぼくと一緒にひと休みするのだ。"
     if key in ("寂しい", "さみしい", "さびしい", "寂しいよ", "さみしいよ"):
