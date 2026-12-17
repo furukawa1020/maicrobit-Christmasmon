@@ -636,6 +636,37 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.displayed_notes()[2][2], 63)
         self.assertEqual(view.displayed_notes()[1][2], 61)
 
+    def test_csv_save_uses_selected_snapshot_and_handles_cancel_and_error(self):
+        self.finish_song([(0, 3, 62), (10, 4, 60)])
+        view = self.view
+        self.click_note(1)
+        view.arrange.key_menu.invoke(13)
+        view.arrange.speed_menu.invoke(0)
+        view.arrange.menu.invoke("輪唱（2拍遅れ）")
+
+        def choose(**kwargs):
+            self.assertEqual(kwargs["defaultextension"], ".csv")
+            view.arrange.reset()
+            return "demo.csv"
+
+        with patch("melody_view.filedialog.asksaveasfilename", side_effect=choose) as dialog, \
+             patch("melody_view.Path.write_bytes") as write:
+            view.files.invoke("演奏データをCSVで保存…")
+            rows = write.call_args.args[0].decode("utf-8-sig").splitlines()
+            self.assertEqual(rows[1:], ["主旋律,ド♯4,61,0.000,160.000", "輪唱,ド♯4,61,2000.000,160.000"])
+            write.reset_mock()
+            dialog.side_effect = None
+            dialog.return_value = ""
+            view.files.invoke(3)
+            write.assert_not_called()
+            dialog.return_value = "demo.csv"
+            write.side_effect = OSError("test")
+            with patch("melody_view.messagebox.showerror") as error:
+                view.files.invoke(3)
+                error.assert_called_once()
+            self.panel.update_board({})
+            self.assertEqual(view.files.entrycget(3, "state"), "disabled")
+
     def test_wav_export_takes_a_snapshot_without_rehearsal_clicks(self):
         from score_wav import render_wav
 

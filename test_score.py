@@ -1,14 +1,27 @@
 """Music transformations and MIDI encoding, without audio or a physical board."""
 
+import csv
 import unittest
 from unittest.mock import Mock, patch
 
-from score import accompaniment, arrange, delta, events, midi_file, midi_parts, Note, original, phrase
+from score import accompaniment, arrange, csv_file, delta, events, midi_file, midi_parts, Note, original, phrase
 from score_player import MidiPort, Preview, with_click
 from score_practice import PracticeHistory, overlay, pitch_hint, pitch_match, rhythm_feedback
 
 
 class FileTests(unittest.TestCase):
+    def test_csv_orders_voices_and_scales_shared_boundaries(self):
+        notes = [Note(120, 300, 48, -1, 2), Note(121, 300, 61, 0, 1),
+                 Note(120, 121, 61, 0), Note(121, 125, 63, 1)]
+        data = csv_file(notes, speed=150)
+        self.assertTrue(data.startswith(b"\xef\xbb\xbf"))
+        rows = list(csv.reader(data.decode("utf-8-sig").splitlines()))
+        self.assertEqual(rows[0], ["声部", "音名", "MIDI番号", "開始時刻（ms）", "長さ（ms）"])
+        self.assertEqual(rows[1], ["主旋律", "ド♯4", "61", "80.000", "0.667"])
+        self.assertEqual(rows[2], ["伴奏", "ド3", "48", "80.000", "120.000"])
+        self.assertEqual(rows[3][3], "80.667")
+        self.assertEqual(rows[4][:3], ["輪唱", "ド♯4", "61"])
+
     def test_multitrack_names_delays_and_channel_separation(self):
         lead = arrange(original([(2, 10, 60)]), canon=True)
         backing, _ = accompaniment(lead)

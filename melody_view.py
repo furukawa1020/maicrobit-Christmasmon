@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 import score_project
-from score import FPS, accompaniment, midi_file, midi_parts, phrase
+from score import FPS, NAMES, accompaniment, csv_file, midi_file, midi_parts, name, phrase
 from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
@@ -17,12 +17,7 @@ from score_wav import render_wav
 
 PINE, GREEN, MINT = "#10473e", "#18705c", "#abe9cd"
 SNOW, GOLD, WHITE, RED = "#f6f7f1", "#ffd485", "#ffffff", "#ae3940"
-NAMES = ("ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ")
 SECONDS = 5
-
-
-def name(midi):
-    return NAMES[midi % 12] + str(midi // 12 - 1)
 
 
 def sung_key(midi, shift):
@@ -102,7 +97,8 @@ class MelodyView:
         self.files = tk.Menu(self.menubar, tearoff=False)
         self.files.add_command(label="作業用の譜面を開く…", command=self.open_project)
         self.files.add_command(label="譜面全体と設定を保存…", command=self.save_project)
-        self.files.add_command(label="声部別のMIDIを保存…", command=lambda: self.save_score(parts=True))
+        self.files.add_command(label="声部別のMIDIを保存…", command=lambda: self.save_score("MIDI（声部別）"))
+        self.files.add_command(label="演奏データをCSVで保存…", command=lambda: self.save_score("CSV"))
         self.menubar.add_cascade(label="ファイル", menu=self.files)
         self.transport = tk.Menu(self.menubar, tearoff=False)
         self.transport.add_command(label="一時停止", accelerator="P", command=self.player.toggle_pause,
@@ -152,7 +148,7 @@ class MelodyView:
         self.tools.pack(side="bottom", fill="x")
         self.preview = panel.button(self.tools, "PC 試聴", self.toggle_preview)
         self.save = panel.button(self.tools, "MIDI 保存", self.save_score)
-        self.wav_save = panel.button(self.tools, "WAV 保存", lambda: self.save_score(wav=True))
+        self.wav_save = panel.button(self.tools, "WAV 保存", lambda: self.save_score("WAV"))
         for button in (self.preview, self.save, self.wav_save):
             button.pack(side="left", padx=(0, p(9)))
             button.bind("<KeyPress-space>", self.shortcut)
@@ -351,15 +347,13 @@ class MelodyView:
         self.buttons()
         self.arrange.load(settings)
 
-    def save_score(self, *, wav=False, parts=False):
+    def save_score(self, kind="MIDI"):
         if not self.editable():
             return
         # Take a snapshot before the modal dialog starts another Tk event loop.
         notes, speed = self.arrangement(), self.arrange.speed.get()
-        if parts:
-            kind, ext, encode = "MIDI（声部別）", ".mid", midi_parts
-        else:
-            kind, ext, encode = ("WAV", ".wav", render_wav) if wav else ("MIDI", ".mid", midi_file)
+        ext, encode = {"MIDI": (".mid", midi_file), "MIDI（声部別）": (".mid", midi_parts),
+                       "WAV": (".wav", render_wav), "CSV": (".csv", csv_file)}[kind]
         path = filedialog.asksaveasfilename(parent=self.window, title=f"鼻歌を{kind}で保存",
                                            filetypes=[(kind, "*"+ext)], defaultextension=ext,
                                            initialfile="サンタもんの鼻歌"+ext)
@@ -482,7 +476,7 @@ class MelodyView:
         if not self.editable():
             self.arrange.clear_taps()
         self.files.entryconfigure(0, state="normal" if ready and not self.phase else "disabled")
-        for index in (1, 2):
+        for index in (1, 2, 3):
             self.files.entryconfigure(index, state="normal" if self.editable() else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
         for button in (self.save, self.wav_save, self.preview, self.arrange, self.edit_menu):
