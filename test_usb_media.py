@@ -114,3 +114,22 @@ class MediaTests(unittest.TestCase):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.command("--mic", "--start", "0")
         self.device.assert_not_called()
+
+    @patch("usb_probe.microbit_devices")
+    @patch("usb_probe.selected_port")
+    def test_check_wav_reports_padded_time_without_usb(self, selected, devices):
+        samples = (np.sin(2*np.pi*440*np.arange(24000)/24000)*15000).astype(np.int16)
+        wavfile.write(self.file, 24000, np.tile(samples, 20))
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(usb_probe.main(["--check-wav", str(self.file), "--start", "15",
+                                             "--duration", ".5"]), 0)
+        self.assertIn("5/96 ブロック", output.getvalue())
+        self.assertIn("0.66 秒", output.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(usb_probe.main(["--check-wav", str(self.file)]), 1)
+            wavfile.write(self.file, 24000, np.zeros(2400, np.int16))
+            self.assertEqual(usb_probe.main(["--check-wav", str(self.file)]), 1)
+        selected.assert_not_called()
+        devices.assert_not_called()
+        self.device.assert_not_called()
