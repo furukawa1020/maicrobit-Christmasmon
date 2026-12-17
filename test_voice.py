@@ -85,6 +85,22 @@ class VoiceTests(unittest.TestCase):
         self.request.assert_not_called()
         self.assertEqual(self.bot.reply("440Hzはどんな気分になる音？"), "雑談なのだ。")
 
+    def test_music_interval_uses_the_same_pitches_as_frequency_queries(self):
+        for query, expected in (
+                ("サンタもん、ド4からソ4は何半音？", "7半音上がる"),
+                ("ソ四からド四まではなん半音ですか？", "7半音下がる"),
+                ("Ｂ３からc4まで何半音？", "1半音上がる"),
+                ("C#4からレフラット4は何半音？", "同じ高さ"),
+                ("ファシャープ5とファ4の差は何半音かな？", "13半音"),
+                ("A4とラ♭4は何半音違うの？", "1半音"),
+                ("ド♭0からド4は何半音？", "ド0からシ8"),
+                ("シ8とシ♯8は何半音違う？", "ド0からシ8")):
+            with self.subTest(query=query):
+                self.assertIn(expected, self.bot.reply(query))
+        self.request.assert_not_called()
+        self.assertEqual(self.bot.reply("ド4からソ4まで弾ける？"), "雑談なのだ。")
+        self.assertEqual(self.bot.reply("ドとソは何半音？"), "雑談なのだ。")
+
     def test_one_word_answers_depend_on_the_question_actually_asked(self):
         from banter import LINES
 

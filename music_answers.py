@@ -8,10 +8,18 @@ import re
 _NAMES = ("ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ")
 _NOTES = dict(zip(("ド", "レ", "ミ", "ファ", "ソ", "ラ", "シ"), (0, 2, 4, 5, 7, 9, 11)))
 _NOTES.update(zip("CDEFGAB", tuple(_NOTES.values())))
+_NOTE = r"(ド|レ|ミ|ファ|ソ|ラ|シ|[A-G])([♯#♭]|シャープ|フラット)?([0-9零一二三四五六七八九])"
+_RANGE_HINT = "ド0からシ8までの音で聞いてね！"
 
 
 def _name(midi):
     return _NAMES[midi % 12] + str(midi // 12 - 1)
+
+
+def _midi(name, sign, octave):
+    octave = int(octave) if octave.isdecimal() else "零一二三四五六七八九".index(octave)
+    shift = -1 if sign in ("♭", "フラット") else int(bool(sign))
+    return (octave + 1) * 12 + _NOTES[name.upper()] + shift
 
 
 def pitch_reply(key):
@@ -23,23 +31,35 @@ def pitch_reply(key):
         exact = 69 + 12 * log2(hz / 440) if hz > 0 else 0
         midi = round(exact)
         if not 12 <= midi <= 119:
-            return "ド0からシ8までの音で聞いてね！"
+            return _RANGE_HINT
         cents = round(100 * (exact - midi))
         if not cents:
             return f"ほぼ{_name(midi)}の音なのだ！"
         direction = "高い" if cents > 0 else "低い"
         return f"{_name(midi)}より約{abs(cents)}セント{direction}のだ。"
 
-    note = re.fullmatch(r"(ド|レ|ミ|ファ|ソ|ラ|シ|[A-G])([♯#♭]|シャープ|フラット)?"
-                        r"([0-9零一二三四五六七八九])は?(?:何|なん)(?:Hz|ヘルツ)(?:ですか|かな)?", key, re.I)
+    interval = re.fullmatch(
+        rf"{_NOTE}(から|と){_NOTE}(?:まで|の差)?は?(?:何|なん)半音"
+        r"(?:違う|離れている|離れてる)?(?:ですか|かな|の)?", key, re.I)
+    if interval:
+        first = _midi(*interval.group(1, 2, 3))
+        second = _midi(*interval.group(5, 6, 7))
+        if not (12 <= first <= 119 and 12 <= second <= 119):
+            return _RANGE_HINT
+        delta = second - first
+        if not delta:
+            return "同じ高さだよ。差は0半音なのだ！"
+        if interval[4] == "と":
+            return f"二つの音の差は{abs(delta)}半音なのだ。"
+        direction = "上がる" if delta > 0 else "下がる"
+        return f"{abs(delta)}半音{direction}のだ！"
+
+    note = re.fullmatch(rf"{_NOTE}は?(?:何|なん)(?:Hz|ヘルツ)(?:ですか|かな)?", key, re.I)
     if not note:
         return None
-    name, sign, octave = note.groups()
-    octave = int(octave) if octave.isdecimal() else "零一二三四五六七八九".index(octave)
-    shift = -1 if sign in ("♭", "フラット") else int(bool(sign))
-    midi = (octave + 1) * 12 + _NOTES[name.upper()] + shift
+    midi = _midi(*note.groups())
     if not 12 <= midi <= 119:
-        return "ド0からシ8までの音で聞いてね！"
+        return _RANGE_HINT
     hz = f"{440 * 2 ** ((midi - 69) / 12):.1f}".removesuffix(".0")
     return f"{_name(midi)}は約{hz}ヘルツなのだ。"
 
