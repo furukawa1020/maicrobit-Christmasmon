@@ -6,7 +6,8 @@ from score_scales import Scale, SCALES, suggest
 
 from score_editor import (Editor, correct_octaves, double_speed, duplicate, earlier, half_speed,
                           invert, later, legato, lengthen, lower_note, make_rest, merge_notes,
-                          raise_note, remove_phrase, shorten, smooth_outliers, split_note, staccato)
+                          raise_note, remove_phrase, shorten, smooth_outliers, split_note,
+                          split_triplet, staccato)
 
 
 class EditTests(unittest.TestCase):
@@ -23,6 +24,25 @@ class EditTests(unittest.TestCase):
         self.editor.apply(split_note, (0, 0))
         self.assertEqual(self.editor.notes, ((1, 1, 64), (2, 1, 64)))
         self.assertIsNone(self.editor.apply(split_note, (0, 0)))
+
+    def test_triplets_keep_total_duration_for_all_frame_counts(self):
+        self.assertIsNone(self.editor.apply(split_triplet, (0, 1)))
+        for duration in range(1, 251):
+            self.editor.reset([(250-duration, duration, 65)])
+            selected = self.editor.apply(split_triplet, (0, 0))
+            if duration < 3:
+                self.assertIsNone(selected)
+                self.assertFalse(self.editor.undo)
+                continue
+            self.assertEqual(selected, (0, 2))
+            parts = self.editor.notes
+            self.assertEqual(len(parts), 3)
+            self.assertEqual(parts[0][0], 250-duration)
+            self.assertEqual(sum(parts[-1][:2]), 250)
+            self.assertTrue(all(key == 65 and d >= 1 for _, d, key in parts))
+            self.assertTrue(all(a+d == b for (a, d, _), (b, _, _) in zip(parts, parts[1:])))
+            lengths = [part[1] for part in parts]
+            self.assertLessEqual(max(lengths)-min(lengths), 1)
 
     def test_merge_fills_gaps_and_uses_total_voiced_time(self):
         self.assertIsNone(self.editor.apply(merge_notes, (1, 1)))

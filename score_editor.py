@@ -34,6 +34,15 @@ def split_note(notes, first, last):
     return notes[:first] + pair + notes[first+1:], (first+1, first+1)
 
 
+def split_triplet(notes, first, last):
+    start, duration, key = notes[first]
+    if first != last or duration < 3:
+        return
+    boundaries = [start + round(duration*i/3) for i in range(4)]
+    triplet = tuple((a, b-a, key) for a, b in zip(boundaries, boundaries[1:]))
+    return notes[:first] + triplet + notes[first+1:], (first, first+2)
+
+
 def merge_notes(notes, first, last):
     if first == last:
         return
@@ -274,6 +283,7 @@ class EditMenu(tk.Menubutton):
             ("20ms 長く", "Ctrl+↑", lengthen),
             ("20ms 短く", "Ctrl+↓", shorten),
             ("中央で二音に分ける", "", split_note),
+            ("三連符に分ける", "", split_triplet),
             ("つないで一音にする", "", merge_notes),
             ("休符にする", "Delete", make_rest),
             ("削除して後ろを詰める", "", remove_phrase),
