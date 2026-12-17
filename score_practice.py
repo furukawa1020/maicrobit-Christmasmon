@@ -2,7 +2,18 @@
 
 import tkinter as tk
 
-from score import FPS, original
+from score import FPS, PPQ, original
+
+
+def comparison(reference, attempt):
+    """Trim both lead-ins and place one beat of silence between the two scores."""
+    if not reference or not attempt:
+        return []
+    lead = reference[0].start
+    first = [n._replace(start=n.start-lead, end=n.end-lead, source=-1-i)
+             for i, n in enumerate(reference)]
+    shift = first[-1].end + PPQ - attempt[0].start
+    return first + [n._replace(start=n.start+shift, end=n.end+shift) for n in attempt]
 
 
 def pitch_match(reference, attempt):
@@ -98,14 +109,17 @@ class PracticeHistory:
         self.count = self.best = 0
         self.previous = self.difference = None
         self.pending = 0
+        self.latest = ()
 
     def observe(self, phase, reference, score):
         if phase == 1:
+            self.latest = ()
             self.pending = 1
         elif phase == 2 and self.pending == 1:
             self.pending = 2
         elif phase in (0, 3):
             if phase == 0 and self.pending == 2:
+                self.latest = tuple(score)
                 match = pitch_match(reference, score)
                 if match is not None:
                     self.count += 1
