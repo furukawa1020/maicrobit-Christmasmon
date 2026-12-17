@@ -267,6 +267,20 @@ class BrainTests(unittest.TestCase):
                 self.assertEqual(self.bot.reply("どう読む？"), spoken)
                 self.assertEqual(self.bot._turns[-1][1], spoken)
 
+    def test_spoken_clock_keeps_minutes_seconds_and_distinguishes_ratios(self):
+        for raw, expected in (
+                ("今日は12/24、15:30に集合！", "今日は12月24日、15時30分に集合！"),
+                ("午前９：０５なのだ。", "午前9時5分なのだ。"),
+                ("00:00から23:59:59だよ。", "0時0分から23時59分59秒だよ。"),
+                ("比率は1:20なのだ。", "比率は1対20なのだ。"),
+                ("比は２：３だよ。", "比は２対３だよ。"),
+                ("25:00と8:61だよ。", "25コロン00と8コロン61だよ。"),
+                ("8:15:60だよ。", "8コロン15コロン60だよ。")):
+            with self.subTest(raw=raw):
+                self.result.read.return_value = json.dumps({"message": {"content": raw}}).encode()
+                self.assertEqual(self.bot.reply("どう読む？"), expected)
+                self.assertEqual(self.bot._turns[-1][1], expected)
+
     def test_incomplete_model_annotations_are_never_spoken(self):
         for content in ("<think>まだ途中", "まだ途中</think>返事", "<think>途中<think>途中</think>返事",
                         "<think>まだ途中</think>（笑顔で）"):
