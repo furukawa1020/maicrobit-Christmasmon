@@ -221,3 +221,31 @@ class ProbeTests(unittest.TestCase):
         for report in (b"id=51", b"touch=2,0/0", b"touch=0,2", b"touch=0,2/-1"):
             self.stream.read_until.return_value = b"SANTAMON4 " + report + b"\n"
             self.assertEqual(self.probe("--touch")[0], 1)
+
+    @patch("usb_probe.time")
+    def test_light_rehearsal_uses_dwell_and_relative_thresholds(self, clock):
+        levels = [54, 200, 50, 51, 50, 50, 50, 129, 130]
+        clock.monotonic.side_effect = [0, .1, .2, .3, .5, .6, .7, 1, 1.1, 1.2]
+        self.stream.read_until.side_effect = [f"SANTAMON4 light={x}\n".encode() for x in levels]
+        code, text = self.probe("--light")
+        self.assertEqual(code, 0)
+        self.assertIn("50 以下", text)
+        self.assertIn("130 以上", text)
+        self.assertIn("復帰", text)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * len(levels))
+
+    @patch("usb_probe.time")
+    def test_light_stalled_samples_timeout_and_bad_readings(self, clock):
+        clock.monotonic.side_effect = [0, .1, .2, 1, 20]
+        self.stream.read_until.side_effect = [f"SANTAMON4 light={x}\n".encode() for x in [240, 0, 0, 30]]
+        code, text = self.probe("--light")
+        self.assertEqual(code, 1)
+        self.assertIn("時間切れ", text)
+        self.assertIn("30/255", text)
+        self.assertEqual(text.count("55以上"), 2)
+        clock.monotonic.side_effect = None
+        clock.monotonic.return_value = 0
+        self.stream.read_until.side_effect = None
+        for report in (b"light=-1", b"light=256", b"light=abc", b"id=51"):
+            self.stream.read_until.return_value = b"SANTAMON4 " + report + b"\n"
+            self.assertEqual(self.probe("--light")[0], 1)
