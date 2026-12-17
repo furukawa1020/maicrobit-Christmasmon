@@ -132,6 +132,7 @@ class _Panel:
         root.bind("<F3>", self.guide.next_example)
         root.bind("<F4>", lambda _: self.commands.put(("toggle_review", None)))
         root.bind("<F9>", lambda _: self.commands.put(("reload_hearing", None)))
+        root.bind("<Control-t>", lambda _: self.commands.put(("timing", None)))
         root.bind("<Control-j>", lambda _: self.commands.put(("toggle_name", None)))
         self.last_transcript = ""
         root.bind("<Control-r>", self.edit_transcript)

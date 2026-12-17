@@ -454,6 +454,24 @@ class LiveTests(unittest.TestCase):
         self.do("reload_hearing")
         self.assertTrue(c.jobs.empty())
 
+    def test_timing_shows_only_completed_stages_on_operator_screen(self):
+        c = self.chat
+        c.request(b"recording")
+        with patch("santa_chat.time.perf_counter", side_effect=[1, 1.2, 1.65, 2]):
+            self.process(lambda _: "非公開の質問")
+        self.do("timing")
+        self.assertIn(("info", "認識 200ms　返事作成 450ms　音声合成・変換 350ms"), list(c.events.queue))
+        self.do("clear")
+        self.assertIsNone(c.last_timing)
+
+    def test_timing_for_typed_captions(self):
+        c = self.chat
+        self.do("speaker", "captions")
+        c.request("この町の名前は？")
+        self.process()
+        self.assertIn("文字入力", c.last_timing)
+        self.assertIn("字幕", c.last_timing)
+
     def test_hold_release_after_cancel_or_normal_f8_cannot_send(self):
         c = self.chat
         for via_escape in (True, False):
