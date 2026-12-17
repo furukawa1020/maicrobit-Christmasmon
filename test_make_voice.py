@@ -3,7 +3,9 @@
 import io
 from http.client import IncompleteRead
 import json
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
 from unittest.mock import call, patch
@@ -182,3 +184,96 @@ class ClientTests(unittest.TestCase):
         self.assertNotIn("private", str(raised.exception))
         self.assertTrue(stream.closed)
         send.assert_called_once()
+
+
+class BatchTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.first = self.root / "hello.wav"
+        self.new = self.root / "shake1.wav"
+        self.last = self.root / "listen1.wav"
+        self.first.write_bytes(b"old greeting")
+        self.last.write_bytes(b"old reply")
+        lines = {path.stem: ("雪", 1.0) for path in (self.first, self.new, self.last)}
+        for item in (patch.object(make_voice, "OUTPUT", self.root), patch.object(make_voice, "LINES", lines),
+                     patch("make_voice.engine"), patch("make_voice.synthesize", return_value=audio()),
+                     patch("builtins.print")):
+            item.start()
+            self.addCleanup(item.stop)
+
+    def assert_restored(self):
+        self.assertCountEqual(self.root.iterdir(), [self.first, self.last])
+        self.assertEqual(self.first.read_bytes(), b"old greeting")
+        self.assertEqual(self.last.read_bytes(), b"old reply")
+
+    def test_locked_last_clip_restores_previous_file_and_removes_new_one(self):
+        replace = Path.replace
+
+        def locked(path, target):
+            if target == self.last:
+                self.assertEqual(self.first.read_bytes(), audio())
+                self.assertEqual(self.new.read_bytes(), audio())
+                raise PermissionError("locked")
+            return replace(path, target)
+
+        with patch.object(Path, "replace", locked), self.assertRaisesRegex(PermissionError, "locked"):
+            make_voice.main()
+        self.assert_restored()
+
+    def test_locked_rollback_keeps_backup_and_restores_other_files(self):
+        self.new.write_bytes(b"old second")
+        replace = Path.replace
+
+        def locked(path, target):
+            if target == self.last:
+                raise PermissionError("locked during update")
+            if target == self.new and path.suffix == ".bak":
+                raise PermissionError("locked during rollback")
+            return replace(path, target)
+
+        with patch.object(Path, "replace", locked), self.assertRaises(OSError) as caught:
+            make_voice.main()
+        self.assertIn("locked during update", str(caught.exception.__cause__))
+        self.assertIn("locked during rollback", str(caught.exception))
+        backup, = self.root.glob("*/shake1.wav.bak")
+        self.assertIn(str(backup), str(caught.exception))
+        self.assertEqual(backup.read_bytes(), b"old second")
+        self.assertEqual(self.first.read_bytes(), b"old greeting")
+        self.assertEqual(self.new.read_bytes(), audio())
+        self.assertEqual(self.last.read_bytes(), b"old reply")
+
+    def test_locked_new_file_does_not_block_other_restores(self):
+        replace = Path.replace
+        unlink = Path.unlink
+
+        def locked(path, target):
+            if target == self.last:
+                raise PermissionError("locked")
+            return replace(path, target)
+
+        def locked_unlink(path, *args, **kwargs):
+            if path == self.new:
+                raise PermissionError("locked")
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "replace", locked), patch.object(Path, "unlink", locked_unlink), \
+                self.assertRaisesRegex(OSError, "shake1.wav.*新規ファイル"):
+            make_voice.main()
+        self.assertEqual(self.first.read_bytes(), b"old greeting")
+        self.assertEqual(self.new.read_bytes(), audio())
+        self.assertEqual(self.last.read_bytes(), b"old reply")
+
+    def test_staging_or_backup_failure_keeps_every_original(self):
+        for name in ("make_voice.Path.write_bytes", "make_voice.copy2"):
+            with self.subTest(name=name), patch(name, side_effect=OSError("disk full")), \
+                    self.assertRaisesRegex(OSError, "disk full"):
+                make_voice.main()
+            self.assert_restored()
+
+    def test_complete_batch_replaces_all_files(self):
+        make_voice.main()
+        self.assertCountEqual(self.root.iterdir(), [self.first, self.new, self.last])
+        for path in self.root.iterdir():
+            self.assertEqual(path.read_bytes(), audio())

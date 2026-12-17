@@ -5,16 +5,13 @@ The second melody is an arrangement of J. Pierpont's Jingle Bells.
 """
 import io
 import json
-from pathlib import Path
-from shutil import copy2
-from tempfile import TemporaryDirectory
 from urllib.request import Request
 
 import numpy as np
 from scipy.io import wavfile
 
 from carols import SPARK, BELLS
-from make_voice import LOCAL, OUTPUT, checked_voice, engine
+from make_voice import LOCAL, OUTPUT, checked_voice, engine, staged_wavs
 
 RATE = 24000
 
@@ -152,30 +149,9 @@ def render_all(url):
         fps = json.load(res)["frame_rate"]
     # Never replace the first song while the second one is still being synthesized.
     songs = [(part[0], render(url, fps, part)) for part in PIECES]
-    # Stage on the destination volume. If a later WAV is locked during
-    # replacement, roll back any files already installed in this batch.
-    with TemporaryDirectory(dir=OUTPUT) as folder:
-        staged = []
+    with staged_wavs(OUTPUT) as stage:
         for song, samples in songs:
-            target = OUTPUT / f"{song.stem}.wav"
-            source = Path(folder) / target.name
-            wavfile.write(source, RATE, samples)
-            backup = Path(folder) / (target.name + ".bak") if target.exists() else None
-            if backup:
-                copy2(target, backup)
-            staged.append((source, target, backup))
-        replaced = []
-        try:
-            for source, target, backup in staged:
-                source.replace(target)
-                replaced.append((target, backup))
-        except BaseException:
-            for target, backup in reversed(replaced):
-                if backup:
-                    backup.replace(target)
-                else:
-                    target.unlink(missing_ok=True)
-            raise
+            wavfile.write(stage(song.stem), RATE, samples)
     for song, samples in songs:
         print(f"{song.title}  {len(samples)/RATE:.2f} s")
 
