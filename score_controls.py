@@ -42,6 +42,13 @@ class ArrangementMenu(tk.Menubutton):
         self.swing = self.option("スウィング（裏拍を遅らせる）")
         self.reverse = self.option("逆行（終わりから）")
         self.canon = self.option("輪唱（2拍遅れ）")
+        self.canon_index = self.menu.index("end")
+        self.canon_beats = tk.IntVar(self, DEFAULTS["canon_beats"])
+        self.canon_menu = tk.Menu(self.menu, tearoff=False)
+        for beats in range(1, 5):
+            self.canon_menu.add_radiobutton(label=f"{beats}拍遅れ", value=beats,
+                                            variable=self.canon_beats, command=self.enable_canon)
+        self.menu.add_cascade(label="輪唱の遅れを選んでオン", menu=self.canon_menu)
         self.chords = self.option("コード伴奏")
         self.menu.add_separator()
         self.loop = self.option("繰り返し試聴")
@@ -49,6 +56,10 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.add_separator()
         self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
+
+    def enable_canon(self):
+        self.canon.set(True)
+        self.update_summary()
 
     def tap(self):
         now = monotonic()
@@ -92,7 +103,8 @@ class ArrangementMenu(tk.Menubutton):
 
     def apply(self, notes):
         return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get(),
-                       grid=self.grid.get(), canon=self.canon.get(), swing=self.swing.get())
+                       grid=self.grid.get(), canon=self.canon.get(), swing=self.swing.get(),
+                       canon_beats=self.canon_beats.get())
 
     def refresh(self):
         settings = [f"{self.speed.get()}% ({1.2*self.speed.get():g} BPM)"]
@@ -104,8 +116,10 @@ class ArrangementMenu(tk.Menubutton):
             settings.append("スウィング")
         if self.reverse.get():
             settings.append("逆行")
+        canon = f"輪唱（{self.canon_beats.get()}拍遅れ）"
+        self.menu.entryconfigure(self.canon_index, label=canon)
         if self.canon.get():
-            settings.append("輪唱")
+            settings.append(canon)
         if self.chords.get():
             settings.append("伴奏")
         if self.loop.get():
