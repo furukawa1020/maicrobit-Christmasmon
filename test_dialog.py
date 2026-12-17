@@ -106,6 +106,23 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(say("明るさの最後のメモを消してもいい？"), "雑談なのだ。")
         self.assertIn("平均は70", say("明るさの平均は？"))
 
+    def test_median_of_saved_measurements_preserves_the_order_and_sample_count(self):
+        say = self.bot.reply
+        self.assertIn("測定を始めて", say("明るさの中央値は？", "明るさは140/255。"))
+        for value in (-4, 1):
+            say("温度をメモして", f"チップ温度は{value}度。")
+        self.assertIn("2回の中央値は-1.5度", say("温度の中央値を教えて"))
+        for value in (0, 30, 10, 20, 255, 15):
+            say("明るさをメモして", f"明るさは{value}/255。")
+        self.assertIn("5回の中央値は20", say("明るさの中央値は？", "明るさは200/255。"))
+        self.assertIn("5回の平均は66", say("明るさの平均は？"))
+        self.assertIn("15を取り消した", say("明るさの最後のメモを消して"))
+        self.assertIn("4回の中央値は25な", say("明るさの中央値"))
+        self.assertIn("回数は合計", say("振った回数の中央値は？"))
+        self.bot.clear()
+        self.assertIn("測定を始めて", say("温度の中央値は？"))
+        self.request.assert_not_called()
+
     def test_shake_counter_wrap_or_restart_invalidates_only_that_reference(self):
         say = self.bot.reply
         say("明るさを覚えて", "明るさは100/255。")
