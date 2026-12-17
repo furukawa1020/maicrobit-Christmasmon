@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import serial
 
 from board import MODELS, NAMES, REPORT_LIMIT, microbit_devices, parse_report, selected_port
-from play_requests import BalanceGame
+from play_requests import BalanceGame, LightGame
 
 
 def query(stream, command=b"?", identities=MODELS):
@@ -121,6 +121,36 @@ def melody(stream):
     return False, f"無音テスト失敗。test={result}、期待値 [55, 59, 62, 67]、実測 {notes}。" + summary
 
 
+def light(stream):
+    """Let the game own the timing, including recovery after a USB stall."""
+    game = LightGame(time.monotonic())
+    print(f"明るさゲームの練習。{game.hint}目安は55以上です。", flush=True)
+    while True:
+        _, data = query(stream)
+        try:
+            value = int(data["light"])
+            if not 0 <= value <= 255:
+                raise ValueError
+        except (KeyError, ValueError):
+            return False, "明るさを読み取れません。USB接続とHEXを確認してください。"
+        now = time.monotonic()
+        reading = f"明るさ {value}/255。"
+        if now >= game.deadline:
+            return False, f"時間切れです。{reading}{game.hint}"
+        previous = game.reference, game.covered
+        if game.sample(now, SimpleNamespace(light=value)):
+            return True, f"遮光と明るさの復帰を確認しました。{reading}"
+        if previous != (game.reference, game.covered):
+            if game.covered:
+                target = f"目安は {game.reference * .65:g} 以上です。"
+            elif game.reference:
+                target = f"目安は {game.reference * .25:g} 以下を0.3秒です。"
+            else:
+                target = "目安は55以上です。"
+            print(f"{reading}{game.hint}{target}", flush=True)
+        time.sleep(.1)
+
+
 def touch(stream):
     """Read the firmware's debounced logo state without sending any action command."""
     steps = ((0, "ロゴから指を離してください。"), (1, "ロゴに指を置いてください。"),
@@ -181,6 +211,8 @@ def main(argv=None):
                        help="本体の鼻歌をスピーカーで再演し、原譜を新しいMIDIファイルに保存します。")
     modes.add_argument("--list", action="store_true", dest="list_boards",
                        help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
+    modes.add_argument("--light", action="store_const", const=light, dest="probe",
+                       help="明るさゲームの遮光と復帰を会場の照明で練習します。")
     modes.add_argument("--touch", action="store_const", const=touch, dest="probe",
                        help="ロゴに触れたときと指を離したときの反応を確認します。")
     modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
