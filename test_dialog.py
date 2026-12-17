@@ -87,6 +87,25 @@ class DialogTests(unittest.TestCase):
         self.assertIn("測定を始めて", say("温度の平均は？"))
         self.request.assert_not_called()
 
+    def test_undo_only_the_latest_sample_without_changing_the_baseline(self):
+        say = self.bot.reply
+        self.assertIn("まだない", say("温度の最後のメモを消して"))
+        say("チップの温度を覚えて", "チップ温度は30度。")
+        say("明るさをメモして", "明るさは70/255。")
+        for value in (-2, 18):
+            say("温度をメモして", f"チップ温度は{value}度。")
+        undone = say("温度の最後のメモを消して", "本体は未接続。")
+        self.assertIn("18度", undone)
+        self.assertIn("残りは1件", undone)
+        self.assertIn("平均は-2度", say("チップ温度の測定結果"))
+        self.assertIn("残りは0件", say("温度の直近の測定メモを取り消してね"))
+        self.assertIn("測定を始めて", say("温度の平均は？"))
+        self.assertIn("平均は70", say("明るさの平均は？"))
+        self.assertIn("5度減った", say("温度は変わった？", "チップ温度は25度。"))
+        self.request.assert_not_called()
+        self.assertEqual(say("明るさの最後のメモを消してもいい？"), "雑談なのだ。")
+        self.assertIn("平均は70", say("明るさの平均は？"))
+
     def test_shake_counter_wrap_or_restart_invalidates_only_that_reference(self):
         say = self.bot.reply
         say("明るさを覚えて", "明るさは100/255。")

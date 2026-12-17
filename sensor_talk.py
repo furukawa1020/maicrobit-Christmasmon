@@ -203,12 +203,21 @@ def light_percent_reply(key, context):
 def sample_reply(key, context, samples):
     match = re.fullmatch(
         rf"(?:(?:今|いま)の)?({_NAME})(?:を|の)?(メモして|サンプルに追加して|平均|平均値|"
-        r"測定結果|測定メモを消して|メモを消して)(?:は|を教えて|ください|ね)?", key)
+        r"測定結果|測定メモを消して|メモを消して|(?:最後|直近)の(?:測定)?メモを(?:消して|取り消して))"
+        r"(?:は|を教えて|ください|ね)?", key)
     if not match:
         return None
     sensor, action = _BY_NAME[match[1]], match[2]
     if sensor.unit == "回":
         return "回数は合計なのだ。明るさや温度をメモしてね！"
+    if action.startswith(("最後", "直近")):
+        values = samples.get(sensor)
+        if not values:
+            return f"{sensor.label}のメモはまだないのだ。"
+        removed = values.pop()
+        if not values:
+            del samples[sensor]
+        return f"{sensor.label}の{removed}{sensor.unit}を取り消したのだ。残りは{len(values)}件だよ！"
     if action.endswith("消して"):
         samples.pop(sensor, None)
         return f"{sensor.label}の測定メモを消したのだ。"
