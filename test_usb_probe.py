@@ -89,6 +89,29 @@ class ProbeTests(unittest.TestCase):
         self.serial.assert_not_called()
 
     @patch("usb_probe.time")
+    def test_magnet_uses_successive_per_axis_changes(self, clock):
+        clock.monotonic.side_effect = [0, 0, .08, .16, .24, .32, .40]
+        self.stream.read_until.side_effect = [
+            f"SANTAMON4 mag={m}\n".encode() for m in (
+                "0,0,0", "10,20,240", "145,155,375", "145,19,375")]
+        code, text = self.probe("--magnet")
+        self.assertEqual(code, 0)
+        self.assertIn("Y軸で 136", text)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 4)
+        self.stream.close.assert_called_once()
+
+    @patch("usb_probe.time")
+    def test_magnet_excludes_bad_data_stale_pairs_and_fixed_readings(self, clock):
+        for value in ("0,0,0", "1,2,3", "1,2,4916", "1,2"):
+            clock.monotonic.side_effect = [0, 0, .08, 9]
+            self.stream.read_until.return_value = f"SANTAMON4 mag={value}\n".encode()
+            self.assertEqual(self.probe("--magnet")[0], 1)
+        clock.monotonic.side_effect = [0, 0, 1, 9]
+        self.stream.read_until.side_effect = [b"SANTAMON4 mag=1,2,3\n", b"SANTAMON4 mag=170,2,3\n",
+                                               b"SANTAMON4 mag=170,2,3\n"]
+        self.assertEqual(self.probe("--magnet")[0], 1)
+
+    @patch("usb_probe.time")
     def test_balance_rehearsal_uses_only_read_only_commands(self, clock):
         clock.monotonic.return_value = 0
 

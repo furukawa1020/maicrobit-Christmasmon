@@ -202,6 +202,46 @@ def touch(stream):
     return True, "ロゴへの接触と指を離した後の復帰を確認しました。"
 
 
+def _vector(data, key, limit):
+    values = tuple(map(int, data[key].split(",")))
+    if len(values) != 3 or any(abs(v) > limit for v in values):
+        raise ValueError
+    return values
+
+
+def magnet(stream):
+    """Approximate the per-axis delta in extra.h from successive reports."""
+    print("本体を置き、磁石を近づけたり離したりしてください。約8秒間測ります。", flush=True)
+    deadline = time.monotonic() + 8
+    previous = None
+    peak, axis = 0, ""
+    while True:
+        _, data = query(stream)
+        try:
+            # Signed 16-bit readings converted at 0.15 microtesla per unit.
+            current = _vector(data, "mag", 4915)
+        except (KeyError, ValueError):
+            return False, "3軸の磁場を読み取れません。USB接続とHEXを確認してください。"
+        now = time.monotonic()
+        if now >= deadline:
+            break
+        # Ignore absent sensors and long USB stalls. The firmware samples at
+        # 100 ms intervals and triggers on a change strictly greater than 135.
+        if previous and any(current) and now - measured <= .2:
+            for name, value, last in zip("XYZ", current, previous):
+                if abs(value - last) > peak:
+                    peak, axis = abs(value - last), name
+            if peak > 135:
+                return True, (f"最大変化は{axis}軸で {peak} µT。磁石の魔法の目安（135 µT超）に届きました。"
+                              "実際の発動は本体の計測時刻と再生状態にもよります。")
+        previous = current if any(current) else None
+        measured = now
+        time.sleep(.08)
+    if not peak:
+        return False, "磁場が変化しません。本体の磁気センサーと磁石の動きを確認してください。"
+    return False, f"最大変化は{axis}軸で {peak} µT。135 µTを超えるように少し速く動かしてください。"
+
+
 def balance(stream):
     """Use the game's real thresholds, dwell times and deadline with read-only reports."""
     game = BalanceGame(time.monotonic())
@@ -241,6 +281,8 @@ def main(argv=None):
                        help="USBの状態照会を10回試して応答の欠落と待ち時間を調べます。")
     modes.add_argument("--light", action="store_const", const=light, dest="probe",
                        help="明るさゲームの遮光と復帰を会場の照明で練習します。")
+    modes.add_argument("--magnet", action="store_const", const=magnet, dest="probe",
+                       help="磁石の魔法に必要な磁場の変化量を練習します。")
     modes.add_argument("--touch", action="store_const", const=touch, dest="probe",
                        help="ロゴに触れたときと指を離したときの反応を確認します。")
     modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
