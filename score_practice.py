@@ -74,20 +74,37 @@ def matched_reference(reference, attempt):
     return ()
 
 
-def pitch_hint(reference, attempt):
+def pitch_miss(reference, attempt):
     """Ignore a constant transposition, then identify the largest pitch error."""
     if len(reference) != len(attempt) or len(reference) < 2:
-        return ""
+        return
     shifts = [sung.key - ref.key for ref, sung in zip(reference, attempt)]
     shift = typical_shift(shifts)
     errors = [s-shift for s in shifts]
     index = max(range(len(errors)), key=lambda i: abs(errors[i]))
-    error = errors[index]
-    if not error:
+    if errors[index]:
+        return index, errors[index]
+
+
+def pitch_hint(reference, attempt):
+    miss = pitch_miss(reference, attempt)
+    if not miss:
         return ""
+    index, error = miss
     direction = "高い" if error > 0 else "低い"
     distance = "半音" if abs(error) == 1 else f"{abs(error)}半音"
     return f"{index+1}音目が{distance}{direction}"
+
+
+def drill(reference, attempt):
+    """Loop just the problem note and its immediate neighbors, with a breath before each pass."""
+    miss = pitch_miss(reference, attempt)
+    if not miss:
+        return []
+    index, _ = miss
+    focus = slice(max(0, index-1), index+2)
+    pair = comparison(reference[focus], attempt[focus])
+    return [n._replace(start=n.start+PPQ, end=n.end+PPQ) for n in pair]
 
 
 def gap_hint(reference, attempt):
