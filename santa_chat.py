@@ -171,6 +171,7 @@ class Chat:
         self.answer_wait = 4
         self.gap_until = 0
         self.sensor_game = None
+        self.game_record = {}
         self.reaction_score = (0, 0.0, None)
         self._game_hint = ""
         self.rotation = Rotation()
@@ -445,6 +446,19 @@ class Chat:
             self.emit("game", (result, bool(result)))
         self.sensor_game = None
         self._game_hint = ""
+
+    def score_game(self, won):
+        game = self.sensor_game
+        if isinstance(game, TiltSelector) or (isinstance(game, ClapGame) and not self.frame.mic):
+            return
+        wins, plays = self.game_record.get(game.title, (0, 0))
+        self.game_record[game.title] = wins + int(won), plays + 1
+
+    def game_report(self):
+        if not self.game_record:
+            return "まだゲームの記録はありません。"
+        return "ゲームの記録（成功 / 挑戦）\n" + "\n".join(
+            f"{title}　{wins} / {plays}回" for title, (wins, plays) in self.game_record.items())
 
     def request(self, source):
         self.finish_game()
@@ -767,6 +781,7 @@ class Chat:
                 self.pending.clear()
                 self.stop_timer()
                 self.reaction_score = (0, 0.0, None)
+                self.game_record.clear()
                 self.last_timing = None
                 self.voice_counts = VoiceCounts()
                 self.emit("pending", 0)
@@ -800,6 +815,8 @@ class Chat:
                 self.emit("info", self.last_timing or "返事の処理時間はまだありません。")
             if key == "voice_counts":
                 self.emit("info", self.voice_counts.report())
+            if key == "game_record":
+                self.emit("info", self.game_report())
             if key == "reload_hearing":
                 if (not self.ready.is_set() or self.busy or self.manual_audio is not None
                         or self.waiting_audio is not None or self.phrases.active or self.pending):
@@ -1005,6 +1022,7 @@ class Chat:
     def play_sensor_game(self, now):
         game = self.sensor_game
         if now >= game.deadline:
+            self.score_game(False)
             self.finish_game(f"{game.title}\n時間切れ！")
             self.emit("info", f"時間切れ！ 「{game.title}」でまた遊んでね。")
             self.auto_at = max(self.auto_at, now + 3)
@@ -1015,6 +1033,7 @@ class Chat:
                 self.finish_game(game.success)
                 self.request(f"{game.choice.title}を歌って！")
                 return
+            self.score_game(True)
             if isinstance(game, ReactionGame):
                 elapsed = game.last_sample - game.cue_at
                 count, total, best = self.reaction_score
@@ -1025,6 +1044,7 @@ class Chat:
             self.request(f"{game.title}成功！ 歌って！")
             return
         if getattr(game, "failed", ""):
+            self.score_game(False)
             self.emit("info", game.failed)
             self.finish_game(game.failed)
             self.auto_at = max(self.auto_at, now + 3)
