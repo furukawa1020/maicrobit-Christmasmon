@@ -67,6 +67,8 @@ def pitch_reply(key):
 
 
 _METER = r"(?:([0-9]+)分の([0-9]+)|([0-9]+)(?:/([0-9]+))?)拍子"
+_NOTE_VALUE = (r"(付点)?(全|[0-9]{1,2}分)音符"
+               r"((?:の)?3連符(?:の)?(?:1音|1つ|ひとつ|一つ)(?:分)?)?")
 
 
 def duration_turn(key, pending=None):
@@ -81,15 +83,25 @@ def duration_turn(key, pending=None):
         return _duration(bpm, measures, *followup.groups()), None
     match = re.fullmatch(
         r"(?:(?:BPM|テンポ)([0-9]{1,4})|([0-9]{1,4})BPM)(?:で|の|なら)?"
-        rf"(?:1拍|4分音符|(?:{_METER}(?:で|を|の)?)?"
+        rf"(?:1拍|{_NOTE_VALUE}|(?:{_METER}(?:で|を|の)?)?"
         r"([0-9]{1,4})小節)(?:は|だと|演奏すると|弾くと|なら)?(?:何秒|なんびょう)(?:ですか|かな)?",
         key, re.I)
     if not match:
         return None, None
-    before, after, bottom, top, beats, unit, bars = match.groups()
+    before, after, dotted, value, triplet, bottom, top, beats, unit, bars = match.groups()
     bpm, measures = int(before or after), int(bars or 1)
     if not 1 <= bpm <= 999:
         return "テンポは1から999の間で教えてね！", None
+    if value:
+        divisor = 1 if value == "全" else int(value[:-1])
+        if divisor not in (1, 2, 4, 8, 16, 32, 64):
+            return "音符の長さを確かめてね。八分音符みたいに聞いてね！", None
+        seconds = Fraction(60 * 4, bpm * divisor)
+        if dotted:
+            seconds *= Fraction(3, 2)
+        if triplet:
+            seconds *= Fraction(2, 3)
+        return _seconds_reply(seconds), None
     if bars and measures and not (beats or top):
         return "何拍子かな？「4拍子」みたいに教えてね！", (bpm, measures)
     return _duration(bpm, measures, bottom, top, beats, unit), None
@@ -104,7 +116,10 @@ def _duration(bpm, measures, bottom, top, beats, unit):
     count, denominator = int(top or beats or 1), int(bottom or unit or 4)
     if not 1 <= count <= 32 or denominator not in (1, 2, 4, 8, 16, 32) or not measures:
         return "拍子と小節数をもう一度確かめてね！"
-    seconds = Fraction(60 * 4 * count * measures, bpm * denominator)
+    return _seconds_reply(Fraction(60 * 4 * count * measures, bpm * denominator))
+
+
+def _seconds_reply(seconds):
     approx = "" if (seconds * 1000).denominator == 1 else "約"
     value = f"{float(seconds):.3f}".rstrip("0").rstrip(".")
     return f"四分音符を一拍とすると、{approx}{value}秒なのだ！"
