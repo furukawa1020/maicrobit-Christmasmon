@@ -24,6 +24,10 @@ def countdown_request(text):
         return Countdown("status")
     if re.fullmatch(r"タイマーを?(?:止めて|キャンセル|取り消して|解除して)", key):
         return Countdown("cancel")
+    if re.fullmatch(r"タイマーを?一時停止(?:して)?", key):
+        return Countdown("pause")
+    if re.fullmatch(r"タイマーを?(?:再開(?:して)?|続けて)", key):
+        return Countdown("resume")
     match = re.fullmatch(r"(?:タイマーを?)?([0-9一二三四五六七八九十]+)(分|秒)"
                          r"(?:([0-9一二三四五六七八九十]+)秒)?(?:の?タイマー)?"
                          r"(?:を?(?:かけて|セットして|スタート|開始|にして))?", key)
