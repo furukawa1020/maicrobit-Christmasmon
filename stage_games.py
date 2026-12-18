@@ -88,6 +88,55 @@ class Delivery:
             self.phase = "done"
         return self.phase == "done"
 
+def body_clock_request(text):
+    return bool(re.fullmatch(r"(?:[三3]秒|体内時計)ゲーム(?:を?(?:始めて|やろう|開始))?",
+                             request_key(text)))
+
+
+class BodyClock:
+    title = "3秒ゲーム"
+    intro = "まず水平にしよう。本体を立てて3秒で戻すのだ！"
+    hide_remaining_time = True
+
+    def __init__(self, now):
+        self.deadline = now + 30
+        self.failed = self.success = ""
+        self.reset()
+
+    def reset(self):
+        self.hold = Hold()
+        self.ready = False
+        self.started = None
+        self.hint = self.intro
+
+    def sample(self, now, f):
+        if self.failed or self.success:
+            return bool(self.success)
+        if self.hold.last is not None and now - self.hold.last > .35:
+            self.reset()
+            self.hint = "測定が途切れたよ。水平からもう一度！"
+        vertical = (abs(f.z) <= 270 and 840 <= hypot(f.x, f.y, f.z) <= 1160)
+        value = "縦" if vertical else pose(f)
+        if not self.hold.stable(now, value, .22):
+            return False
+        if not self.ready:
+            if value == "水平":
+                self.ready = True
+                self.hint = "本体を立てた瞬間から数えてね。"
+        elif self.started is None:
+            if vertical:
+                self.started = self.hold.since
+                self.hint = "3秒だと思ったら水平に戻そう！"
+        elif value == "水平":
+            elapsed = self.hold.since - self.started
+            error = round(elapsed - 3, 6)
+            result = f"記録 {elapsed:.2f}秒　ずれ {error:+.2f}秒。"
+            if abs(error) <= .35:
+                self.success = result + "体内時計が正確なのだ！"
+            else:
+                self.failed = result + ("少し早かったね！" if error < 0 else "少し遅かったね！")
+        return bool(self.success)
+
 class Directions:
     title = "方向記憶ゲーム"
     intro = "矢印を3つ覚えよう。↑はUSB端子の方だよ。"

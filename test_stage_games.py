@@ -44,6 +44,30 @@ class GestureTests(unittest.TestCase):
         g.sample(2, frame(light=10))
         self.assertEqual(g.phase, "start")
 
+    def test_body_clock_measures_pose_onsets_and_hides_countdown(self):
+        factory, matches = SENSOR_GAMES["body_clock"]
+        self.assertTrue(matches("サンタもん、３秒ゲーム！"))
+        self.assertTrue(matches("三秒ゲームを始めて"))
+        self.assertFalse(matches("3秒ゲームをやめよう"))
+        for duration, success in ((2.5, False), (2.65, True), (3.0, True), (3.35, True), (4, False)):
+            game = factory(0)
+            self.hold(game, 0, frame())
+            vertical = frame(0, 1000, 0)
+            for i in range(round(duration * 20)):
+                game.sample(.6 + i * .05, vertical)
+            self.assertEqual(self.hold(game, .6 + duration, frame()), success)
+            self.assertIn(f"{duration:.2f}秒", game.success or game.failed)
+            self.assertTrue(game.hide_remaining_time)
+
+    def test_body_clock_does_not_measure_a_gap(self):
+        game = SENSOR_GAMES["body_clock"][0](0)
+        self.hold(game, 0, frame())
+        self.hold(game, .6, frame(1000, 0, 0))
+        self.assertIsNotNone(game.started)
+        self.assertFalse(self.hold(game, 3.6, frame()))
+        self.assertEqual(game.failed, "")
+        self.assertIsNone(game.started)
+
     def test_remember_directions(self):
         factory, matches = SENSOR_GAMES["directions"]
         self.assertTrue(matches("サンタもん、方向記憶ゲームを始めて"))

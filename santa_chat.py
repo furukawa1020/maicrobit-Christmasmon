@@ -24,6 +24,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from stage_games import BodyClock, body_clock_request
 from stage_games import Delivery, delivery_request
 from stage_games import Directions, directions_request
 from play_requests import AutoSelection, auto_selection
@@ -40,6 +41,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    "body_clock": (BodyClock, body_clock_request),
     "delivery": (Delivery, delivery_request),
     "directions": (Directions, directions_request),
     "tilt_selector": (TiltSelector, tilt_request),
@@ -1068,7 +1070,9 @@ class Chat:
             self.finish_game(game.failed)
             self.auto_at = max(self.auto_at, now + 3)
             return
-        title = f"{game.title}　あと{ceil(game.deadline - now)}秒"
+        title = game.title
+        if not getattr(game, "hide_remaining_time", False):
+            title += f"　あと{ceil(game.deadline - now)}秒"
         detail = game.hint + "　Escで終了"
         if self.status != title or self._game_hint != detail:
             self._game_hint = detail
