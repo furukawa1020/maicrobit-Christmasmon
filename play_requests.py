@@ -28,6 +28,14 @@ def countdown_request(text):
         return Countdown("pause")
     if re.fullmatch(r"タイマーを?(?:再開(?:して)?|続けて)", key):
         return Countdown("resume")
+    adjust = re.fullmatch(r"タイマーを?([0-9一二三四五六七八九十]+)(分|秒)(?:だけ)?"
+                          r"(延長|短縮|長く|短く)して(?:ください|ね)?", key)
+    if adjust:
+        units = short_number(adjust[1]) or 0
+        seconds = units * (60 if adjust[2] == "分" else 1)
+        if not 1 <= seconds <= 3600:
+            return Countdown("invalid")
+        return Countdown("adjust", seconds if adjust[3] in ("延長", "長く") else -seconds)
     match = re.fullmatch(r"(?:タイマーを?)?([0-9一二三四五六七八九十]+)(分|秒)"
                          r"(?:([0-9一二三四五六七八九十]+)秒)?(?:の?タイマー)?"
                          r"(?:を?(?:かけて|セットして|スタート|開始|にして))?", key)

@@ -140,6 +140,27 @@ class StageTests(unittest.TestCase):
         self.assertIsNone(c.timer_paused)
         self.assertEqual(c.timer_end, 178)
 
+    def test_adjust_running_or_paused_but_not_expired(self):
+        from play_requests import countdown_request
+        c = self.chat
+        self.assertIsNone(countdown_request("タイマーを30秒延長しないで"))
+        self.process("タイマーを30秒延長して")
+        self.assertIsNone(c.timer_end)
+        self.process("1分のタイマー")
+        self.clock.return_value = 101.1
+        self.process("タイマーを三十秒延長して")
+        self.assertEqual(c.timer_end, 190)
+        self.process("タイマーを一時停止")
+        self.process("タイマーを1分短くして")
+        self.assertAlmostEqual(c.timer_paused, 28.9)
+        self.process("タイマーを30秒短縮して")
+        self.process("タイマーを60分長くして")
+        self.assertEqual(c.timer_left, 29)
+        self.process("タイマーを再開")
+        self.clock.return_value = 160
+        self.process("タイマーを10秒延長して")
+        self.assertIsNone(c.timer_end)
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1
