@@ -101,6 +101,25 @@ class StageTests(unittest.TestCase):
         self.process("返事の待ち時間を元に戻して")
         self.assertEqual(c.answer_wait, 4)
 
+    def test_custom_frequency_preserves_rotation_and_enable_switch(self):
+        from chatter import SONGS
+        c = self.chat
+        self.do("auto", False)
+        self.process("独り言二回ごとに歌って")
+        self.process("独り言11回ごとに歌って")
+        self.assertFalse(c.auto)
+        self.assertEqual(c.rotation.frequency, 2)
+        draw = c.rotation.next_clip
+        self.assertNotIn(draw(), SONGS)
+        self.assertNotIn(draw("独り言"), SONGS)
+        self.assertEqual(draw("歌"), 14)
+        self.assertNotIn(draw(), SONGS)
+        self.assertEqual(draw(), 5)
+        self.assertEqual([draw() in SONGS for _ in range(3)], [False, False, True])
+        self.process("歌う頻度を元に戻して")
+        self.assertEqual(c.rotation.frequency, 0)
+        self.assertIn(c.rotation.until_song, (2, 3))
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1

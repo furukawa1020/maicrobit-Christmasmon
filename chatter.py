@@ -64,7 +64,12 @@ class Rotation:
         self.remaining = []
         self.previous = None
         self.until_song = 2
+        self.frequency = 0
         self.song = 14
+
+    def set_frequency(self, count):
+        self.frequency = count
+        self.until_song = count or random.choice((2, 3))
 
     def _refill(self):
         # Reserve distinct slots after statements so the listener gets a turn,
@@ -89,7 +94,7 @@ class Rotation:
     def next_clip(self, mode="両方"):
         if mode == "歌" or (mode == "両方" and not self.until_song):
             if mode == "両方":
-                self.until_song = random.choice((2, 3))
+                self.until_song = self.frequency or random.choice((2, 3))
             clip, self.song = self.song, 5 if self.song == 14 else 14
             return clip
         if not self.remaining:
