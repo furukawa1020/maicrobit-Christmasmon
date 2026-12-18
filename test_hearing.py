@@ -233,6 +233,22 @@ class HearingTests(unittest.TestCase):
                 hum[2392:2408] = 30000
                 self.assertIsNone(_prepare(encode(hum)))
 
+    def test_mains_second_harmonic_needs_a_stationary_fundamental(self):
+        from hearing import _remove_hum
+        for hz in (50, 60):
+            phase = np.arange(11520) * 2 * np.pi * hz / 8000
+            second = 820 * np.sin(2 * phase + .1)
+            alone = second.copy()
+            _remove_hum(alone)
+            np.testing.assert_array_equal(second, alone)
+            noise = 1600 * np.sin(phase) + second
+            voice = np.zeros_like(phase)
+            voice[4000:6400] = 320 * np.sin(2 * np.pi * 220 * np.arange(2400) / 8000)
+            clean = _prepare(encode(voice))
+            mixed = _prepare(encode(noise + voice))
+            self.assertGreater(np.corrcoef(clean, mixed)[0, 1], .95)
+            self.assertIsNone(_prepare(encode(noise)))
+
     def test_short_vowel_passes_but_not_a_tap_or_burst_of_noise(self):
         audio = np.zeros(16000)
         for duration in (640, 800):

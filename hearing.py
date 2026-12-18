@@ -118,16 +118,26 @@ def _remove_hum(x):
     power = np.median(np.var(blocks, axis=1))
     if power < 40 ** 2:
         return
-    bins = np.fft.rfft(blocks, axis=1)[:, 5:7] / 800
-    for index, column in enumerate(bins.T, start=5):
+    bins = np.fft.rfft(blocks, axis=1)[:, :13] / 800
+
+    def stable(index, minimum):
+        column = bins[:, index]
         tone = np.median(column.real) + 1j * np.median(column.imag)
         # Require substantial energy and a common phase across the capture.
-        if (2 * abs(tone) ** 2 < power * .45 or
+        if (2 * abs(tone) ** 2 < power * minimum or
                 np.count_nonzero(abs(column - tone) <= .15 * abs(tone)) * 3 < 2 * count):
-            continue
-        cycle = 2 * (tone * np.exp(2j * np.pi * index * np.arange(800) / 800)).real
-        blocks -= cycle
-        x[count * 800:] -= cycle[:len(x) % 800]
+            return None
+        return 2 * (tone * np.exp(2j * np.pi * index * np.arange(800) / 800)).real
+
+    for index in (5, 6):
+        fundamental = stable(index, .45)
+        if fundamental is not None:
+            # 100/120 Hz may itself be a voice. Only remove this component
+            # alongside its dominant, phase-stable mains fundamental.
+            harmonic = stable(2 * index, .025)
+            cycle = fundamental if harmonic is None else fundamental + harmonic
+            blocks -= cycle
+            x[count * 800:] -= cycle[:len(x) % 800]
 
 
 def _prepare(audio):
