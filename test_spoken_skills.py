@@ -128,3 +128,16 @@ class SpokenSkillTests(unittest.TestCase):
         self.bot._request.return_value = {"message": {"content": "相談なのだ。"}}
         for word in ("タイマーを３分にして", "今から後は何時", "半後は何時"):
             self.assertEqual("相談なのだ。", self.ask(word))
+
+    def test_spoken_tempo_and_bar_counts_share_kanji_number_rules(self):
+        self.assertIn("何拍子", self.ask("テンポ百二十で十六小節は何秒？"))
+        self.assertIn("24秒", self.ask("四分の三拍子です"))
+        self.assertIn("12秒", self.ask("テンポ百二十で十六分の三拍子を三十二小節弾くと何秒"))
+        self.assertIn("2000秒", self.ask("百二十BPMで四拍子の千小節だと何秒"))
+        self.assertIn("テンポ", self.ask("テンポ千で一拍は何秒"))
+        self.assertIn("0.5秒", self.ask("BPM一二〇で一拍は何秒"))
+        self.bot._request.side_effect = None
+        self.bot._request.return_value = {"message": {"content": "相談なのだ。"}}
+        invalid = "テンポ十百で一拍は何秒"
+        self.assertEqual(self.ask(invalid), "相談なのだ。")
+        self.assertEqual(self.bot._turns[-1][0], invalid)
