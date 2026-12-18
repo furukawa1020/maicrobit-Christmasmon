@@ -25,6 +25,7 @@ from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
 from play_requests import AutoSelection, auto_selection
+from play_requests import SongFrequency, song_frequency
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
 from play_requests import AnswerWindow, answer_window
@@ -334,7 +335,8 @@ class Chat:
                         text = source
                     control = (countdown_request(text) or speed_request(text) or answer_window(text)
                                or speech_pause_request(text)
-                               or auto_count_request(text) or auto_selection(text) or tune_request(text))
+                               or auto_count_request(text) or auto_selection(text)
+                               or song_frequency(text) or tune_request(text))
                     # A recognized command can bypass both reply() and
                     # remember(). Silence and cancelled recordings do not.
                     handled_elsewhere = True
@@ -544,6 +546,15 @@ class Chat:
             self.auto = True
             self.emit("auto", True)
             self.emit("info", self.chatter_status())
+            return
+        if isinstance(song, SongFrequency):
+            self.resume()
+            if song.count < 0:
+                self.emit("info", "独り言1〜10回ごとに指定してね。")
+            else:
+                self.rotation.set_frequency(song.count)
+                gap = str(song.count) if song.count else "2〜3"
+                self.emit("info", f"自動再生が両方のとき、独り言{gap}回ごとに歌います。")
             return
         if isinstance(song, AutoSelection):
             self.resume()

@@ -95,6 +95,21 @@ def auto_count_request(text):
 
 
 @dataclass(frozen=True)
+class SongFrequency:
+    count: int
+
+
+def song_frequency(text):
+    key = request_key(text)
+    if re.fullmatch(r"(?:自動で)?歌う頻度を?元に戻して", key):
+        return SongFrequency(0)
+    match = re.fullmatch(r"独り言([0-9一二三四五六七八九十]+)回(?:おき|ごと)に歌って(?:ね|ください)?", key)
+    if match:
+        n = short_number(match[1]) or 0
+        return SongFrequency(n if 1 <= n <= 10 else -1)
+
+
+@dataclass(frozen=True)
 class AutoSelection:
     mode: str
 
