@@ -797,6 +797,22 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(menu.entrycget("20ms 長く", "state"), "disabled")
         self.assertEqual(view.arrangement()[0].end, 40)
 
+    def test_crop_rebases_selection_and_preserves_rests_and_undo(self):
+        song = [(0, 2, 60), (7, 6, 62), (19, 7, 64), (30, 5, 65)]
+        self.finish_song(song)
+        self.click_note(2)
+        self.click_note(1, extend=True)
+        view = self.view
+        label = "選択区間だけを残して先頭へ"
+        view.edit_menu.menu.invoke(label)
+        self.assertEqual(view.displayed_notes(), ((0, 6, 62), (12, 7, 64)))
+        self.assertEqual(view.selection(), (0, 1))
+        self.assertEqual(view.edit_menu.menu.entrycget(label, "state"), "disabled")
+        view.restore(False)
+        self.assertEqual(view.displayed_notes(), tuple(song))
+        self.assertEqual(view.selection(), (1, 2))
+        self.assertTrue(self.commands.empty())
+
     def test_duplicate_can_be_edited_and_exported_independently(self):
         self.finish_song([(0, 3, 60), (5, 8, 64)])
         self.click_note(0)

@@ -72,6 +72,13 @@ def remove_phrase(notes, first, last):
     return notes[:first] + tail, (None, None)
 
 
+def crop(notes, first, last):
+    offset = notes[first][0]
+    kept = tuple((a-offset, d, key) for a, d, key in notes[first:last+1])
+    if kept != notes:
+        return kept, (0, last-first)
+
+
 def move(notes, first, last, delta):
     left = sum(notes[first-1][:2]) if first else 0
     right = notes[last+1][0] if last+1 < len(notes) else FRAMES
@@ -287,6 +294,7 @@ class EditMenu(tk.Menubutton):
             ("つないで一音にする", "", merge_notes),
             ("休符にする", "Delete", make_rest),
             ("削除して後ろを詰める", "", remove_phrase),
+            ("選択区間だけを残して先頭へ", "", crop),
             ("選択区間を直後に複製", "", duplicate),
         )
         self.phrase = tk.Menu(self.menu, tearoff=False)
