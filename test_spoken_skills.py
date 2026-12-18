@@ -50,3 +50,28 @@ class SpokenSkillTests(unittest.TestCase):
         self.ask("明るさの直近のメモを消して")
         self.assertIn("直近4回の母標準偏差は0", self.ask("明るさの標準偏差を教えて"))
         self.assertIn("1.5度", self.ask("温度のばらつき"))
+
+    def test_shakes_choose_only_after_arming_for_the_current_scene(self):
+        opening = self.ask("クリスマスの物語")
+        self.assertIn("一番か二番", self.ask("振って選ぶ"))
+        self.assertIn("1回", self.ask("振って選ぶ", "振られた回数は5回。"))
+        self.assertIn("まだ", self.ask("決めて", "振られた回数は5回。"))
+        self.assertIn("森の奥", self.ask("決めて", "振られた回数は6回。"))
+        self.assertIsNone(self.bot._story.reply("決めて", "振られた回数は7回。"))
+        self.ask("振って選ぶ", "振られた回数は6回。")
+        self.assertIn("ハモった", self.ask("決めて", "振られた回数は8回。"))
+        self.ask("物語を一つ戻して")
+        self.ask("振って選ぶ", "振られた回数は8回。")
+        self.assertEqual(opening, self.ask("物語を一つ戻して"))
+        self.assertIsNone(self.bot._story.reply("決めて", "振られた回数は9回。"))
+        self.ask("振って選ぶ", "振られた回数は0回。")
+        self.assertIn("屋根の先", self.ask("屋根"))
+        self.assertIsNone(self.bot._story.reply("決めて", "振られた回数は1回。"))
+
+    def test_missing_wrapped_or_excess_shakes_do_not_choose_a_path(self):
+        opening = self.ask("選べる物語")
+        for start, end in [(255, 0), (1, 4), (5, None)]:
+            self.ask("振って選ぶ", f"振られた回数は{start}回。")
+            self.ask("決めて", f"振られた回数は{end}回。")
+            self.assertEqual(opening, self.ask("お話の続き"))
+            self.assertIsNone(self.bot._story.reply("決めて", "振られた回数は2回。"))

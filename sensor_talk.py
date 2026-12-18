@@ -223,6 +223,11 @@ def light_level(context):
     return value if value is not None and 0 <= value <= 255 else None
 
 
+def shake_count(context):
+    value = _BY_NAME["振られた回数"].read(context)
+    return value if value is not None and 0 <= value <= 255 else None
+
+
 def light_percent_reply(key, context):
     match = re.fullmatch(
         r"(?:明るさ|あかるさ)(?:は|が)?(?:最大の)?(?:何(?:%|パーセント)|"
