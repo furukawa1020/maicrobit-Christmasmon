@@ -12,7 +12,7 @@ from time import monotonic
 from music_answers import duration_turn, pitch_reply
 from spoken_input import tidy_call
 from word_game import WordChain
-from santa_skills import (ChristmasStory, minutes_until, nickname_reply, quip_reply,
+from santa_skills import (ChristmasStory, enough_presents, minutes_until, nickname_reply, quip_reply,
                           sharing, wish_reply)
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          range_reply, sample_reply, sensor_numbers, target_reply, threshold_reply)
@@ -510,6 +510,7 @@ class Brain:
                   or pitch_reply(key)
                   or duration
                   or minutes_until(key)
+                  or enough_presents(key)
                   or (share and share.reply())
                   or sample_reply(key, context, self._samples)
                   or change_reply(key, context, self._baselines)

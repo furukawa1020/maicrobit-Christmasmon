@@ -103,3 +103,13 @@ class SpokenSkillTests(unittest.TestCase):
         self.assertIn("ベル", self.ask("プレゼントリストの２番を外してね"))
         self.assertIn("そり", self.ask("プレゼントリストの一番を削除してください"))
         self.assertIn("空っぽ", self.ask("プレゼントリストは？"))
+
+    def test_count_presents_needed_and_compare_to_available_stock(self):
+        self.assertIn("12枚必要だよ。あと2枚", self.ask("クッキーが10枚で4人に3枚ずつ足りる？"))
+        self.assertIn("ぴったり", self.ask("八つの飴を四人に二個ずつ配って足りるかな"))
+        self.assertIn("3袋余る", self.ask("お菓子が九袋あるけど3人に一人2袋ずつ足りますか"))
+        self.assertIn("同じ単位", self.ask("プレゼント3箱で4人に3個ずつ足りる"))
+        self.assertIn("同じ単位", self.ask("飴3個で4人に3個ずつ何枚足りない"))
+        self.assertIn("1以上", self.ask("10個で0人に4個ずつ足りる"))
+        self.assertIn("1以上", self.ask("10個で1人に0個ずつ足りる"))
+        self.assertIn("ひとり3枚", self.ask("クッキーを10枚3人で分けたら"))
