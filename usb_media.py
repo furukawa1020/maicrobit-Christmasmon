@@ -26,7 +26,7 @@ def _interval(total, rate, start, duration):
     return first, count
 
 
-def prepare_wav(path, *, start=0, duration=None):
+def prepare_wav(path, *, start=0, duration=None, channel="mix"):
     """Convert common PCM16 exports to the chat speaker format without removing rests."""
     import numpy as np
     from scipy.io import wavfile
@@ -48,7 +48,13 @@ def prepare_wav(path, *, start=0, duration=None):
                 raise ValueError("WAVの音声データが不足しています。")
     except (EOFError, wave.Error, RuntimeError) as exc:
         raise ValueError("PCM形式のWAVを読み取れません。") from exc
-    mono = np.frombuffer(raw, "<i2").reshape(-1, channels).mean(axis=1)
+    samples = np.frombuffer(raw, "<i2").reshape(-1, channels)
+    if channel == "mix":
+        mono = samples.mean(axis=1)
+    elif channels == 2 and channel in ("left", "right"):
+        mono = samples[:, 0 if channel == "left" else 1].astype(float)
+    else:
+        raise ValueError("左右を選ぶ場合はステレオWAVと left または right を指定してください。")
     divisor = gcd(rate, 24000)
     converted = resample_poly(mono, 24000 // divisor, rate // divisor)
     if not np.any(np.abs(converted) >= 1):
@@ -61,9 +67,9 @@ def prepare_wav(path, *, start=0, duration=None):
     return pcm
 
 
-def check_wav(path, *, start=0, duration=None):
+def check_wav(path, *, start=0, duration=None, channel="mix"):
     """Run the same conversion as playback, with no port discovery or device I/O."""
-    pcm = prepare_wav(path, start=start, duration=duration)
+    pcm = prepare_wav(path, start=start, duration=duration, channel=channel)
     return (f"USB再生用に変換しました。転送量 {len(pcm) // 1024}/{VOICE_BLOCKS} ブロック、"
             f"本体での再生時間は約 {len(pcm) / 7812.5:.2f} 秒です（末尾の余白を含みます）。")
 
@@ -82,8 +88,8 @@ def ready(board):
                     "本体の再生や聞き取りが終わってから試してください。")
 
 
-def play_file(port, path, *, start=0, duration=None):
-    pcm = prepare_wav(path, start=start, duration=duration)
+def play_file(port, path, *, start=0, duration=None, channel="mix"):
+    pcm = prepare_wav(path, start=start, duration=duration, channel=channel)
     with closing(Board(port)) as board:
         previous = ready(board)
         board.send_voice(pcm)

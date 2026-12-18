@@ -47,6 +47,21 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(np.argmax(abs(np.fft.rfft(samples))), 440)
         self.board.close.assert_called_once()
 
+    def test_select_either_channel_of_cancelled_stereo(self):
+        tone = (np.sin(2*np.pi*440*np.arange(16000)/16000)*14000).astype(np.int16)
+        wavfile.write(self.file, 16000, np.column_stack((tone, -tone)))
+        self.assertEqual(self.command("--check-wav", str(self.file)), 1)
+        self.assertEqual(self.command("--check-wav", str(self.file), "--channel", "left"), 0)
+        self.device.assert_not_called()
+        self.board.read.side_effect = [frame(), frame(done=1)]
+        self.assertEqual(self.command("--play", str(self.file), "--channel", "right"), 0)
+        pcm = self.board.send_voice.call_args.args[0]
+        wavfile.write(self.file, 16000, -tone)
+        self.assertEqual(pcm, usb_media.prepare_wav(self.file))
+        self.assertEqual(self.command("--check-wav", str(self.file), "--channel", "left"), 1)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.command("--mic", "--channel", "mix")
+
     def test_invalid_silent_or_overlong_input_does_not_open_board(self):
         for data in [np.zeros(48000, np.int16), np.zeros(48000*13, np.int16), np.zeros(40, np.uint8)]:
             wavfile.write(self.file, 48000, data)
