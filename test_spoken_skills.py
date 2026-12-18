@@ -88,3 +88,18 @@ class SpokenSkillTests(unittest.TestCase):
         self.assertIn("ぱんだ", self.ask("喇叭"))
         self.assertIn("ぼくの勝ち", self.ask("大根"))
         self.assertIsNone(self.bot._word_chain.reply("卵"))
+
+    def test_wishes_removed_only_on_explicit_valid_number_request(self):
+        for item in ("そり", "靴下", "ベル"):
+            self.ask(f"欲しいものリストに{item}を追加して")
+        for n in (0, 4):
+            self.assertIn("まだ何も", self.ask(f"プレゼントリストの{n}番を削除して"))
+        self.bot._request.side_effect = None
+        self.bot._request.return_value = {"message": {"content": "相談なのだ。"}}
+        for phrase in ("二番目を消して", "プレゼントリストの2番を消さないで", "プレゼントリストの2番を外してもいい"):
+            self.assertEqual(self.ask(phrase), "相談なのだ。")
+        self.assertIn("2番目の靴下", self.ask("欲しいものリストの二番目を消して"))
+        self.assertIn("そり、ベル", self.ask("プレゼントリストは？"))
+        self.assertIn("ベル", self.ask("プレゼントリストの２番を外してね"))
+        self.assertIn("そり", self.ask("プレゼントリストの一番を削除してください"))
+        self.assertIn("空っぽ", self.ask("プレゼントリストは？"))
