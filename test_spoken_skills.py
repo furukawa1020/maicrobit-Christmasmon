@@ -1,7 +1,8 @@
 """会話に入った時点の状態を使い、機器やモデルなしでやりとりを確かめる。"""
 
+from datetime import datetime
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from brain import Brain
 
@@ -113,3 +114,17 @@ class SpokenSkillTests(unittest.TestCase):
         self.assertIn("1以上", self.ask("10個で0人に4個ずつ足りる"))
         self.assertIn("1以上", self.ask("10個で1人に0個ずつ足りる"))
         self.assertIn("ひとり3枚", self.ask("クッキーを10枚3人で分けたら"))
+
+    @patch("santa_skills.datetime")
+    def test_time_after_counts_whole_days_and_minutes_without_starting_a_timer(self, clock):
+        clock.now.return_value = datetime(2026, 12, 31, 22, 40)
+        self.assertIn("明日の0時ちょうど", self.ask("今から一時間二十分後は何時？"))
+        self.assertIn("明日の0時10分", self.ask("１時間半後って何時"))
+        self.assertEqual("23時10分なのだ！", self.ask("三十分後は何時ですか"))
+        self.assertIn("あさっての0時40分", self.ask("26時間後は何時何分"))
+        self.assertIn("3日後の22時40分", self.ask("72時間後は何時"))
+        self.assertIn("あと20分", self.ask("23時まであと何分"))
+        self.bot._request.side_effect = None
+        self.bot._request.return_value = {"message": {"content": "相談なのだ。"}}
+        for word in ("タイマーを３分にして", "今から後は何時", "半後は何時"):
+            self.assertEqual("相談なのだ。", self.ask(word))

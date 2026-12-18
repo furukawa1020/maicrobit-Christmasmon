@@ -263,6 +263,25 @@ def nickname_reply(key, nickname):
     return f"わかったのだ。これからは{name}って呼ぶね！", name
 
 
+def time_after(key):
+    match = re.fullmatch(
+        rf"(?:(?:今|いま)から)?(?:({_NUMBER})時間)?(?:(半)|({_NUMBER})分)?"
+        r"(?:後|あと)(?:は|って)?(?:何時|なんじ)(?:何分)?(?:ですか|かな|になる)?", key)
+    if not match:
+        return None
+    hours, half, minutes = match.groups()
+    if not hours and not minutes:
+        return None
+    now = datetime.now()
+    total = (now.hour + _count(hours or "0")) * 60 + now.minute
+    total += 30 if half else _count(minutes or "0")
+    days, clock = divmod(total, 24 * 60)
+    hour, minute = divmod(clock, 60)
+    day = ("", "明日の", "あさっての")[days] if days < 3 else f"{days}日後の"
+    minutes_text = f"{minute}分" if minute else "ちょうど"
+    return f"{day}{hour}時{minutes_text}なのだ！"
+
+
 def minutes_until(key):
     match = re.fullmatch(
         rf"(?:(今日|明日)の?)?(午前|午後)?({_NUMBER})"
