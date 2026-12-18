@@ -10,6 +10,14 @@ from score_practice import PracticeHistory, overlay, pitch_hint, pitch_match, rh
 
 
 class FileTests(unittest.TestCase):
+    def test_cues_carry_minutes_and_share_rounded_boundaries(self):
+        from score import subtitle_file
+
+        data = subtitle_file([Note(89996, 90001, 60, 0), Note(90001, 90020, 62, 1)], speed=150)
+        self.assertEqual(data.count(b"00:01:00,001"), 2)
+        self.assertIn(b"00:00:59,997", data)
+        self.assertEqual(subtitle_file([]), b"")
+
     def test_csv_orders_voices_and_scales_shared_boundaries(self):
         notes = [Note(120, 300, 48, -1, 2), Note(121, 300, 61, 0, 1),
                  Note(120, 121, 61, 0), Note(121, 125, 63, 1)]

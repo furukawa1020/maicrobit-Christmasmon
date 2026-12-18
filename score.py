@@ -242,6 +242,24 @@ def csv_file(notes, speed=100):
     return output.getvalue().encode("utf-8-sig")
 
 
+def subtitle_file(notes, speed=100):
+    """Render one SRT cue per melody note, leaving rests uncaptioned."""
+    micros = tempo(speed)
+
+    def stamp(tick):
+        total_ms = round(tick * micros / (PPQ * 1000))
+        seconds, millis = divmod(total_ms, 1000)
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours:02}:{minutes:02}:{seconds:02},{millis:03}"
+
+    cues = []
+    for note in sorted(n for n in notes if n.channel == 0):
+        timing = f"{stamp(note.start)} --> {stamp(note.end)}"
+        cues.append(f"{len(cues)+1}\r\n{timing}\r\n{name(note.key)}\r\n\r\n")
+    return "".join(cues).encode("utf-8")
+
+
 def _track(prefix, notes=()):
     track = bytearray(prefix)
     previous = 0
