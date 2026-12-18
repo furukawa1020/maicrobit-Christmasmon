@@ -28,6 +28,11 @@ def _interval(total, rate, start, duration):
 
 def prepare_wav(path, *, start=0, duration=None, channel="mix"):
     """Convert common PCM16 exports to the chat speaker format without removing rests."""
+    pcm, _ = _convert_wav(path, start, duration, channel)
+    return pcm
+
+
+def _convert_wav(path, start, duration, channel):
     import numpy as np
     from scipy.io import wavfile
     from scipy.signal import resample_poly
@@ -55,6 +60,8 @@ def prepare_wav(path, *, start=0, duration=None, channel="mix"):
         mono = samples[:, 0 if channel == "left" else 1].astype(float)
     else:
         raise ValueError("左右を選ぶ場合はステレオWAVと left または right を指定してください。")
+    if np.ptp(mono) == 0:
+        raise ValueError("モノラルにすると無音または一定値です。別の区間かチャンネルを選んでください。")
     divisor = gcd(rate, 24000)
     converted = resample_poly(mono, 24000 // divisor, rate // divisor)
     if not np.any(np.abs(converted) >= 1):
@@ -64,7 +71,13 @@ def prepare_wav(path, *, start=0, duration=None, channel="mix"):
     pcm = convert_voice(data.getvalue())
     if not pcm:
         raise ValueError("WAVが本体の再生上限を超えます。")
-    return pcm
+    # Exclude the PWM ramps and zero padding. Conversion to 7812.5 Hz
+    # rounds the sample count up; the input already fits without trimming.
+    count = (converted.size * 125 + 383) // 384
+    signal = np.frombuffer(pcm, np.uint8, count=count, offset=RAMP_SAMPLES)
+    if np.ptp(signal) == 0:
+        raise ValueError("本体用に変換すると無音です。音源の音量や周波数を確認してください。")
+    return pcm, signal
 
 
 def check_wav(path, *, start=0, duration=None, channel="mix"):
