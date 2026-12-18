@@ -125,6 +125,18 @@ def staccato(notes, first, last):
         return notes[:first] + short + notes[last+1:], (first, last)
 
 
+def passing_tones(notes, first, last):
+    filled = [notes[first]]
+    for start, length, key in notes[first+1:last+1]:
+        a, d, previous = filled[-1]
+        gap = start - (a+d)
+        if 4 <= gap <= 15 and abs(key-previous) >= 3:
+            filled.append((a+d, gap, (previous+key)//2))
+        filled.append((start, length, key))
+    if len(filled) > last-first+1:
+        return notes[:first] + tuple(filled) + notes[last+1:], (first, first+len(filled)-1)
+
+
 def invert(notes, first, last):
     axis = notes[first][2]
     selected = notes[first:last+1]
@@ -311,6 +323,7 @@ class EditMenu(tk.Menubutton):
             ("レガート（次の音まで伸ばす）", "", legato),
             ("スタッカート（半分の長さ）", "", staccato),
             ("反行（最初の音を軸に上下反転）", "", invert),
+            ("音が跳ぶ所の短い休符に経過音を入れる", "", passing_tones),
             ("倍速（区間を短く）", "", double_speed),
             ("半速（区間を長く）", "", half_speed),
         )
