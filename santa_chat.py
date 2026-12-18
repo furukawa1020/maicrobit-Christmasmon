@@ -158,6 +158,7 @@ class Chat:
         self.can_hear = False
         self.manual_only = False
         self.review_audio = False
+        self.review_pending = False
         self.require_name = False
         self.voice_counts = VoiceCounts()
         self.auto = True
@@ -210,6 +211,8 @@ class Chat:
             return "本体のUSB接続を待っています。"
         if self.sensor_game:
             return "ゲームが終わるまで待っています。"
+        if self.review_pending:
+            return "音声の送信前確認を待っています。"
         if self.tune_pending or f.tune:
             return "鼻歌モードが終わるまで待っています。"
         if self.busy or self.pending:
@@ -321,6 +324,7 @@ class Chat:
                         recognized = time.perf_counter()
                         self.emit("transcript", text)
                         if self.review_audio:
+                            self.review_pending = True
                             self.emit("review", text)
                             continue
                         self.emit("user", text)
@@ -644,6 +648,9 @@ class Chat:
             self.emit("info", "音声認識を取り消しました。結果は使いません。")
             return
         if self.manual_audio is None and self.waiting_audio is None:
+            if self.review_pending:
+                self.review_pending = False
+                self.emit("info", "確認を終えました。下書きはそのままです。")
             return
         self.end_listen()
         self.waiting_audio = None
@@ -707,6 +714,7 @@ class Chat:
                 self.stop.set()
                 return
             if key == "clear":
+                self.review_pending = False
                 self.turn += 1
                 self.recognizing_turn = None
                 self.last_spoken = None
@@ -757,6 +765,8 @@ class Chat:
                     self.jobs.put((self.turn, RELOAD_HEARING, "", None))
             if key == "toggle_review":
                 self.review_audio = not self.review_audio
+                if not self.review_audio:
+                    self.review_pending = False
                 self.emit("info", "音声の確認がONです。内容を確認してEnterで送信してね。"
                           if self.review_audio else "音声の確認はOFFです。聞き取り後にそのまま答えます。")
             if key == "toggle_manual":
@@ -795,6 +805,7 @@ class Chat:
                 self.board.io.write(b"U" if value else b"M")
                 self.phrases.reset()
             if key == "text" and value.strip():
+                self.review_pending = False
                 self.pending.append(value.strip()[:220])
                 self.emit("user", self.pending[-1])
                 self.emit("pending", len(self.pending))
@@ -929,7 +940,8 @@ class Chat:
             # Let the game consume the level meter without giving the same
             # claps to speech recognition as an utterance.
             return
-        if (self.manual_only or not self.ready.is_set() or not self.can_hear or self.waiting_audio is not None
+        if (self.review_pending or self.manual_only or not self.ready.is_set()
+                or not self.can_hear or self.waiting_audio is not None
                 or now < self.auto_listen_after):
             return
         try:
@@ -1053,6 +1065,8 @@ class Chat:
             detail = f"残り{left}秒　話し終わったらF8かボタンで送信。Escで取り消せます。"
             if self.holding:
                 detail = f"残り{left}秒　F8を離すと送信します。Escで取り消せます。"
+        elif self.review_pending:
+            title, detail = "音声入力の確認中", "Enterで送信、Escで下書きを残して聞き取りに戻ります。"
         elif self.phrases.words:
             self.retry_until = 0
             title, detail = "聞いているのだ", "話し終わったら、ひと呼吸おいてね。"
