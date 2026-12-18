@@ -36,11 +36,15 @@ def wish_reply(key, wishes):
         return f"入れ替えたよ！{first}番は{wishes[i]}、{second}番は{wishes[j]}なのだ。"
     slot = re.fullmatch(
         rf"{_LIST}の?{_SLOT}"
-        r"(?:(?:は|は何|を教えて)|を(.+?)に(?:変えて|替えて|して|変更して)(?:ください|ね)?)", key)
+        r"(?:(?:は|は何|を教えて)|を(.+?)に(?:変えて|替えて|して|変更して)(?:ください|ね)?"
+        rf"|を({_REMOVE})(?:ください|ね)?)", key)
     if slot:
         position = _count(slot[1])
         if not 1 <= position <= len(wishes):
             return f"{position}番目にはまだ何も入っていないのだ。"
+        if slot[3]:
+            removed = wishes.pop(position - 1)
+            return f"{position}番目の{removed}を外したのだ。"
         item = slot[2]
         if not item:
             return f"{position}番目は{wishes[position-1]}なのだ！"
