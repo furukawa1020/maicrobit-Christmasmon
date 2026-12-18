@@ -102,7 +102,35 @@ CHORD_NAMES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B�
 TRIADS = tuple((root, third) for root in range(12) for third in (4, 3))
 
 
-def arpeggiate(spans, root, third, source):
+def inversions(triad):
+    """Close-position voicings in the accompaniment's G2–G4 register."""
+    classes = {k % 12 for k in triad}
+    pool = [key for key in range(43, 68) if key % 12 in classes]
+    return [tuple(pool[i:i+3]) for i in range(len(pool)-2)]
+
+
+def voice_leading(triads):
+    """Minimize total semitone travel across three voices for the whole song."""
+    if not triads:
+        return ()
+    # At each chord retain only the cheapest path ending at each voicing.
+    # Ties prefer fewer deviations from the original root-position chords.
+    paths = [(0, 0, ())]
+    for triad in triads:
+        following = []
+        for voicing in inversions(triad):
+            def extend(path):
+                cost, changed, chords = path
+                if chords:
+                    cost += sum(abs(a-b) for a, b in zip(chords[-1], voicing))
+                return cost, changed + (voicing != triad), chords + (voicing,)
+
+            following.append(min(map(extend, paths)))
+        paths = following
+    return min(paths)[2]
+
+
+def arpeggiate(spans, keys, source):
     """Fold overlapping melody and canon spans into a single sounding voice."""
     merged = []
     for start, end in sorted(spans):
@@ -113,18 +141,19 @@ def arpeggiate(spans, root, third, source):
     # Keep the eighth-note pulse through rests but play only where voices sound.
     origin = merged[0][0]
     step = PPQ // 2
-    pattern = (0, third, 7, third)
+    pattern = (*keys, keys[1])
     for start, end in merged:
         while start < end:
             index = (start-origin) // step
             edge = min(end, origin + (index+1)*step)
-            yield Note(start, edge, 48+root+pattern[index % 4], source, channel=2)
+            yield Note(start, edge, pattern[index % 4], source, channel=2)
             start = edge
 
 
-def accompaniment(melody, *, arpeggio=False):
+def accompaniment(melody, *, arpeggio=False, smooth=False):
     """Choose major/minor triads by the time their pitch classes sound in each two beats."""
     notes, names = [], []
+    groups, triads = [], []
     length = max((n.end for n in melody), default=0)
     span = 2 * PPQ
     for left in range(0, length, span):
@@ -148,13 +177,18 @@ def accompaniment(melody, *, arpeggio=False):
         root, third = max(TRIADS, key=fit)
         names.append(CHORD_NAMES[root] + ("m" if third == 3 else ""))
         # Use negative source indices for chord highlights, distinct from melody notes.
+        groups.append((spans, -len(names)))
+        triads.append((48+root, 48+root+third, 55+root))
+
+    voices = voice_leading(triads) if smooth else triads
+    for (spans, source), keys in zip(groups, voices):
         if arpeggio:
-            notes.extend(arpeggiate(spans, root, third, -len(names)))
+            notes.extend(arpeggiate(spans, keys, source))
         else:
             start = min(a for a, _ in spans)
             end = max(b for _, b in spans)
-            for interval in (0, third, 7):
-                notes.append(Note(start, end, 48+root+interval, -len(names), channel=2))
+            for key in keys:
+                notes.append(Note(start, end, key, source, channel=2))
     return notes, names
 
 

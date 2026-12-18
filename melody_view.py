@@ -225,7 +225,8 @@ class MelodyView:
         melody = self.arrange.apply(phrase(self.displayed_notes(), self.selection()))
         if not self.arrange.chords.get():
             return melody, []
-        backing, names = accompaniment(melody, arpeggio=self.arrange.arpeggio.get())
+        backing, names = accompaniment(melody, arpeggio=self.arrange.arpeggio.get(),
+                                       smooth=self.arrange.smooth.get())
         return melody + backing, names
 
     def arrangement(self):

@@ -61,6 +61,28 @@ class FileTests(unittest.TestCase):
 
 
 class PhraseTests(unittest.TestCase):
+    def test_smooth_chords_reach_global_minimum_and_keep_rest_highlights(self):
+        from itertools import product
+        from score import inversions, voice_leading
+
+        triads = [(48, 52, 55), (59, 62, 66), (49, 53, 56), (55, 59, 62)]
+        def travel(chords):
+            return sum(abs(a-b) for prev, cur in zip(chords, chords[1:]) for a, b in zip(prev, cur))
+
+        actual = voice_leading(triads)
+        self.assertEqual(travel(actual), min(map(travel, product(*map(inversions, triads)))))
+        self.assertLess(travel(actual), travel(triads))
+        for original_chord, new in zip(triads, actual):
+            self.assertEqual({k%12 for k in original_chord}, {k%12 for k in new})
+            self.assertTrue(43 <= new[0] < new[1] < new[2] <= 67)
+        song = original([(0, 50, 60), (100, 50, 71)])
+        chords, names = accompaniment(song, smooth=True)
+        self.assertEqual(names, ["C", "休", "B"])
+        self.assertEqual([n.source for n in chords], [-1]*3 + [-3]*3)
+        broken, _ = accompaniment(song, smooth=True, arpeggio=True)
+        self.assertEqual([n.key for n in broken[-4:]], [chords[i].key for i in (3, 4, 5, 4)])
+        self.assertEqual(accompaniment([], smooth=True), ([], []))
+
     def test_phrase_retains_source_index_and_gaps(self):
         song = [(3, 5, 60), (8, 2, 59), (17, 3, 72)]
         self.assertEqual(phrase(song), original(song))
