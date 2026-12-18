@@ -182,3 +182,29 @@ class SpokenSkillTests(unittest.TestCase):
         ]:
             with self.subTest(phrase=phrase):
                 self.assertIn(result, self.ask(phrase))
+
+    def test_recall_is_read_only_for_history_and_pending_sensor_context(self):
+        self.assertIn("残っていない", self.ask("二つ前に何て聞いた？"))
+        first = self.ask("おはよう")
+        second = self.ask("サンタもん、名前は？")
+        last = self.ask("温度は？", "チップ温度は2度。")
+        before = tuple(self.bot._turns)
+        self.assertIn("サンタもん、名前は？", self.ask("二つ前に何て聞いた？"))
+        self.assertIn("おはよう", self.ask("３つ前の質問を教えて"))
+        self.assertEqual(first, self.ask("三つ前の返事を教えて"))
+        self.assertEqual(second, self.ask("ふたつ前の答えを読んで"))
+        self.assertEqual(last, self.ask("もう一度言って"))
+        self.assertEqual(before, tuple(self.bot._turns))
+        self.assertIn("3度", self.ask("今は？", "チップ温度は3度。"))
+        self.bot.clear()
+        self.assertIn("残っていない", self.ask("2回前の返事は"))
+
+    def test_recall_names_the_actual_song_and_limits_long_quotes(self):
+        self.bot.remember("雪だるま" * 20, "そうなのだ。")
+        self.bot.remember("歌って", "「ジングルベル」を歌ったのだ！")
+        self.bot.remember("次の曲", "「スパークガレージの星」を歌ったのだ！")
+        self.assertIn("ジングルベル", self.ask("2つ前の返事を聞かせて"))
+        self.assertNotIn("アンコール", self.ask("二つ前の返事は？"))
+        answer = self.ask("みっつ前の質問を読んでね")
+        self.assertIn("最初の部分", answer)
+        self.assertLessEqual(len(answer), 40)

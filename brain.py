@@ -333,6 +333,33 @@ class _ServiceError(ValueError):
     """A status message we compose locally, safe to display in the chat."""
 
 
+def _heard(question):
+    question = " ".join(question.split())
+    if len(question) > 24:
+        return f"最初の部分は「{question[:24]}」なのだ。"
+    return f"「{question}」って受け取ったのだ。"
+
+
+def _recall(key, turns):
+    match = re.fullmatch(
+        r"(?:会話の)?(2つ|二つ|ふたつ|2回|二回|3つ|三つ|みっつ|3回|三回)前"
+        r"(?:に(?:何て|なんて|何と)(?:聞いた|言った|聞こえた|聞き取った)(?:の|っけ|かな)?"
+        r"|の(質問|返事|答え)(?:は|を?(?:教えて|聞かせて|読んで)(?:ください|ね)?))", key)
+    if not match:
+        return None
+    offset = 2 if match[1][0] in "2二ふ" else 3
+    if len(turns) < offset:
+        return f"{offset}つ前のやりとりはまだ残っていないのだ。"
+    question, response = turns[-offset]
+    if match[2] in (None, "質問"):
+        return _heard(question)
+    song = re.fullmatch(r"「([^」]+)」を歌ったのだ！", response)
+    if song:
+        # An encore now could play a more recent song.
+        return f"その時は「{song[1]}」を歌ったのだ。曲名で頼んでね！"
+    return response
+
+
 class Brain:
     """Keep only three exchanges in memory. No shell, redirects or cloud tools."""
 
@@ -469,14 +496,14 @@ class Brain:
         key = _request_key(text)
         # The listener may be checking what the recognizer heard. Report
         # the input side of the last completed exchange without adding a turn.
+        recall = _recall(key, turns)
+        if recall:
+            return recall
         if re.fullmatch(r"(?:(?:ぼく|僕|私|わたし)は?)?(?:さっき|今|いま)"
                         r"(?:何て|なんて|何と)(?:聞いた|言った|聞こえた|聞き取った)(?:の|っけ|かな)?", key):
             if not turns:
                 return "まだ話しかけてもらった言葉が残っていないのだ。"
-            question = " ".join(turns[-1][0].split())
-            if len(question) > 24:
-                return f"最初の部分は「{question[:24]}」なのだ。"
-            return f"「{question}」って受け取ったのだ。"
+            return _heard(turns[-1][0])
         # A spoken repeat is distinct from a song encore. Do not generate a
         # new answer or evict real exchanges when a listener asks again.
         if re.fullmatch(r"(?:(?:さっき|今|いま)の(?:返事|答え|話)を?)?"
