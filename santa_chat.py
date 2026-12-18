@@ -172,6 +172,7 @@ class Chat:
         self.gap_until = 0
         self.sensor_game = None
         self.game_record = {}
+        self.last_game = None
         self.reaction_score = (0, 0.0, None)
         self._game_hint = ""
         self.rotation = Rotation()
@@ -460,6 +461,16 @@ class Chat:
         return "ゲームの記録（成功 / 挑戦）\n" + "\n".join(
             f"{title}　{wins} / {plays}回" for title, (wins, plays) in self.game_record.items())
 
+    def retry_game(self):
+        if not self.last_game:
+            self.emit("info", "先にセンサーゲームを始めてね。")
+        elif (self.busy or self.sensor_game or self.pending or self.manual_audio is not None
+              or self.waiting_audio is not None or self.review_pending or self.phrases.active
+              or self.tune_pending or (self.frame and (self.frame.playing or self.frame.tune))):
+            self.emit("info", "今の操作が終わってからShift＋F3を押してね。")
+        else:
+            self.speak(None, None, self.last_game)
+
     def request(self, source):
         self.finish_game()
         self.retry_until = 0
@@ -513,6 +524,7 @@ class Chat:
                 self.emit("info", "再生が終わってから、もう一度ゲームを始めてね。")
             else:
                 self.sensor_game = game_type(time.monotonic())
+                self.last_game = song
                 self.emit("game", (game_type.title + "\n" + game_type.intro, False))
                 self.last_auto = None
                 self.emit("info", f"{game_type.title}！ {game_type.intro}")
@@ -782,6 +794,7 @@ class Chat:
                 self.stop_timer()
                 self.reaction_score = (0, 0.0, None)
                 self.game_record.clear()
+                self.last_game = None
                 self.last_timing = None
                 self.voice_counts = VoiceCounts()
                 self.emit("pending", 0)
@@ -817,6 +830,8 @@ class Chat:
                 self.emit("info", self.voice_counts.report())
             if key == "game_record":
                 self.emit("info", self.game_report())
+            if key == "retry_game":
+                self.retry_game()
             if key == "reload_hearing":
                 if (not self.ready.is_set() or self.busy or self.manual_audio is not None
                         or self.waiting_audio is not None or self.phrases.active or self.pending):

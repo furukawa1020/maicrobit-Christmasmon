@@ -181,6 +181,31 @@ class StageTests(unittest.TestCase):
         self.do("clear")
         self.assertIn("まだ", c.game_report())
 
+    def test_retry_rechecks_board_and_never_overwrites_a_game(self):
+        c = self.chat
+        self.do("retry_game")
+        self.assertIsNone(c.sensor_game)
+        c.speak(None, None, "magnetic_game")
+        first = c.sensor_game
+        self.assertIsNotNone(first)
+        self.do("retry_game")
+        self.assertIs(c.sensor_game, first)
+        self.do("cancel_listen")
+        c.update(replace(self.frame, flags=1))
+        self.do("retry_game")
+        self.assertIsNone(c.sensor_game)
+        c.update(self.frame)
+        c.busy = True
+        self.do("retry_game")
+        self.assertIsNone(c.sensor_game)
+        self.assertTrue(c.busy)
+        c.busy = False
+        self.do("retry_game")
+        self.assertIsNot(c.sensor_game, first)
+        self.assertIsInstance(c.sensor_game, type(first))
+        self.do("clear")
+        self.assertIsNone(c.last_game)
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1
