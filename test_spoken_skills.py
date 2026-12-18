@@ -23,3 +23,17 @@ class SpokenSkillTests(unittest.TestCase):
         self.assertIn("255", self.ask("明るさ256まであといくつ"))
         self.assertIn("単位", self.ask("明るさは20度まであと何度"))
         self.assertIn("測れない", self.ask("磁場は20まであといくつ", "本体は未接続。"))
+
+    def test_change_percentage_uses_saved_light_not_full_scale(self):
+        question = "明るさは何パーセント減った？"
+        self.assertIn("覚えて", self.ask(question, "明るさは50/255。"))
+        self.ask("明るさを覚えて", "明るさは0/255。")
+        self.assertIn("もう一度", self.ask(question, "明るさは100/255。"))
+        self.ask("明るさを覚えて", "明るさは60/255。")
+        self.assertIn("16.7%減った", self.ask(question, "明るさは50/255。"))
+        self.assertIn("測れない", self.ask(question, "本体は未接続。"))
+        self.assertIn("150%増えた", self.ask(question, "明るさは150/255。"))
+        self.assertIn("同じ", self.ask("明るさは何%増えた", "明るさは60/255。"))
+        self.assertIn("100%減った", self.ask("明るさは何%変わった", "明るさは0/255。"))
+        self.bot.clear()
+        self.assertIn("覚えて", self.ask(question, "明るさは0/255。"))
