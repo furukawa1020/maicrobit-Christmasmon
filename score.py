@@ -70,7 +70,11 @@ def swing_tick(tick):
     return beat*PPQ + round(value/3)
 
 
-def arrange(notes, semitones=0, reverse=False, grid=0, canon=False, swing=False, canon_beats=2):
+CANON_INTERVALS = {-12: "1オクターブ下", -7: "完全5度下", 0: "同じ高さ", 7: "完全5度上", 12: "1オクターブ上"}
+
+
+def arrange(notes, semitones=0, reverse=False, grid=0, canon=False, swing=False, canon_beats=2,
+            canon_interval=0):
     # The board reports MIDI keys 40-84, so ±1 octave stays well inside 0-127.
     score = [n._replace(key=n.key + semitones) for n in notes]
     if grid:
@@ -83,7 +87,14 @@ def arrange(notes, semitones=0, reverse=False, grid=0, canon=False, swing=False,
         score = [n._replace(start=swing_tick(n.start), end=swing_tick(n.end)) for n in score]
     if canon:
         delay = canon_beats * PPQ
-        score += [n._replace(start=n.start+delay, end=n.end+delay, channel=1) for n in score]
+
+        def echo_key(note):
+            key = note.key + canon_interval
+            # Fold only the added voice back by an octave at MIDI boundaries.
+            return key+12 if key < 0 else key-12 if key > 127 else key
+
+        score += [n._replace(start=n.start+delay, end=n.end+delay, channel=1, key=echo_key(n))
+                  for n in score]
     return score
 
 

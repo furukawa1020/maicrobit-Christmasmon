@@ -2,13 +2,13 @@
 
 import json
 
-from score import PPQ
+from score import CANON_INTERVALS, PPQ
 from score_editor import FRAMES
 
 
 LIMIT = 64 * 1024
 DEFAULTS = dict(speed=100, key=0, grid=0, reverse=False, canon=False, chords=False,
-                loop=False, click=False, swing=False, canon_beats=2, arpeggio=False)
+                loop=False, click=False, swing=False, canon_beats=2, arpeggio=False, canon_interval=0)
 
 
 def encode(notes, settings):
@@ -44,6 +44,7 @@ def decode(data):
     if (any(type(options[k]) is not type(v) for k, v in DEFAULTS.items())
             or not 50 <= options["speed"] <= 150 or not -12 <= options["key"] <= 12
             or not 1 <= options["canon_beats"] <= 4
+            or options["canon_interval"] not in CANON_INTERVALS
             or (options["arpeggio"] and not options["chords"])
             or options["grid"] not in (0, PPQ//4, PPQ//2)):
         raise ValueError("アレンジ設定の値が範囲外です。")
