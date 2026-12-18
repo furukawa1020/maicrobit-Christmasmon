@@ -162,6 +162,7 @@ class PracticeHistory:
         self.previous = self.difference = None
         self.pending = 0
         self.latest = ()
+        self.best_take = ()
 
     def observe(self, phase, reference, score):
         if phase == 1:
@@ -175,7 +176,8 @@ class PracticeHistory:
                 match = pitch_match(reference, score)
                 if match is not None:
                     self.count += 1
-                    self.best = max(self.best, match)
+                    if not self.best_take or match > self.best:
+                        self.best, self.best_take = match, self.latest
                     if self.previous is not None:
                         self.difference = match - self.previous
                     self.previous = match

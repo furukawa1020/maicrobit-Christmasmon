@@ -1105,6 +1105,32 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("ベスト", practice.status["text"])
         self.assertEqual(practice.history.count, 0)
 
+    @patch("score_player.MidiPort")
+    def test_best_take_keeps_first_highest_until_reference_change_or_disconnect(self, port):
+        song = [(0, 10, 60), (15, 10, 62)]
+        data = self.finish_song(song)
+        view = self.view
+        view.practice.toggle.invoke()
+        self.sing_take(data, [(0, 10, 60), (15, 10, 66)])
+        self.assertEqual(view.training.entrycget("ベストの鼻歌を聴く（音程 0%）", "state"), "normal")
+        self.sing_take(data, [(0, 10, 64), (15, 10, 66)])
+        self.sing_take(data, song)
+        self.sing_take(data, [(0, 10, 60), (15, 10, 63)])
+        view.training.invoke("ベストの鼻歌を聴く（音程 100%）")
+        self.assertEqual([e.key for e in view.player.sequence if e.on], [64, 66])
+        self.assertIn("ベスト", view.heading())
+        self.assertEqual(view.practice.history.count, 4)
+        self.assertEqual(view.sheet.itemcget("note:0", "fill"), "#18705c")
+        view.training.invoke("ベストの試聴を停止")
+        self.assertFalse(view.player.playing)
+        view.practice.toggle.invoke()
+        self.assertEqual(view.training.entrycget("ベストの鼻歌を聴く", "state"), "disabled")
+        view.practice.toggle.invoke()
+        self.sing_take(data, song)
+        self.assertTrue(view.practice.history.best_take)
+        self.panel.update_board({})
+        self.assertFalse(view.practice.history.best_take)
+
     def test_score_shortcuts(self):
         panel, view = self.panel, self.view
         panel.update_board(self.data)
