@@ -37,3 +37,16 @@ class SpokenSkillTests(unittest.TestCase):
         self.assertIn("100%減った", self.ask("明るさは何%変わった", "明るさは0/255。"))
         self.bot.clear()
         self.assertIn("覚えて", self.ask(question, "明るさは0/255。"))
+
+    def test_spread_uses_only_retained_samples_and_tracks_undo(self):
+        self.assertIn("メモして", self.ask("明るさのばらつき"))
+        self.ask("温度をメモして", "チップ温度は-1度。")
+        self.assertIn("あと一回", self.ask("温度の標準偏差は？"))
+        self.ask("温度をメモして", "チップ温度は2度。")
+        self.assertIn("母標準偏差は1.5度", self.ask("温度の標準偏差は？"))
+        for value in (245, 4, 4, 4, 4, 9):
+            self.ask("明るさをメモして", f"明るさは{value}/255。")
+        self.assertIn("直近5回の母標準偏差は2", self.ask("明るさのばらつき"))
+        self.ask("明るさの直近のメモを消して")
+        self.assertIn("直近4回の母標準偏差は0", self.ask("明るさの標準偏差を教えて"))
+        self.assertIn("1.5度", self.ask("温度のばらつき"))
