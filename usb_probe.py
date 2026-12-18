@@ -249,14 +249,18 @@ def main(argv=None):
                        help="既に実行した無音テストの結果を照合します。楽譜は変更しません。")
     parser.add_argument("--start", type=float, metavar="秒", help="WAVの開始位置を秒で指定します（既定は先頭）。")
     parser.add_argument("--duration", type=float, metavar="秒", help="WAVの再生時間を秒で指定します（既定は末尾まで）。")
+    parser.add_argument("--channel", choices=("mix", "left", "right"),
+                        help="ステレオWAVから使う音を選びます（既定は左右の平均）。")
     parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
-    if args.play is None and args.check_wav is None and (args.start is not None or args.duration is not None):
-        parser.error("--start と --duration は --play WAV または --check-wav WAV と組み合わせてください。")
+    if args.play is None and args.check_wav is None and any(
+            value is not None for value in (args.start, args.duration, args.channel)):
+        parser.error("--start、--duration、--channel は --play WAV または --check-wav WAV と組み合わせてください。")
+    selection = dict(start=args.start or 0, duration=args.duration, channel=args.channel or "mix")
     try:
         if args.check_wav is not None:
             from usb_media import check_wav
-            print(check_wav(args.check_wav, start=args.start or 0, duration=args.duration))
+            print(check_wav(args.check_wav, **selection))
             return 0
         if args.list_boards:
             devices = microbit_devices()
@@ -268,7 +272,7 @@ def main(argv=None):
         port = selected_port()
         if args.play is not None:
             from usb_media import play_file
-            ok, detail = play_file(port, args.play, start=args.start or 0, duration=args.duration)
+            ok, detail = play_file(port, args.play, **selection)
         elif args.replay_midi is not None:
             from usb_media import replay_midi
             ok, detail = replay_midi(port, args.replay_midi)
