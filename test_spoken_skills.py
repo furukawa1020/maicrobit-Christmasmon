@@ -156,3 +156,16 @@ class SpokenSkillTests(unittest.TestCase):
         ]:
             with self.subTest(phrase=phrase):
                 self.assertIn(result, self.ask(phrase))
+
+    def test_voice_transposition_carries_octaves_and_checks_both_ends(self):
+        for phrase, result in [
+            ("ド4を3半音下げると何の音", "ラ3"),
+            ("B4を半音上げると何の音？", "ド5"),
+            ("シ♭四を十二半音だけ上げたらどの音", "ラ♯5"),
+            ("ファシャープ5を二半音下げたら何になる", "ミ5"),
+            ("ド0を半音下げたら何の音", "ド0からシ8"),
+            ("ド♭0を半音上げると何の音", "ド0からシ8"),
+            ("シ8を半音上げると何の音", "ド0からシ8"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(result, self.ask(phrase))
