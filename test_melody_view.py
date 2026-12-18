@@ -793,6 +793,22 @@ class ViewerTests(unittest.TestCase):
             self.panel.update_board({})
             self.assertEqual(view.files.entrycget(3, "state"), "disabled")
 
+    def test_rehearsal_wav_exports_selected_arrangement_only(self):
+        from score_wav import rehearsal_wav
+
+        self.finish_song([(0, 5, 64), (6, 10, 67)])
+        self.click_note(1)
+        view = self.view
+        view.arrange.speed_menu.invoke(0)
+        view.arrange.menu.invoke("コード伴奏")
+        expected = rehearsal_wav(view.arrangement(), 50)
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.wav"), \
+             patch("melody_view.Path.write_bytes") as write:
+            view.files.invoke("練習用WAVを保存（左に主旋律・右に輪唱と伴奏）…")
+            write.assert_called_once_with(expected)
+            self.panel.update_board({})
+            self.assertEqual(view.files.entrycget(4, "state"), "disabled")
+
     def test_wav_export_takes_a_snapshot_without_rehearsal_clicks(self):
         from score_wav import render_wav
 

@@ -9,12 +9,18 @@ from score import PPQ, tempo
 RATE = 44100
 
 
-def render_wav(notes, speed=100):
+def rehearsal_wav(notes, speed=100):
+    """Left ear plays the lead. The right ear plays only canon and accompaniment."""
+    return render_wav(notes, speed, split=True)
+
+
+def render_wav(notes, speed=100, *, split=False):
     import numpy as np
 
     samples_per_tick = RATE * tempo(speed) / (PPQ * 1_000_000)
     length = round(max((n.end for n in notes), default=0) * samples_per_tick)
-    mix = np.zeros(length, dtype=np.float32)
+    channels = 2 if split else 1
+    mix = np.zeros((length, channels), dtype=np.float32)
     for n in notes:
         start = round(n.start * samples_per_tick)
         end = round(n.end * samples_per_tick)
@@ -36,7 +42,8 @@ def render_wav(notes, speed=100):
             envelope[:attack] *= np.linspace(0, 1, attack)
         if release:
             envelope[-release:] *= np.linspace(1, 0, release)
-        mix[start:end] += tone * envelope * (1, .70, .38)[n.channel]
+        channel = 1 if split and n.channel else 0
+        mix[start:end, channel] += tone * envelope * (1, .70, .38)[n.channel]
 
     # Normalize only once after adding the voices, leaving headroom for playback.
     peak = np.max(np.abs(mix), initial=0)
@@ -45,7 +52,7 @@ def render_wav(notes, speed=100):
     pcm = np.rint(mix).astype("<i2")
     buffer = BytesIO()
     with wave.open(buffer, "wb") as output:
-        output.setnchannels(1)
+        output.setnchannels(channels)
         output.setsampwidth(2)
         output.setframerate(RATE)
         output.writeframes(pcm.tobytes())

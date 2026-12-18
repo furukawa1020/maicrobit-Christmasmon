@@ -7,7 +7,7 @@ import wave
 import numpy as np
 
 from score import accompaniment, arrange, original
-from score_wav import RATE, render_wav
+from score_wav import RATE, rehearsal_wav, render_wav
 
 
 class WavTests(unittest.TestCase):
@@ -41,6 +41,18 @@ class WavTests(unittest.TestCase):
         self.assertEqual(abs(samples.astype(int)).max(), 30000)
         self.assertTrue(samples[2*RATE:].any())
         self.assertFalse(np.array_equal(samples, self.samples(melody)))
+
+    def test_rehearsal_stereo_keeps_independent_voices_and_relative_gain(self):
+        melody = arrange(original([(0, 25, 60)]), canon=True)
+        with wave.open(BytesIO(rehearsal_wav(melody, speed=50)), "rb") as stream:
+            self.assertEqual(stream.getnchannels(), 2)
+            self.assertEqual(stream.getsampwidth(), 2)
+            self.assertEqual(stream.getnframes(), 3*RATE)
+            frames = np.frombuffer(stream.readframes(3*RATE), dtype="<i2").reshape(-1, 2)
+        self.assertFalse(frames[RATE:, 0].any())
+        self.assertFalse(frames[:2*RATE, 1].any())
+        self.assertEqual(abs(frames[:, 0]).max(), 30000)
+        self.assertEqual(abs(frames[:, 1]).max(), 21000)
 
     def test_high_midi_note_does_not_alias_its_second_harmonic(self):
         samples = self.samples(original([(0, 50, 127)]))
