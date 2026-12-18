@@ -4,6 +4,8 @@ from fractions import Fraction
 from math import log2
 import re
 
+from spoken_input import spoken_numbers
+
 
 _NAMES = ("ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ")
 _NOTES = dict(zip(("ド", "レ", "ミ", "ファ", "ソ", "ラ", "シ"), (0, 2, 4, 5, 7, 9, 11)))
@@ -65,14 +67,13 @@ def pitch_reply(key):
 
 
 _METER = r"(?:([0-9]+)分の([0-9]+)|([0-9]+)(?:/([0-9]+))?)拍子"
-_DIGITS = str.maketrans("〇一二三四五六七八九", "0123456789")
 
 
 def duration_turn(key, pending=None):
     """Return the spoken answer and, only if needed, the tempo and bar count."""
     # Always count BPM in quarter notes. Japanese says 4分の3 where a
     # score shows 3/4. Cancelling fractions keeps exact answers exact.
-    key = key.translate(_DIGITS)
+    key = spoken_numbers(key)
     followup = pending and re.fullmatch(
         rf"(?:拍子は)?{_METER}(?:で|だよ|です|だね|でお願い)?", key)
     if followup:
