@@ -793,6 +793,23 @@ class ViewerTests(unittest.TestCase):
             self.panel.update_board({})
             self.assertEqual(view.files.entrycget(3, "state"), "disabled")
 
+    def test_srt_follows_pitch_tempo_and_rests_but_skips_backing_and_unselected_notes(self):
+        self.finish_song([(0, 3, 60), (5, 5, 62), (15, 10, 64)])
+        self.click_note(1)
+        self.click_note(2, extend=True)
+        view = self.view
+        view.arrange.speed_menu.invoke(0)
+        view.arrange.key_menu.invoke(13)
+        view.arrange.menu.invoke("輪唱（2拍遅れ）")
+        view.arrange.menu.invoke("コード伴奏")
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.srt") as save, \
+             patch("melody_view.Path.write_bytes") as write:
+            view.files.invoke("主旋律の音名をSRT字幕で保存…")
+            self.assertEqual(save.call_args.kwargs["defaultextension"], ".srt")
+            self.assertEqual(write.call_args.args[0].decode("utf-8").splitlines(), [
+                "1", "00:00:00,000 --> 00:00:00,200", "レ♯4", "",
+                "2", "00:00:00,400 --> 00:00:00,800", "ファ4", ""])
+
     def test_rehearsal_wav_exports_selected_arrangement_only(self):
         from score_wav import rehearsal_wav
 

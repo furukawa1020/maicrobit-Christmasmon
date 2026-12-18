@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 import score_project
-from score import FPS, NAMES, accompaniment, csv_file, midi_file, midi_parts, name, phrase
+from score import FPS, NAMES, accompaniment, csv_file, midi_file, midi_parts, name, phrase, subtitle_file
 from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
@@ -101,6 +101,7 @@ class MelodyView:
         self.files.add_command(label="演奏データをCSVで保存…", command=lambda: self.save_score("CSV"))
         self.files.add_command(label="練習用WAVを保存（左に主旋律・右に輪唱と伴奏）…",
                                command=lambda: self.save_score("練習用WAV"))
+        self.files.add_command(label="主旋律の音名をSRT字幕で保存…", command=lambda: self.save_score("SRT字幕"))
         self.menubar.add_cascade(label="ファイル", menu=self.files)
         self.transport = tk.Menu(self.menubar, tearoff=False)
         self.transport.add_command(label="一時停止", accelerator="P", command=self.player.toggle_pause,
@@ -385,7 +386,7 @@ class MelodyView:
         notes, speed = self.arrangement(), self.arrange.speed.get()
         ext, encode = {"MIDI": (".mid", midi_file), "MIDI（声部別）": (".mid", midi_parts),
                        "WAV": (".wav", render_wav), "CSV": (".csv", csv_file),
-                       "練習用WAV": (".wav", rehearsal_wav)}[kind]
+                       "練習用WAV": (".wav", rehearsal_wav), "SRT字幕": (".srt", subtitle_file)}[kind]
         path = filedialog.asksaveasfilename(parent=self.window, title=f"鼻歌を{kind}で保存",
                                            filetypes=[(kind, "*"+ext)], defaultextension=ext,
                                            initialfile="サンタもんの鼻歌"+ext)
