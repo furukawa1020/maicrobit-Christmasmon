@@ -5,7 +5,7 @@ from statistics import median
 from time import monotonic
 import tkinter as tk
 
-from score import PPQ, arrange
+from score import CANON_INTERVALS, PPQ, arrange
 from score_project import DEFAULTS
 
 
@@ -49,6 +49,12 @@ class ArrangementMenu(tk.Menubutton):
             self.canon_menu.add_radiobutton(label=f"{beats}拍遅れ", value=beats,
                                             variable=self.canon_beats, command=self.enable_canon)
         self.menu.add_cascade(label="輪唱の遅れを選んでオン", menu=self.canon_menu)
+        self.canon_interval = tk.IntVar(self, DEFAULTS["canon_interval"])
+        self.interval_menu = tk.Menu(self.menu, tearoff=False)
+        for interval, label in CANON_INTERVALS.items():
+            self.interval_menu.add_radiobutton(label=label, value=interval,
+                                               variable=self.canon_interval, command=self.enable_canon)
+        self.menu.add_cascade(label="輪唱の高さを選んでオン", menu=self.interval_menu)
         self.chords = self.option("コード伴奏", self.toggle_chords)
         self.arpeggio = self.option("伴奏を分散和音にする", self.toggle_arpeggio)
         self.menu.add_separator()
@@ -115,7 +121,7 @@ class ArrangementMenu(tk.Menubutton):
     def apply(self, notes):
         return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get(),
                        grid=self.grid.get(), canon=self.canon.get(), swing=self.swing.get(),
-                       canon_beats=self.canon_beats.get())
+                       canon_beats=self.canon_beats.get(), canon_interval=self.canon_interval.get())
 
     def refresh(self):
         settings = [f"{self.speed.get()}% ({1.2*self.speed.get():g} BPM)"]
@@ -131,6 +137,8 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.entryconfigure(self.canon_index, label=canon)
         if self.canon.get():
             settings.append(canon)
+            if self.canon_interval.get():
+                settings.append(CANON_INTERVALS[self.canon_interval.get()])
         if self.chords.get():
             settings.append("分散和音" if self.arpeggio.get() else "伴奏")
         if self.loop.get():

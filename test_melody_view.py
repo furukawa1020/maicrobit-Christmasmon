@@ -203,6 +203,25 @@ class ViewerTests(unittest.TestCase):
             view.save.invoke()
             self.assertEqual(write.call_args.args[0][26:29], bytes.fromhex("0f4240"))
 
+    def test_canon_interval_transposes_only_the_second_voice_and_survives_reload(self):
+        import score_project
+
+        self.finish_song([(0, 6, 60), (9, 7, 115)])
+        view = self.view
+        view.arrange.key_menu.invoke(24)
+        view.arrange.interval_menu.invoke("完全5度上")
+        self.assertIn("完全5度上", view.arrange.summary.get())
+        self.assertEqual([n.key for n in view.arrangement()], [72, 127, 79, 122])
+        saved = score_project.encode(view.displayed_notes(), view.arrange.settings())
+        view.arrange.reset()
+        self.assertEqual(len(view.arrangement()), 2)
+        view.arrange.load(score_project.decode(saved)[1])
+        self.assertEqual([n.key for n in view.arrangement()], [72, 127, 79, 122])
+        view.arrange.interval_menu.invoke("1オクターブ下")
+        self.assertEqual([n.key for n in view.arrangement()], [72, 127, 60, 115])
+        with self.assertRaises(ValueError):
+            score_project.decode(score_project.encode(view.displayed_notes(), {"canon_interval": 4}))
+
     def test_shift_keeps_board_song_and_shows_pc_pitch(self):
         notes = [(0, 4, 60), (4, 8, 67)]
         self.finish_song(notes)
