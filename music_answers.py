@@ -24,12 +24,35 @@ def _midi(name, sign, octave):
     return (octave + 1) * 12 + _NOTES[name.upper()] + shift
 
 
+def _hz(midi):
+    return 440 * 2 ** ((midi - 69) / 12)
+
+
 def pitch_reply(key):
     """The board uses A4 = 440 Hz. Show the nearest note and signed detuning."""
+    normalized = spoken_numbers(key)
+    tuning = re.fullmatch(
+        rf"([0-9]{{1,6}}(?:\.[0-9]+)?)(?:Hz|ヘルツ)(?:の音)?は{_NOTE}(?:から|と)"
+        r"(?:何|なん)セント(?:ずれてる|ずれている|違う|違いますか)?(?:の|かな|ですか)?",
+        normalized, re.I)
+    if tuning:
+        hz = float(tuning[1])
+        midi = _midi(*tuning.group(2, 3, 4))
+        if not 12 <= midi <= 119:
+            return _RANGE_HINT
+        if hz <= 0:
+            return "周波数は0より大きい数で教えてね！"
+        # Keep the target fixed even outside its nearest-note interval.
+        cents = round(1200 * log2(hz / _hz(midi)))
+        if not cents:
+            return f"目標の{_name(midi)}とほぼ同じ高さなのだ！"
+        direction = "高い" if cents > 0 else "低い"
+        return f"{_name(midi)}より約{abs(cents)}セント{direction}のだ。"
+
     transpose = re.fullmatch(
         rf"{_NOTE}を([0-9]{{1,3}})?半音(?:だけ)?(上げ|下げ)(?:ると|たら)"
         r"(?:何の音|なんの音|どの音|何になる|何)(?:ですか|かな|になる)?",
-        spoken_numbers(key), re.I)
+        normalized, re.I)
     if transpose:
         start = _midi(*transpose.group(1, 2, 3))
         steps = int(transpose[4] or 1)
@@ -74,7 +97,7 @@ def pitch_reply(key):
     midi = _midi(*note.groups())
     if not 12 <= midi <= 119:
         return _RANGE_HINT
-    hz = f"{440 * 2 ** ((midi - 69) / 12):.1f}".removesuffix(".0")
+    hz = f"{_hz(midi):.1f}".removesuffix(".0")
     return f"{_name(midi)}は約{hz}ヘルツなのだ。"
 
 

@@ -169,3 +169,16 @@ class SpokenSkillTests(unittest.TestCase):
         ]:
             with self.subTest(phrase=phrase):
                 self.assertIn(result, self.ask(phrase))
+
+    def test_tuning_against_a_specific_note_does_not_round_to_a_neighbor(self):
+        for phrase, result in [
+            ("442ヘルツはラ4から何セントずれてる", "ラ4より約8セント高い"),
+            ("四百三十八ヘルツはラ四と何セント違う", "約8セント低い"),
+            ("220HzはA4と何セント違いますか", "1200セント低い"),
+            ("466.164ヘルツはラ4から何セント", "100セント高い"),
+            ("466.164Hzはシ♭4から何セント", "ほぼ同じ"),
+            ("440Hzはシ♯8から何セント", "ド0からシ8"),
+            ("0Hzはド4から何セント", "0より大きい"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(result, self.ask(phrase))
