@@ -24,6 +24,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from stage_games import Delivery, delivery_request
 from stage_games import Directions, directions_request
 from play_requests import AutoSelection, auto_selection
 from play_requests import SongFrequency, song_frequency
@@ -39,6 +40,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    "delivery": (Delivery, delivery_request),
     "directions": (Directions, directions_request),
     "tilt_selector": (TiltSelector, tilt_request),
     "clap_game": (ClapGame, rhythm_request),
