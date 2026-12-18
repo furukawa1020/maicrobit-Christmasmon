@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from hearing import Hearing, _clean, _prepare, _ULAW
+from hearing import Hearing, SpeechDetector, _clean, _prepare, _ULAW
 
 
 def encode(samples):
@@ -18,6 +18,20 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_vad_reports_invalid_scores_to_the_level_fallback(self):
+        detector = SpeechDetector.__new__(SpeechDetector)
+        detector.model = Mock()
+        detector.tensor = lambda x: x
+        detector.buffer = bytearray()
+        for score in (0, .5, 1):
+            detector.model.return_value.item.return_value = score
+            self.assertEqual(detector.feed(bytes(256)), score)
+        for invalid in (np.nan, np.inf, -.001, 1.001):
+            detector.model.return_value.item.return_value = invalid
+            with self.assertRaisesRegex(ValueError, "検出器"):
+                detector.feed(bytes(256))
+            self.assertEqual(detector.score, 1)
+
     def test_local_models_with_or_without_cuda(self):
         torch, whisper = Mock(), Mock()
         torch.get_num_threads.return_value = 2
