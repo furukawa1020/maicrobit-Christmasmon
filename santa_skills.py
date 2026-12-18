@@ -4,7 +4,7 @@ from datetime import datetime
 import re
 from typing import NamedTuple
 
-from sensor_talk import light_level
+from sensor_talk import light_level, shake_count
 
 
 _LIST = r"(?:(?:欲しい|ほしい)(?:物|もの)|プレゼント)(?:の)?リスト"
@@ -94,23 +94,27 @@ class ChristmasStory:
     def __init__(self):
         self.scene = None
         self.history = []
+        self.shake_start = None
 
     def reply(self, key, context=""):
         if re.fullmatch(r"(?:(?:クリスマス|サンタもん)の|選べる)(?:物語|お話|おはなし)"
                         r"(?:を?(?:聞かせて|きかせて|始めて|して|読んで)(?:ください|ね)?)?", key):
             self.history.clear()
             self.scene = "start"
+            self.shake_start = None
             return self.scenes[self.scene][0]
         if not self.scene and not self.history:
             return None
         if re.fullmatch(r"(?:物語|お話|おはなし)(?:は|を)?(?:やめて|おしまい|終わり|中止して)", key):
             self.scene = None
             self.history.clear()
+            self.shake_start = None
             return "お話はここまでなのだ。また遊ぼうね！"
         if re.fullmatch(r"(?:物語|お話|おはなし)(?:を|の)?(?:(?:一|1|ひと)つ(?:前に)?|前の場面に)"
                         r"(?:戻して|戻って)(?:ください|ね)?", key):
             if self.history:
                 self.scene = self.history.pop()
+            self.shake_start = None
             return self.scenes[self.scene][0]
         # A completed story can be rewound explicitly, but should no
         # longer consume words like 森 or a number from another game.
@@ -121,6 +125,22 @@ class ChristmasStory:
             return prompt
         if key in ("明るさでどう選ぶ", "明るさで選ぶ方法を教えて"):
             return "暗いと一番、明るいと二番。「明るさで選んで」と言ってね！"
+        if key in ("振って選ぶ", "振って選びたい", "振った回数で選ぶ"):
+            self.shake_start = shake_count(context)
+            if self.shake_start is None:
+                return "回数がわからないのだ。一番か二番で教えてね！"
+            return "一番なら1回、二番なら2回振って「決めて」と言ってね！"
+        if self.shake_start is not None and key in ("決めて", "きめて", "振った回数で決めて"):
+            count = shake_count(context)
+            start, self.shake_start = self.shake_start, None
+            if count is None:
+                return "回数がわからないのだ。一番か二番で教えてね！"
+            if count == start:
+                self.shake_start = start
+                return "まだ増えていないのだ。振ってから「決めて」と言ってね！"
+            if count - start not in (1, 2):
+                return "回数が合わないのだ。「振って選ぶ」からやり直してね！"
+            key = "一番" if count - start == 1 else "二番"
         if key in ("明るさで選んで", "光で選んで", "明るさで決めて"):
             light = light_level(context)
             if light is None:
@@ -130,6 +150,7 @@ class ChristmasStory:
             if (key in (("1番", "一番"), ("2番", "二番"))[index]
                     or re.fullmatch(word + r"(?:で|にする|へ行く|に行く|を探す|を使う|がいい|だよ)?", key)):
                 self.history.append(self.scene)
+                self.shake_start = None
                 if target in self.endings:
                     self.scene = None
                     return self.endings[target]
