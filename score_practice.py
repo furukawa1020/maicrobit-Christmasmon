@@ -60,6 +60,20 @@ def overlay(reference, attempt):
                   (n.end-n.start)*ratio*unit, n.key+shift) for n in reference)
 
 
+def matched_reference(reference, attempt):
+    """Audition the same projected guide the singer sees, with integer MIDI ticks."""
+    if len(reference) != len(attempt) or len(reference) < 2:
+        return ()
+    projected = overlay(reference, attempt)
+    ticks = 1000 // FPS
+    adjusted = tuple(n._replace(start=round(a*ticks), end=round((a+d)*ticks), key=k)
+                     for n, (a, d, k) in zip(reference, projected))
+    # Unusually wide imported scores can exceed MIDI's range after transposition.
+    if all(0 <= n.key <= 127 and n.start < n.end for n in adjusted):
+        return adjusted
+    return ()
+
+
 def pitch_hint(reference, attempt):
     """Ignore a constant transposition, then identify the largest pitch error."""
     if len(reference) != len(attempt) or len(reference) < 2:
