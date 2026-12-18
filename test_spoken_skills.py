@@ -75,3 +75,16 @@ class SpokenSkillTests(unittest.TestCase):
             self.ask("決めて", f"振られた回数は{end}回。")
             self.assertEqual(opening, self.ask("お話の続き"))
             self.assertIsNone(self.bot._story.reply("決めて", "振られた回数は2回。"))
+
+    def test_kanji_word_chain_shares_readings_with_kana_only_when_playing(self):
+        self.assertIsNone(self.bot._word_chain.reply("卵"))
+        self.ask("しりとり")
+        self.assertIn("ごりら", self.ask("卵！"))
+        for word in ("たまご", "玉子", "タマゴ"):
+            self.assertIn("もう出た", self.ask(word))
+        self.assertIsNone(self.bot._word_chain.reply("卵は好き"))
+        self.ask("しりとりを一つ戻して")
+        self.assertIn("ごりら", self.ask("玉子"))
+        self.assertIn("ぱんだ", self.ask("喇叭"))
+        self.assertIn("ぼくの勝ち", self.ask("大根"))
+        self.assertIsNone(self.bot._word_chain.reply("卵"))
