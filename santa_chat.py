@@ -187,6 +187,38 @@ class Chat:
         state = "オン" if self.auto or self.pause_until else "オフ"
         return f"自動おしゃべりは{state}なのだ。"
 
+    def auto_blocker(self, now):
+        """Return the current reason the board must wait, without advancing rotation."""
+        f = self.frame
+        if not self.auto:
+            return self.chatter_status()
+        if not self.board or not f:
+            return "本体のUSB接続を待っています。"
+        if self.sensor_game:
+            return "ゲームが終わるまで待っています。"
+        if self.tune_pending or f.tune:
+            return "鼻歌モードが終わるまで待っています。"
+        if self.busy or self.pending:
+            return "会話の処理中です。"
+        if self.manual_audio is not None or self.waiting_audio is not None or self.phrases.active:
+            return "聞き取り中です。"
+        if f.playing:
+            return "本体で再生中です。"
+        if not self.board.chatter or (not f.mic and not self.board.auto_muted):
+            return "本体のHEXを更新してね。"
+        if now - self.last_seen >= .15:
+            return "本体からの新しいデータを待っています。"
+        if f.mood >= 2:
+            return ("明るい所に移してね。" if f.mood == 4 else
+                    "振るのをやめて、本体のロゴをなでてね。")
+        if f.flags & (8 | 16):
+            return "本体の処理待ちです。"
+        until, reason = max((self.resume_at, "マイク復帰"), (self.auto_at, "次の再生"),
+                            (self.typing_until, "文字入力"), (self.gap_until, "再生間隔"))
+        if until > now:
+            return f"{reason}のため、あと約{ceil(until - now)}秒待ちます。"
+        return ""
+
     def reaction_report(self):
         count, total, best = self.reaction_score
         if not count:
@@ -686,6 +718,9 @@ class Chat:
                 self.require_name = not self.require_name
                 self.emit("info", "「サンタもん」と名前を呼んでから質問してね。F8なら名前は不要です。"
                           if self.require_name else "名前を呼ばなくても自動で聞き取ります。")
+            if key == "auto_reason":
+                reason = self.auto_blocker(time.monotonic())
+                self.emit("info", "自動おしゃべり　" + (reason or "開始できます。"))
             if key == "timing":
                 self.emit("info", self.last_timing or "返事の処理時間はまだありません。")
             if key == "reload_hearing":
@@ -1022,10 +1057,7 @@ class Chat:
                 title, detail = "自動おしゃべり中", "声の聞き取りがお休みの間も、独り言と歌を続けます。"
             else:
                 title, detail = "話しかけてみてね", "本体のマイクから10〜20cmで、「ねえ、サンタもん」と呼んでみてね。"
-            if (now >= max(self.resume_at, self.auto_at, self.typing_until, self.gap_until)
-                    and self.frame.mood < 2 and
-                    not self.phrases.active and not self.frame.flags & (8 | 16) and
-                    now - self.last_seen < .15):
+            if not self.auto_blocker(now):
                 # Give early syllables a chance to trigger the detector before
                 # playback mutes the mic. A steady hum gets only one extension.
                 if (not self.manual_only and can_listen and self.frame.level > max(105, self.frame.threshold * .5)
