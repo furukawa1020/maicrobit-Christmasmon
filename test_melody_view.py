@@ -797,6 +797,23 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(menu.entrycget("20ms 長く", "state"), "disabled")
         self.assertEqual(view.arrangement()[0].end, 40)
 
+    def test_passing_tones_only_fill_short_gaps_inside_selection(self):
+        song = [(0, 4, 50), (8, 4, 60), (16, 5, 67), (36, 5, 61),
+                (45, 5, 63), (53, 4, 70), (73, 4, 65), (81, 4, 71)]
+        self.finish_song(song)
+        self.click_note(1)
+        self.click_note(6, extend=True)
+        view = self.view
+        label = "音が跳ぶ所の短い休符に経過音を入れる"
+        view.edit_menu.phrase.invoke(label)
+        expected = song[:2] + [(12, 4, 63), song[2], (21, 15, 64)] + song[3:]
+        self.assertEqual(view.displayed_notes(), tuple(expected))
+        self.assertEqual(view.selection(), (1, 8))
+        self.assertEqual(view.edit_menu.phrase.entrycget(label, "state"), "disabled")
+        view.restore(False)
+        self.assertEqual(view.displayed_notes(), tuple(song))
+        self.assertEqual(view.selection(), (1, 6))
+
     def test_pitch_transfer_preserves_target_timing_and_is_local_to_score(self):
         song = [(0, 6, 60), (7, 6, 62), (19, 7, 64), (30, 5, 65)]
         data = self.finish_song(song)
