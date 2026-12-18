@@ -141,3 +141,18 @@ class SpokenSkillTests(unittest.TestCase):
         invalid = "テンポ十百で一拍は何秒"
         self.assertEqual(self.ask(invalid), "相談なのだ。")
         self.assertEqual(self.bot._turns[-1][0], invalid)
+
+    def test_note_durations_use_rational_modifiers_then_round_once(self):
+        for phrase, result in [
+            ("BPM120で付点八分音符は何秒", "0.375秒"),
+            ("BPM120で八分音符は何秒", "0.25秒"),
+            ("BPM120で付点十六分音符は何秒", "約0.188秒"),
+            ("テンポ60で八分音符の三連符の一音は何秒", "約0.333秒"),
+            ("テンポ120の四分音符の3連符ひとつは何秒", "約0.333秒"),
+            ("60BPMで全音符なら何秒", "4秒"),
+            ("テンポ九十で付点四分音符は何秒", "、1秒"),
+            ("BPM120で三分音符は何秒", "確かめて"),
+            ("BPM0で付点二分音符は何秒", "テンポ"),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(result, self.ask(phrase))
