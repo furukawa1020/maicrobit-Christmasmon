@@ -151,7 +151,7 @@ class Chat:
         self.speaker = "board"
         self.reply_speed = 1.09
         self.last_timing = None
-        self.timer_end = self.timer_left = None
+        self.timer_end = self.timer_left = self.timer_paused = None
         self.pending = deque()
         self.phrases = Phrases()
         self.resume_at = self.last_ui = self.next_connect = 0
@@ -512,9 +512,20 @@ class Chat:
                 self.stop_timer()
                 self.emit("info", "タイマーを解除しました。")
                 return
+            now = time.monotonic()
             if song.operation == "start":
-                self.timer_end = time.monotonic() + song.seconds
+                self.timer_paused = self.timer_left = None
+                self.timer_end = now + song.seconds
+            elif song.operation == "pause" and self.timer_end and self.timer_end > now:
+                self.timer_paused = self.timer_end - now
+                self.timer_end = self.timer_left = None
+            elif song.operation == "resume" and self.timer_paused is not None:
+                self.timer_end = now + self.timer_paused
+                self.timer_paused = self.timer_left = None
             self.tick_timer()
+            if self.timer_paused is not None:
+                self.emit("info", f"タイマーは残り{self.timer_left}秒で一時停止中です。")
+                return
             self.emit("info", f"タイマーはあと{self.timer_left}秒です。" if self.timer_left
                       else "タイマーは動いていません。")
             return
@@ -1016,19 +1027,21 @@ class Chat:
             self.emit("detail", detail)
 
     def stop_timer(self):
-        self.timer_end = self.timer_left = None
+        self.timer_end = self.timer_left = self.timer_paused = None
         self.emit("timer", "")
 
     def tick_timer(self):
-        if self.timer_end is None:
+        if self.timer_end is None and self.timer_paused is None:
             return
-        left = ceil(self.timer_end - time.monotonic())
+        paused = self.timer_paused is not None
+        left = ceil(self.timer_paused if paused else self.timer_end - time.monotonic())
         if left <= 0:
             self.stop_timer()
             self.emit("info", "タイマー終了！ 時間になりました。")
         elif left != self.timer_left:
             self.timer_left = left
-            self.emit("timer", f"残り {left // 60:02d}:{left % 60:02d}")
+            label = "一時停止" if paused else "残り"
+            self.emit("timer", f"{label} {left // 60:02d}:{left % 60:02d}")
 
     def idle(self):
         self.tick_timer()

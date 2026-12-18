@@ -120,6 +120,26 @@ class StageTests(unittest.TestCase):
         self.assertEqual(c.rotation.frequency, 0)
         self.assertIn(c.rotation.until_song, (2, 3))
 
+    def test_pause_timer_keeps_fraction_and_cannot_revive_after_cancel(self):
+        c = self.chat
+        self.process("10秒のタイマー")
+        self.clock.return_value = 102.25
+        self.process("タイマーを一時停止して")
+        self.clock.return_value = 170
+        c.tick_timer()
+        self.assertIn(("timer", "一時停止 00:08"), c.events.queue)
+        self.process("タイマーを再開")
+        self.assertEqual(c.timer_end, 177.75)
+        self.process("タイマーを一時停止")
+        self.process("タイマーを止めて")
+        self.process("タイマーを再開")
+        self.assertIsNone(c.timer_end)
+        self.process("10秒のタイマー")
+        self.process("タイマーを一時停止")
+        self.process("8秒のタイマー")
+        self.assertIsNone(c.timer_paused)
+        self.assertEqual(c.timer_end, 178)
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1
