@@ -55,7 +55,12 @@ class SpeechDetector:
             # The board's microphone is quiet. Apply fixed gain to the detector
             # only, keeping the original speech for transcription.
             pcm = np.clip(x / 8192.0, -1.0, 1.0)
-            self.score = self.model(self.tensor(pcm), 8000).item()
+            score = self.model(self.tensor(pcm), 8000).item()
+            if not 0 <= score <= 1:
+                # Let the conversation fall back to level detection. Even a
+                # single NaN could otherwise disable both start and end gates.
+                raise ValueError("声の検出器の出力が正常な範囲を外れました。")
+            self.score = score
         return self.score
 
 
