@@ -345,6 +345,10 @@ class Hearing:
                 return text
         if _sustained_clipping(audio):
             self.last_hint = "音が大きく、音割れの可能性があります。本体のマイクから少し離れて話してね。"
+        elif pcm is None and len(audio) >= 4000 and not np.ptp(
+                _ULAW[np.frombuffer(audio[:80000], dtype=np.uint8)]):
+            self.last_hint = ("声の区間が見つかりません。入力が一定です。"
+                              "本体のマイクがオンか、USB接続に問題がないか確認してね。")
         elif pcm is None:
             self.last_hint = "声の区間が見つかりません。本体のマイクから10〜20cmで話してね。"
         else:
