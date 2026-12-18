@@ -58,6 +58,12 @@ class ViewerTests(unittest.TestCase):
         self.panel.update_board(data)
         return data
 
+    def sing_take(self, data, notes):
+        self.panel.update_board(dict(data, tune=dict(phase=1, notes=[], frame=0)))
+        tune = dict(phase=2, notes=notes, shift=0, frame=0)
+        self.panel.update_board(dict(data, tune=tune))
+        self.panel.update_board(data)
+
     def click_note(self, index, extend=False):
         sheet = self.view.sheet
         left, y, right, _ = sheet.coords(f"note:{index}")
@@ -654,6 +660,24 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.training.entrycget(2, "state"), "disabled")
         view.toggle_comparison()
         port.assert_not_called()
+
+    @patch("score_player.MidiPort")
+    def test_compare_matched_uses_guide_timing_and_ignores_one_pitch_error(self, port):
+        song = [(1, 5, 60), (7, 4, 62), (12, 4, 64)]
+        data = self.finish_song(song)
+        view = self.view
+        view.practice.toggle.invoke()
+        label = "今回のキーと速さで聴き比べる"
+        self.assertEqual(view.training.entrycget(label, "state"), "disabled")
+        self.sing_take(data, [(3, 10, 65), (13, 8, 68), (25, 8, 69)])
+        view.training.invoke(label)
+        self.assertEqual([(e.tick, e.key) for e in view.player.sequence if e.on],
+                         [(0, 65), (240, 67), (440, 69), (1100, 65), (1300, 68), (1540, 69)])
+        view.training.invoke("聴き比べを停止")
+        self.assertFalse(view.player.playing)
+        self.assertEqual([n.key for n in view.practice.reference], [60, 62, 64])
+        self.sing_take(data, song[:2])
+        self.assertEqual(view.training.entrycget(label, "state"), "disabled")
 
     def test_feedback_points_to_outlier_after_removing_key_change(self):
         data = self.finish_song([(0, 10, 60), (15, 10, 62), (25, 12, 64)])
