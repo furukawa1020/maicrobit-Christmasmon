@@ -15,7 +15,7 @@ from word_game import WordChain
 from santa_skills import (ChristmasStory, minutes_until, nickname_reply, quip_reply,
                           sharing, wish_reply)
 from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
-                         range_reply, sample_reply, sensor_numbers, threshold_reply)
+                         range_reply, sample_reply, sensor_numbers, target_reply, threshold_reply)
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -78,7 +78,7 @@ def _sensor_reply(key, context):
 
 
 def _measurement(key, context):
-    answer = (pair_reply(key, context) or range_reply(key, context)
+    answer = (pair_reply(key, context) or range_reply(key, context) or target_reply(key, context)
               or light_percent_reply(key, context) or threshold_reply(key, context))
     if answer:
         return answer

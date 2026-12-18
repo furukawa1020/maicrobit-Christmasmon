@@ -100,6 +100,33 @@ def threshold_reply(key, context):
 _BOUND = r"((?:マイナス|[-−])?\d+(?:\.\d+)?)(度|回|マイクロテスラ|%|パーセント)?"
 
 
+def target_reply(key, context):
+    match = re.fullmatch(
+        rf"({_NAME})(?:は|が)?{_BOUND}まで(?:あと|後)?"
+        r"(?:いくつ|どれくらい|何(度|回|マイクロテスラ))", key)
+    if not match:
+        return None
+    name, number, unit, asked = match.groups()
+    sensor = _BY_NAME[name]
+    if any(u and u != sensor.unit for u in (unit, asked)):
+        return "目標と差は同じセンサーの単位で聞いてね！"
+    target = Decimal(number.replace("マイナス", "-").replace("−", "-"))
+    if (sensor.label == "明るさ" or sensor.unit == "回") and not 0 <= target <= 255:
+        return "目標は0から255の間で教えてね！"
+    if sensor.unit == "回" and target != int(target):
+        return "回数の目標は整数で教えてね！"
+    value = sensor.read(context)
+    if value is None:
+        return f"今は{sensor.label}を測れないのだ。"
+    delta = target - value
+    if not delta:
+        return f"{sensor.label}はちょうど目標どおりなのだ！"
+    amount = f"{abs(delta):f}{sensor.unit}"
+    if delta < 0:
+        return f"{sensor.label}は目標を{amount}超えているのだ！"
+    return f"{sensor.label}は目標まであと{amount}なのだ。"
+
+
 def range_reply(key, context):
     match = re.fullmatch(
         rf"({_NAME})(?:は|が)?{_BOUND}(から|以上){_BOUND}(以下|未満|まで)?(?:の?間|の?範囲内)?", key)
