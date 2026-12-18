@@ -45,6 +45,20 @@ class ModelTests(unittest.TestCase):
                 self.assertIn(path.name, detail)
                 path.unlink()
 
+    def test_crc_detects_damage_that_preserves_the_index(self, find_spec):
+        write_checkpoint(self.base)
+        write_checkpoint(self.small)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(doctor.main(["--only", "whisper-crc", "--json"]), 0)
+        self.assertIn("CRC", json.loads(output.getvalue())["checks"]["whisper-crc"]["detail"])
+        find_spec.assert_not_called()
+        self.small.write_bytes(self.small.read_bytes().replace(b"tensor", b"tens0r"))
+        self.assertTrue(doctor.recognition()[0])
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(doctor.main(["--only", "whisper-crc"]), 1)
+        self.assertIn("small.pt", output.getvalue())
+        self.assertNotIn("base.pt", output.getvalue())
+
     def test_partial_downloads(self, _):
         self.base.touch()
         write_checkpoint(self.small)

@@ -11,6 +11,7 @@ import struct
 import time
 import wave
 from zipfile import BadZipFile, ZipFile
+import zlib
 
 from brain import Brain
 from audio_check import audio
@@ -32,8 +33,8 @@ def usb():
     return True, f"micro:bit V2 の候補を検出しました（{port}）。"
 
 
-def _model_problem(path):
-    """Inspect the PyTorch archive index only. Never unpickle the checkpoint."""
+def _model_problem(path, *, check_crc=False):
+    """Inspect the index and optionally check archive data. Never unpickle it."""
     try:
         if not path.stat().st_size:
             return "空のファイルです"
@@ -41,30 +42,40 @@ def _model_problem(path):
             entries = {info.filename for info in archive.infolist() if info.file_size}
             if any(name.endswith("/data.pkl") and name.removesuffix("data.pkl") + "data/0" in entries
                    for name in entries):
+                if check_crc:
+                    # Read one entry at a time, with CRC verified at EOF.
+                    # Pass the ZipInfo itself so duplicate names cannot hide damage.
+                    for entry in archive.infolist():
+                        with archive.open(entry) as stream:
+                            while stream.read(1024 * 1024):
+                                pass
                 return None
             return "モデルの構成ファイルが不足しています"
-    except (BadZipFile, ValueError, EOFError, NotImplementedError):
+    except (BadZipFile, ValueError, EOFError, RuntimeError, zlib.error):
         return "モデルが破損しているかダウンロードが途中です"
     except OSError:
         return "モデルファイルを読み取れません"
 
 
-def recognition():
-    missing = [m for m in ("numpy", "scipy", "torch", "whisper") if find_spec(m) is None]
-    if missing:
-        return False, "requirements.txt を導入してください。不足モジュール " + ", ".join(missing)
+def recognition(*, check_crc=False):
+    if not check_crc:
+        missing = [m for m in ("numpy", "scipy", "torch", "whisper") if find_spec(m) is None]
+        if missing:
+            return False, "requirements.txt を導入してください。不足モジュール " + ", ".join(missing)
     cache = Path.home() / ".cache" / "whisper"
     models = [path for path in (cache / "base.pt", cache / "small.pt") if path.is_file()]
     if not models:
         return False, "base.pt か small.pt が必要です。READMEのモデル準備手順を確認してください。"
     problems = []
     for path in models:
-        problem = _model_problem(path)
+        problem = _model_problem(path, check_crc=check_crc)
         if problem:
             problems.append(f"{path.name} は{problem}。")
     if problems:
         return False, "".join(problems) + "READMEの手順で該当モデルを再ダウンロードしてください。"
     names = "、".join(path.name for path in models)
+    if check_crc:
+        return True, f"モデルの構成と内部データのCRCを確認しました（{names}）。"
     vad = all(find_spec(m) is not None for m in ("silero_vad", "onnxruntime", "torchaudio"))
     return True, f"モデルの構成を確認（{names}）。" + (
         "Silero VAD の依存あり。" if vad else "音声検出は音量判定に切り替わる場合があります。")
@@ -248,6 +259,7 @@ def main(argv=None):
     }
     # Leave specialist checks opt-in for a normal conversation demo.
     defaults = tuple(checks)
+    checks["whisper-crc"] = ("Whisper内部データ", lambda: recognition(check_crc=True))
     checks["firmware"] = ("配布用HEX", firmware)
     checks["song-signal"] = ("持ち歌の波形", lambda: songs(check_signal=True))
     checks["clips"] = ("収録セリフ", clips)
