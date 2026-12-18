@@ -203,6 +203,23 @@ class ViewerTests(unittest.TestCase):
             view.save.invoke()
             self.assertEqual(write.call_args.args[0][26:29], bytes.fromhex("0f4240"))
 
+    def test_smooth_accompaniment_toggles_and_survives_project_reload(self):
+        import score_project
+
+        self.finish_song([(0, 50, 60), (50, 50, 71)])
+        view = self.view
+        view.arrange.menu.invoke("転回形で伴奏を滑らかにつなぐ")
+        self.assertTrue(view.arrange.chords.get())
+        self.assertIn("転回形", view.arrange.summary.get())
+        chords = [n.key for n in view.arrangement() if n.channel == 2]
+        self.assertEqual(len(chords), 6)
+        self.assertTrue(all(abs(a-b) == 1 for a, b in zip(chords, chords[3:])))
+        saved = score_project.encode(view.displayed_notes(), view.arrange.settings())
+        view.arrange.menu.invoke("コード伴奏")
+        self.assertFalse(view.arrange.smooth.get())
+        view.arrange.load(score_project.decode(saved)[1])
+        self.assertEqual(chords, [n.key for n in view.arrangement() if n.channel == 2])
+
     def test_canon_interval_transposes_only_the_second_voice_and_survives_reload(self):
         import score_project
 

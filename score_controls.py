@@ -56,7 +56,8 @@ class ArrangementMenu(tk.Menubutton):
                                                variable=self.canon_interval, command=self.enable_canon)
         self.menu.add_cascade(label="輪唱の高さを選んでオン", menu=self.interval_menu)
         self.chords = self.option("コード伴奏", self.toggle_chords)
-        self.arpeggio = self.option("伴奏を分散和音にする", self.toggle_arpeggio)
+        self.arpeggio = self.option("伴奏を分散和音にする", self.enable_chords)
+        self.smooth = self.option("転回形で伴奏を滑らかにつなぐ", self.enable_chords)
         self.menu.add_separator()
         self.loop = self.option("繰り返し試聴")
         self.click = self.option("試聴に4拍の合図とメトロノーム")
@@ -67,10 +68,11 @@ class ArrangementMenu(tk.Menubutton):
     def toggle_chords(self):
         if not self.chords.get():
             self.arpeggio.set(False)
+            self.smooth.set(False)
         self.update_summary()
 
-    def toggle_arpeggio(self):
-        if self.arpeggio.get():
+    def enable_chords(self):
+        if self.arpeggio.get() or self.smooth.get():
             self.chords.set(True)
         self.update_summary()
 
@@ -141,6 +143,8 @@ class ArrangementMenu(tk.Menubutton):
                 settings.append(CANON_INTERVALS[self.canon_interval.get()])
         if self.chords.get():
             settings.append("分散和音" if self.arpeggio.get() else "伴奏")
+            if self.smooth.get():
+                settings.append("転回形")
         if self.loop.get():
             settings.append("反復")
         if self.click.get():
