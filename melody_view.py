@@ -12,7 +12,7 @@ from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note
                           make_rest, raise_note, shorten)
 from score_player import Preview
 from score_practice import Practice, comparison, drill, matched_reference, overlay, pitch_miss
-from score_wav import render_wav
+from score_wav import rehearsal_wav, render_wav
 
 
 PINE, GREEN, MINT = "#10473e", "#18705c", "#abe9cd"
@@ -99,6 +99,8 @@ class MelodyView:
         self.files.add_command(label="譜面全体と設定を保存…", command=self.save_project)
         self.files.add_command(label="声部別のMIDIを保存…", command=lambda: self.save_score("MIDI（声部別）"))
         self.files.add_command(label="演奏データをCSVで保存…", command=lambda: self.save_score("CSV"))
+        self.files.add_command(label="練習用WAVを保存（左に主旋律・右に輪唱と伴奏）…",
+                               command=lambda: self.save_score("練習用WAV"))
         self.menubar.add_cascade(label="ファイル", menu=self.files)
         self.transport = tk.Menu(self.menubar, tearoff=False)
         self.transport.add_command(label="一時停止", accelerator="P", command=self.player.toggle_pause,
@@ -382,7 +384,8 @@ class MelodyView:
         # Take a snapshot before the modal dialog starts another Tk event loop.
         notes, speed = self.arrangement(), self.arrange.speed.get()
         ext, encode = {"MIDI": (".mid", midi_file), "MIDI（声部別）": (".mid", midi_parts),
-                       "WAV": (".wav", render_wav), "CSV": (".csv", csv_file)}[kind]
+                       "WAV": (".wav", render_wav), "CSV": (".csv", csv_file),
+                       "練習用WAV": (".wav", rehearsal_wav)}[kind]
         path = filedialog.asksaveasfilename(parent=self.window, title=f"鼻歌を{kind}で保存",
                                            filetypes=[(kind, "*"+ext)], defaultextension=ext,
                                            initialfile="サンタもんの鼻歌"+ext)
@@ -505,7 +508,7 @@ class MelodyView:
         if not self.editable():
             self.arrange.clear_taps()
         self.files.entryconfigure(0, state="normal" if ready and not self.phase else "disabled")
-        for index in (1, 2, 3):
+        for index in range(1, self.files.index("end")+1):
             self.files.entryconfigure(index, state="normal" if self.editable() else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
         for button in (self.save, self.wav_save, self.preview, self.arrange, self.edit_menu):
