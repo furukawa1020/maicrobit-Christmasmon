@@ -228,6 +228,18 @@ class HearingTests(unittest.TestCase):
             self.assertIsNone(_prepare(encode(steady)))
         self.assertIsNone(_prepare(encode(8 * np.sin(phase))))
 
+    def test_short_capture_needs_a_sustained_pitch_change(self):
+        for length in (1280, 1440, 1599):
+            phase = np.cumsum(np.linspace(200, 270, length)) * 2 * np.pi / 8000
+            audio = encode(700 * np.sin(phase))
+            self.assertEqual(len(_prepare(audio)), length * 2)
+            self.assertIsNone(_prepare(audio[:1279]))
+            steady = 700 * np.sin(2 * np.pi * 180 * np.arange(length) / 8000)
+            self.assertIsNone(_prepare(encode(steady)))
+            tap = np.zeros(length)
+            tap[500:550] = 31000
+            self.assertIsNone(_prepare(encode(tap)))
+
     def test_stable_mains_hum_does_not_hide_a_softer_call(self):
         t = np.arange(10640) / 8000
         voice = np.zeros_like(t)

@@ -142,7 +142,7 @@ def _remove_hum(x):
 
 def _prepare(audio):
     # One 8 kHz mono utterance, capped at 10 seconds. The caller handles VAD.
-    if len(audio) < 1600:
+    if len(audio) < 1280:
         return None
     x = _ULAW[np.frombuffer(audio[:80000], dtype=np.uint8)]
     frames = x[:len(x) // 160 * 160].reshape(-1, 160)
@@ -154,11 +154,15 @@ def _prepare(audio):
     # Look for 6 active frames in any 200 ms instead of a global peak.
     floor = np.percentile(rms, 15)
     active = rms >= max(40, 1.35 * floor)
-    counts = np.convolve(active, np.ones(10, dtype=np.int32), mode="valid")
-    windows = np.flatnonzero(counts >= 6)
-    # A short call can precede or follow a longer phrase after a pause.
-    # Include both in chronological order, leaving the pause intact.
-    windows = np.union1d(windows, np.asarray(_short_calls(frames, rms, floor), dtype=int))
+    # For a capture shorter than one window the energy baseline is not
+    # reliable. Require changing pitch through _voiced_motion instead.
+    windows = np.empty(0, dtype=int)
+    if len(frames) >= 10:
+        counts = np.convolve(active, np.ones(10, dtype=np.int32), mode="valid")
+        windows = np.flatnonzero(counts >= 6)
+        # A short call can precede or follow a longer phrase after a pause.
+        # Include both in chronological order, leaving the pause intact.
+        windows = np.union1d(windows, np.asarray(_short_calls(frames, rms, floor), dtype=int))
     if windows.size:
         # Keep half a second of context on either side, including soft syllables.
         start, end = max(0, windows[0] - 25), windows[-1] + 10 + 25
@@ -166,7 +170,7 @@ def _prepare(audio):
         start, end = 0, len(frames)
     else:
         return None
-    x = x[start * 160:end * 160]
+    x = x[start * 160:end * 160] if len(frames) >= 10 else x
     # A short tap can straddle two frames. Exclude only extreme outliers
     # from the gain estimate, preserving all samples and their timing.
     levels = rms[start:end]
