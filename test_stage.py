@@ -45,6 +45,26 @@ class StageTests(unittest.TestCase):
         self.do("voice_counts")
         self.assertEqual(self.chat.events.queue[-1][1].count("0件"), 4)
 
+    def test_review_pauses_automatic_input_and_chatter(self):
+        c = self.chat
+        self.do("toggle_review")
+        self.process(b"first", "歌って")
+        self.clock.return_value = 170
+        c.phrases.feed = Mock(return_value=None)
+        c.update(self.frame)
+        c.idle()
+        self.assertIn("確認中", c.status)
+        c.board.start_auto.assert_not_called()
+        c.phrases.feed.assert_not_called()
+        self.do("cancel_listen")
+        c.update(self.frame)
+        c.phrases.feed.assert_called_once()
+        for action, arg in (("text", "質問"), ("toggle_review", None), ("clear", None)):
+            c.review_pending = True
+            self.do(action, arg)
+            self.assertFalse(c.review_pending)
+        self.assertFalse(c.review_audio)
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1
