@@ -115,6 +115,8 @@ class MelodyView:
                                   command=lambda: self.toggle_comparison("matched"), state="disabled")
         self.training.add_command(label="音程のずれた所を反復", command=lambda: self.toggle_comparison("drill"),
                                   state="disabled")
+        self.training.add_command(label="ベストの鼻歌を聴く",
+                                  command=lambda: self.toggle_reference_preview("best"), state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -232,6 +234,8 @@ class MelodyView:
     def heading(self):
         if self.player.paused:
             return "♪　試聴を一時停止中　　P  続きから再開　　　Space  停止"
+        if self.previewing_reference == "best":
+            return "♪　ベストの鼻歌をPCで再生中　　　Space  停止"
         if self.previewing_reference:
             return "♪　お手本をPCで再生中　　下の譜面は今回の鼻歌です。"
         if self.comparing:
@@ -275,6 +279,10 @@ class MelodyView:
         label = f"{miss[0]+1}音目とその前後を反復" if miss else "音程のずれた所を反復"
         self.training.entryconfigure(4, label="反復を停止" if self.comparing == "drill" else label,
                                      state="normal" if miss else "disabled")
+        history = self.practice.history
+        label = "ベストの鼻歌を聴く" + (f"（音程 {history.best}%）" if history.best_take else "")
+        self.training.entryconfigure(5, label="ベストの試聴を停止" if self.previewing_reference == "best" else label,
+                                     state="normal" if self.practice.idle and history.best_take else "disabled")
 
     def can_compare(self):
         return (self.practice.idle and bool(self.practice.history.latest)
@@ -295,13 +303,14 @@ class MelodyView:
             self.comparing = mode
             self.player.play(pair, loop=looping)
 
-    def toggle_reference_preview(self):
-        if self.previewing_reference:
+    def toggle_reference_preview(self, mode="reference"):
+        score = self.practice.history.best_take if mode == "best" else self.practice.reference
+        if self.previewing_reference == mode:
             self.player.stop()
-        elif not self.phase and self.practice.reference:
+        elif self.practice.idle and score:
             self.player.stop()
-            self.previewing_reference = True
-            self.player.play(self.practice.reference)
+            self.previewing_reference = mode
+            self.player.play(score)
 
     def toggle_preview(self):
         if self.player.playing:
@@ -317,7 +326,7 @@ class MelodyView:
             self.buttons()
             self.transport.entryconfigure(0, label="続きから再開" if self.player.paused else "一時停止",
                                           state="normal" if self.player.playing else "disabled")
-            self.practice.listen.configure(text="お手本停止" if self.previewing_reference else "聴く")
+            self.practice.listen.configure(text="お手本停止" if self.previewing_reference == "reference" else "聴く")
             self.preview.configure(text="試聴停止" if self.player.playing else "PC 試聴")
             self.draw()
 
