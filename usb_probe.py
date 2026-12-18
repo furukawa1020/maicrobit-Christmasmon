@@ -251,8 +251,12 @@ def main(argv=None):
     parser.add_argument("--duration", type=float, metavar="秒", help="WAVの再生時間を秒で指定します（既定は末尾まで）。")
     parser.add_argument("--channel", choices=("mix", "left", "right"),
                         help="ステレオWAVから使う音を選びます（既定は左右の平均）。")
+    parser.add_argument("--preview", metavar="FILE.wav",
+                        help="--check-wav で本体向け変換後の音を試聴用の新規WAVに保存します。")
     parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
+    if args.preview is not None and args.check_wav is None:
+        parser.error("--preview は --check-wav WAV と組み合わせてください。")
     if args.play is None and args.check_wav is None and any(
             value is not None for value in (args.start, args.duration, args.channel)):
         parser.error("--start、--duration、--channel は --play WAV または --check-wav WAV と組み合わせてください。")
@@ -260,7 +264,7 @@ def main(argv=None):
     try:
         if args.check_wav is not None:
             from usb_media import check_wav
-            print(check_wav(args.check_wav, **selection))
+            print(check_wav(args.check_wav, preview=args.preview, **selection))
             return 0
         if args.list_boards:
             devices = microbit_devices()
