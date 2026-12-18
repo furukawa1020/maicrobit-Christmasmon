@@ -156,6 +156,22 @@ def range_reply(key, context):
 
 
 def change_reply(key, context, baselines):
+    if re.fullmatch(r"(?:さっきと比べて)?(?:明るさ|あかるさ)(?:は|が)?(?:基準から)?"
+                    r"何(?:%|パーセント)(?:減った|増えた|変わった)(?:の|かな)?", key):
+        sensor = _BY_NAME["明るさ"]
+        value = light_level(context)
+        if value is None:
+            return "今は明るさを測れないのだ。"
+        baseline = baselines.get(sensor)
+        if baseline is None:
+            return "先に「明るさを覚えて」って言ってね！"
+        if not 0 < baseline <= 255:
+            return "明るい所で、もう一度「明るさを覚えて」って言ってね！"
+        if value == baseline:
+            return "明るさの目盛りは基準と同じなのだ。"
+        direction = "増えた" if value > baseline else "減った"
+        percent = f"{abs(value - baseline) * 100 / baseline:.1f}".removesuffix(".0")
+        return f"明るさの目盛りは基準から約{percent}%{direction}のだ。"
     match = re.fullmatch(
         rf"(?:(?:今|いま)の|さっきと比べて)?({_NAME})(?:の値)?(?:を|は)?"
         r"(覚えて(?:おいて)?|記録して|さっきと比べて|どれだけ変わった|どう変わった|変わった|前との差)"
