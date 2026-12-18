@@ -100,6 +100,30 @@ class MediaTests(unittest.TestCase):
             self.command("--play", str(self.file), "--preview", str(target))
         self.device.assert_not_called()
 
+    @patch("usb_probe.selected_port")
+    @patch("hearing.Hearing")
+    def test_offline_microphone_gate_and_clipping(self, hearing, selected):
+        voice = np.zeros((16000 * 11, 2), np.int16)
+        voice[16000:24000, 1] = 1200 * np.sin(2 * np.pi * 220 * np.arange(8000) / 16000)
+        wavfile.write(self.file, 16000, voice)
+        args = ["--check-mic-wav", str(self.file)]
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(usb_probe.main(args), 1)
+            self.assertIn("10秒", output.getvalue())
+            args += ["--start", ".75", "--duration", "1", "--channel"]
+            self.assertEqual(usb_probe.main(args + ["left"]), 1)
+            self.assertIn("声の区間", output.getvalue())
+            self.assertEqual(usb_probe.main(args + ["right"]), 0)
+            self.assertIn("認識に渡せる区間 1.00 秒", output.getvalue())
+            voice[16000:24000, 1] = np.sign(voice[16000:24000, 1]) * 32767
+            wavfile.write(self.file, 16000, voice)
+            self.assertEqual(usb_probe.main(args + ["right"]), 1)
+            self.assertIn("音割れの兆候あり", output.getvalue())
+        selected.assert_not_called()
+        hearing.assert_not_called()
+        self.device.assert_not_called()
+
     def test_midi_uses_original_pitch_and_rests_from_a_replay(self):
         from score import midi_file, original
         target = self.file.with_suffix(".mid")

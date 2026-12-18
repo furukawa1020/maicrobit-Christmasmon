@@ -32,10 +32,8 @@ def prepare_wav(path, *, start=0, duration=None, channel="mix"):
     return pcm
 
 
-def _convert_wav(path, start, duration, channel):
+def _read_mono(path, start, duration, channel, *, microphone=False):
     import numpy as np
-    from scipy.io import wavfile
-    from scipy.signal import resample_poly
 
     try:
         with wave.open(str(path), "rb") as source:
@@ -44,6 +42,8 @@ def _convert_wav(path, start, duration, channel):
                     or rate not in (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)):
                 raise ValueError("8〜48kHzの標準的な16ビットPCMのモノラルまたはステレオWAVを指定してください。")
             first, count = _interval(source.getnframes(), rate, start, duration)
+            if microphone and count > rate * 10:
+                raise ValueError("音声認識の前処理は10秒以内の区間を選んでください。")
             capacity = (VOICE_BLOCKS * 1024 - 2 * RAMP_SAMPLES) * 384 // 125
             if count * 24000 > capacity * rate:
                 raise ValueError("本体の再生上限を超えます。約12秒以内の区間を選んでください。")
@@ -60,6 +60,35 @@ def _convert_wav(path, start, duration, channel):
         mono = samples[:, 0 if channel == "left" else 1].astype(float)
     else:
         raise ValueError("左右を選ぶ場合はステレオWAVと left または right を指定してください。")
+    return rate, mono
+
+
+def check_microphone_wav(path, *, start=0, duration=None, channel="mix"):
+    """Simulate the microphone link without loading a speech model."""
+    import numpy as np
+    from scipy.signal import resample_poly
+    from audio_check import _compress
+    from hearing import _prepare, _sustained_clipping
+
+    rate, mono = _read_mono(path, start, duration, channel, microphone=True)
+    signal = resample_poly(mono, 8000, rate)
+    wire = bytes(_compress(int(s)) for s in np.clip(np.rint(signal), -32768, 32767))
+    pcm = _prepare(wire)
+    clipped = _sustained_clipping(wire)
+    summary = (f"マイクの転送を模擬しました。入力 {len(wire) / 8000:.2f} 秒、"
+               f"認識に渡せる区間 {0 if pcm is None else len(pcm) / 16000:.2f} 秒。"
+               f"持続する音割れの兆候{'あり' if clipped else 'なし'}。")
+    if pcm is None:
+        summary += "声の区間を検出できません。声の前後を含めて確認してください。"
+    return pcm is not None and not clipped, summary
+
+
+def _convert_wav(path, start, duration, channel):
+    import numpy as np
+    from scipy.io import wavfile
+    from scipy.signal import resample_poly
+
+    rate, mono = _read_mono(path, start, duration, channel)
     if np.ptp(mono) == 0:
         raise ValueError("モノラルにすると無音または一定値です。別の区間かチャンネルを選んでください。")
     divisor = gcd(rate, 24000)

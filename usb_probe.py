@@ -230,6 +230,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--check-wav", metavar="WAV", help="本体をつながずに転送量と再生時間を確認します。")
+    modes.add_argument("--check-mic-wav", metavar="WAV",
+                       help="10秒以内のWAVで、本体マイクから認識に渡すまでの変換を試します。")
     modes.add_argument("--play", metavar="WAV", help="短いWAVを本体で1回再生します。会話画面は閉じてください。")
     modes.add_argument("--replay-midi", metavar="FILE.mid",
                        help="本体の鼻歌をスピーカーで再演し、原譜を新しいMIDIファイルに保存します。")
@@ -257,11 +259,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.preview is not None and args.check_wav is None:
         parser.error("--preview は --check-wav WAV と組み合わせてください。")
-    if args.play is None and args.check_wav is None and any(
+    if args.play is None and args.check_wav is None and args.check_mic_wav is None and any(
             value is not None for value in (args.start, args.duration, args.channel)):
-        parser.error("--start、--duration、--channel は --play WAV または --check-wav WAV と組み合わせてください。")
+        parser.error("--start、--duration、--channel は --play、--check-wav、--check-mic-wav で使えます。")
     selection = dict(start=args.start or 0, duration=args.duration, channel=args.channel or "mix")
     try:
+        if args.check_mic_wav is not None:
+            from usb_media import check_microphone_wav
+            ok, summary = check_microphone_wav(args.check_mic_wav, **selection)
+            print(summary)
+            return 0 if ok else 1
         if args.check_wav is not None:
             from usb_media import check_wav
             print(check_wav(args.check_wav, preview=args.preview, **selection))
