@@ -112,6 +112,29 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(self.probe("--magnet")[0], 1)
 
     @patch("usb_probe.time")
+    def test_axes_accepts_any_order_and_counts_each_stable_pose_once(self, clock):
+        clock.monotonic.side_effect = [n * .1 for n in range(40)]
+        directions = ["0,-1000,0", "0,0,990", "0,0,990", "0,1020,0",
+                      "-1005,0,0", "0,0,-1000", "990,0,0"]
+        self.stream.read_until.side_effect = [
+            f"SANTAMON4 id=199 mg={v}\n".encode() for v in directions for _ in range(3)]
+        code, text = self.probe("--axes")
+        self.assertEqual(code, 0)
+        self.assertEqual(text.count("Z+ を確認"), 1)
+        self.assertIn("6/6", text)
+        self.assertEqual(self.stream.write.call_args_list, [call(b"?")] * 21)
+
+    @patch("usb_probe.time")
+    def test_axes_reports_remaining_directions_after_motion_and_timeout(self, clock):
+        clock.monotonic.side_effect = [0, 0, .1, .2, .3, .4, .5, .6, 31]
+        values = ["0,0,-1000"] * 3 + ["830,0,0", "980,0,0", "900,0,0", "950,650,0", "990,0,0"]
+        self.stream.read_until.side_effect = [f"SANTAMON4 id=51 mg={v}\n".encode() for v in values]
+        code, text = self.probe("--axes")
+        self.assertEqual(code, 1)
+        self.assertIn("未確認の方向は X+、X-、Y+、Y-、Z+", text)
+        self.assertNotIn("Z-", text.split("未確認")[-1])
+
+    @patch("usb_probe.time")
     def test_balance_rehearsal_uses_only_read_only_commands(self, clock):
         clock.monotonic.return_value = 0
 
