@@ -90,11 +90,32 @@ def pitch_hint(reference, attempt):
     return f"{index+1}音目が{distance}{direction}"
 
 
+def gap_hint(reference, attempt):
+    """Identify a single added or dropped note only when its position is unique."""
+    if abs(len(reference)-len(attempt)) != 1 or min(len(reference), len(attempt)) < 2:
+        return ""
+    missing = len(reference) > len(attempt)
+    longer, shorter = (reference, attempt) if missing else (attempt, reference)
+    found = None
+    for index in range(len(longer)):
+        other = longer[:index] + longer[index+1:]
+        shifts = {a.key-b.key for a, b in zip(other, shorter)}
+        if len(shifts) == 1:
+            if found is not None:
+                return ""  # repeated notes or a scale may allow several alignments
+            found = index + 1
+    if found is None:
+        return ""
+    return f"お手本の{found}音目が抜けたかも" if missing else f"今回の{found}音目が余分かも"
+
+
 def rhythm_feedback(reference, attempt):
     """Compare boundaries in the singer's tempo, omitting the count-in."""
     count = len(reference)
     if count != len(attempt) or count < 2:
-        return f"音数　お手本{count}音・今回{len(attempt)}音"
+        summary = f"音数　お手本{count}音・今回{len(attempt)}音"
+        hint = gap_hint(reference, attempt)
+        return f"{summary}　{hint}" if hint else summary
     target_span = reference[-1].end - reference[0].start
     sung_span = attempt[-1].end - attempt[0].start
     deviations = []

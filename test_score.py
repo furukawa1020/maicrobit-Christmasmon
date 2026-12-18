@@ -405,6 +405,16 @@ class PracticeTests(unittest.TestCase):
         self.assertEqual(pitch_hint(reference, self.tune([64, 69])), "2音目が半音低い")
         self.assertEqual(pitch_hint(reference, self.tune([60, 68])), "2音目が2半音高い")
 
+    def test_count_difference_reports_only_a_unique_transposed_gap(self):
+        long = self.tune([60, 62, 65, 69])
+        short = self.tune([67, 72, 76])
+        self.assertIn("お手本の2音目が抜けたかも", rhythm_feedback(long, short))
+        self.assertIn("今回の2音目が余分かも", rhythm_feedback(short, long))
+        for melody, attempt in (([60, 62, 64], [62, 64]), ([60, 62, 62, 64], [60, 62, 64]),
+                                ([60, 62], [60]), ([60, 62, 65], [60, 66]),
+                                ([60, 62, 63, 65], [60, 65])):
+            self.assertNotIn("かも", rhythm_feedback(self.tune(melody), self.tune(attempt)))
+
     def test_whole_tempo_and_leading_delay_do_not_affect_rhythm(self):
         song = original([(3, 10, 60), (18, 10, 62), (33, 15, 64)])
         slower = original([(1, 20, 50), (31, 20, 52), (61, 30, 54)])
