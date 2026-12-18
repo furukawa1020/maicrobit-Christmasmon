@@ -21,6 +21,30 @@ class StageTests(unittest.TestCase):
         self.chat.commands.put((key, value))
         self.chat.controls()
 
+    def process(self, source, result=""):
+        from test_live import LiveTests
+        c = self.chat
+        c.stop.clear()
+        c.request(source)
+        reply, _, _ = LiveTests.process(self, lambda _: result)
+        c.speak(*reply[1:])
+        return reply[-1]
+
+    def test_voice_counts_and_clear(self):
+        from santa_chat import AddressedAudio
+        self.process(b"a")
+        self.process(AddressedAudio(b"b"), "会場の声")
+        self.process(b"c", "タイマーの残り時間は？")
+        self.process("タイマーを止めて")
+        self.do("voice_counts")
+        report = self.chat.events.queue[-1][1]
+        for field in ("受付 3件", "成功 2件", "呼びかけなし 1件", "空の結果 1件"):
+            self.assertIn(field, report)
+        self.assertNotIn("会場の声", report)
+        self.do("clear")
+        self.do("voice_counts")
+        self.assertEqual(self.chat.events.queue[-1][1].count("0件"), 4)
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1

@@ -135,6 +135,7 @@ class _Panel:
         root.bind("<F5>", lambda _: self.commands.put(("auto_reason", None)))
         root.bind("<F9>", lambda _: self.commands.put(("reload_hearing", None)))
         root.bind("<Control-t>", lambda _: self.commands.put(("timing", None)))
+        root.bind("<Control-d>", lambda _: self.commands.put(("voice_counts", None)))
         root.bind("<Control-j>", lambda _: self.commands.put(("toggle_name", None)))
         self.last_transcript = ""
         root.bind("<Control-r>", self.edit_transcript)
