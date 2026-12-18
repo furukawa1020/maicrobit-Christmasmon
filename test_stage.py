@@ -84,6 +84,23 @@ class StageTests(unittest.TestCase):
         self.assertIsNone(c.manual_audio)
         self.assertEqual(c.pending[0], "こんにちは")
 
+    def test_wait_for_answers_after_questions_only(self):
+        from chatter import QUIPS
+        from play_requests import answer_window
+        self.assertIsNone(answer_window("返事を8秒待っていた"))
+        c = self.chat
+        self.process("サンタもん、返事を八秒待って")
+        self.process("返事を31秒待って")
+        self.assertEqual(c.answer_wait, 8)
+        for question, delay in ((True, 8), (False, 2.5)):
+            clip = next(n for n, text in QUIPS.items() if ("？" in text or "言ってね" in text) == question)
+            c.auto_at = c.listen_until = 0
+            c.update(replace(self.frame, clip=clip, flags=133))
+            c.update(replace(self.frame, done=self.frame.done + 1))
+            self.assertEqual((c.listen_until, c.auto_at), (100 + delay,) * 2)
+        self.process("返事の待ち時間を元に戻して")
+        self.assertEqual(c.answer_wait, 4)
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1

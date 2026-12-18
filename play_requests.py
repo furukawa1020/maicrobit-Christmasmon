@@ -55,6 +55,21 @@ def speed_request(text):
 
 
 @dataclass(frozen=True)
+class AnswerWindow:
+    seconds: int
+
+
+def answer_window(text):
+    key = request_key(text)
+    if re.fullmatch(r"返事の待ち時間を?元に戻して", key):
+        return AnswerWindow(4)
+    match = re.fullmatch(r"(?:質問の後は)?返事を?([0-9一二三四五六七八九十]+)秒(?:間)?待って(?:ね|ください)?", key)
+    if match:
+        seconds = short_number(match[1]) or 0
+        return AnswerWindow(seconds if 2 <= seconds <= 30 else 0)
+
+
+@dataclass(frozen=True)
 class SpeechPause:
     frames: int
 
