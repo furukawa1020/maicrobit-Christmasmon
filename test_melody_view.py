@@ -679,6 +679,26 @@ class ViewerTests(unittest.TestCase):
         self.sing_take(data, song[:2])
         self.assertEqual(view.training.entrycget(label, "state"), "disabled")
 
+    @patch("score_player.MidiPort")
+    def test_loop_uses_pitch_hint_and_neighbors_then_stops_on_next_take(self, port):
+        song = [(i*10, 8, 60+i) for i in range(5)]
+        data = self.finish_song(song)
+        view = self.view
+        view.practice.toggle.invoke()
+        self.sing_take(data, [(i*10, 8, key) for i, key in enumerate((65, 66, 69, 68, 69))])
+        self.assertIn("3音目", view.practice.status["text"])
+        view.training.invoke("3音目とその前後を反復")
+        self.assertEqual(view.player.period, 2120)
+        onsets = [(e.tick, e.key) for e in view.player.sequence if e.on]
+        self.assertEqual(onsets, [(500, 61), (700, 62), (900, 63),
+                                  (1560, 66), (1760, 69), (1960, 68)])
+        view.training.invoke("反復を停止")
+        self.assertFalse(view.player.playing)
+        view.training.invoke("3音目とその前後を反復")
+        self.sing_take(data, song)
+        self.assertFalse(view.player.playing)
+        self.assertEqual(view.training.entrycget("音程のずれた所を反復", "state"), "disabled")
+
     def test_feedback_points_to_outlier_after_removing_key_change(self):
         data = self.finish_song([(0, 10, 60), (15, 10, 62), (25, 12, 64)])
         practice = self.view.practice

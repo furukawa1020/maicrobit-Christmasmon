@@ -11,7 +11,7 @@ from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
 from score_player import Preview
-from score_practice import Practice, comparison, matched_reference, overlay
+from score_practice import Practice, comparison, drill, matched_reference, overlay, pitch_miss
 from score_wav import render_wav
 
 
@@ -112,7 +112,9 @@ class MelodyView:
         self.training.add_command(label="お手本と今回を聴き比べる", command=self.toggle_comparison,
                                   state="disabled")
         self.training.add_command(label="今回のキーと速さで聴き比べる",
-                                  command=lambda: self.toggle_comparison(matched=True), state="disabled")
+                                  command=lambda: self.toggle_comparison("matched"), state="disabled")
+        self.training.add_command(label="音程のずれた所を反復", command=lambda: self.toggle_comparison("drill"),
+                                  state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -269,24 +271,29 @@ class MelodyView:
         available = self.can_compare() and matched_reference(self.practice.reference, self.practice.score)
         label = "聴き比べを停止" if self.comparing == "matched" else "今回のキーと速さで聴き比べる"
         self.training.entryconfigure(3, label=label, state="normal" if available else "disabled")
+        miss = self.can_compare() and pitch_miss(self.practice.reference, self.practice.score)
+        label = f"{miss[0]+1}音目とその前後を反復" if miss else "音程のずれた所を反復"
+        self.training.entryconfigure(4, label="反復を停止" if self.comparing == "drill" else label,
+                                     state="normal" if miss else "disabled")
 
     def can_compare(self):
         return (self.practice.idle and bool(self.practice.history.latest)
                 and self.practice.history.latest == self.practice.score)
 
-    def toggle_comparison(self, *, matched=False):
-        mode = "matched" if matched else "raw"
+    def toggle_comparison(self, mode="raw"):
         if self.comparing == mode:
             self.player.stop()
         elif self.can_compare():
             reference, score = self.practice.reference, self.practice.score
-            if matched:
+            if mode == "matched":
                 reference = matched_reference(reference, score)
-                if not reference:
-                    return
+            looping = mode == "drill"
+            pair = drill(reference, score) if looping else comparison(reference, score)
+            if not pair:
+                return
             self.player.stop()
             self.comparing = mode
-            self.player.play(comparison(reference, score))
+            self.player.play(pair, loop=looping)
 
     def toggle_reference_preview(self):
         if self.previewing_reference:
