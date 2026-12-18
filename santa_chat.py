@@ -1,6 +1,7 @@
 """サンタもんの会話画面。音声と履歴はプロセスのメモリ内だけで扱う。"""
 
 from collections import deque
+from dataclasses import dataclass
 from contextlib import ExitStack
 from pathlib import Path
 from queue import Empty, Queue
@@ -50,6 +51,18 @@ SENSOR_GAMES = {
 
 
 RELOAD_HEARING = object()
+
+
+@dataclass
+class VoiceCounts:
+    submitted: int = 0
+    recognized: int = 0
+    empty: int = 0
+    skipped: int = 0
+
+    def report(self):
+        return (f"声の受付 {self.submitted}件（F8含む）　文字起こし成功 {self.recognized}件"
+                f"（うち呼びかけなし {self.skipped}件）　空の結果 {self.empty}件")
 
 
 class AddressedAudio(bytes):
@@ -146,6 +159,7 @@ class Chat:
         self.manual_only = False
         self.review_audio = False
         self.require_name = False
+        self.voice_counts = VoiceCounts()
         self.auto = True
         self.auto_remaining = None
         self.pause_until = 0
@@ -284,6 +298,7 @@ class Chat:
                 recognized = replied = None
                 try:
                     if isinstance(source, bytes):
+                        counts = self.voice_counts
                         try:
                             text = hearing.transcribe(source) if self.can_hear else ""
                         finally:
@@ -292,13 +307,16 @@ class Chat:
                         if turn != self.turn:
                             continue
                         if not text:
+                            counts.empty += 1
                             self.retry_hint = hearing.last_hint if self.can_hear else ""
                             self.retry_until = time.monotonic() + 4
                             continue
+                        counts.recognized += 1
                         if isinstance(source, AddressedAudio):
                             from play_requests import addressed_text
                             text = addressed_text(text)
                             if text is None:
+                                counts.skipped += 1
                                 continue
                         recognized = time.perf_counter()
                         self.emit("transcript", text)
@@ -429,6 +447,8 @@ class Chat:
         self.phrases.reset()
         self.turn += 1
         self.recognizing_turn = self.turn if isinstance(source, bytes) else None
+        if self.recognizing_turn is not None:
+            self.voice_counts.submitted += 1
         context = self.frame.context() if self.frame else "本体は未接続。"
         self.jobs.put((self.turn, source, context, self.last_auto))
         self.last_auto = None
@@ -694,6 +714,7 @@ class Chat:
                 self.stop_timer()
                 self.reaction_score = (0, 0.0, None)
                 self.last_timing = None
+                self.voice_counts = VoiceCounts()
                 self.emit("pending", 0)
                 self.jobs.put((self.turn, None, "", None))
                 self.last_auto = None
@@ -723,6 +744,8 @@ class Chat:
                 self.emit("info", "自動おしゃべり　" + (reason or "開始できます。"))
             if key == "timing":
                 self.emit("info", self.last_timing or "返事の処理時間はまだありません。")
+            if key == "voice_counts":
+                self.emit("info", self.voice_counts.report())
             if key == "reload_hearing":
                 if (not self.ready.is_set() or self.busy or self.manual_audio is not None
                         or self.waiting_audio is not None or self.phrases.active or self.pending):
