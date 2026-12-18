@@ -242,6 +242,50 @@ def magnet(stream):
     return False, f"最大変化は{axis}軸で {peak} µT。135 µTを超えるように少し速く動かしてください。"
 
 
+def _gravity_direction(values):
+    axis = max(range(3), key=lambda i: abs(values[i]))
+    if not 820 <= abs(values[axis]) <= 1180:
+        return None
+    if any(abs(v) > 250 for i, v in enumerate(values) if i != axis):
+        return None
+    return "XYZ"[axis] + ("+" if values[axis] > 0 else "-")
+
+
+def axes(stream):
+    """Verify each polarity of all three accelerometer channels under gravity."""
+    pending = [axis + sign for axis in "XYZ" for sign in "+-"]
+    print("表、裏、左右の側面、上下の側面を順不同で下に向け、各姿勢で少し止めてください。", flush=True)
+    deadline = time.monotonic() + 30
+    history = []
+    while pending:
+        _, data = query(stream)
+        try:
+            if int(data["id"]) not in (0x33, 0xC7):
+                return False, "加速度センサーを検出できません。"
+            values = _vector(data, "mg", 4096)
+        except (KeyError, ValueError):
+            return False, "3軸の加速度を読み取れません。USB接続とHEXを確認してください。"
+        now = time.monotonic()
+        if now >= deadline:
+            return False, "時間切れです。未確認の方向は " + "、".join(pending) + " です。"
+        direction = _gravity_direction(values)
+        if direction not in pending:
+            history.clear()
+        else:
+            if history and (now - previous > .25 or direction != _gravity_direction(history[-1])):
+                history.clear()
+            history.append(values)
+            history = history[-3:]
+            if len(history) == 3 and all(max(v) - min(v) <= 100 for v in zip(*history)):
+                pending.remove(direction)
+                print(f"{6-len(pending)}/6　{direction} を確認。加速度 {values} mg。", flush=True)
+                history.clear()
+        previous = now
+        if pending:
+            time.sleep(.1)
+    return True, "加速度センサーの6方向をすべて確認しました。"
+
+
 def balance(stream):
     """Use the game's real thresholds, dwell times and deadline with read-only reports."""
     game = BalanceGame(time.monotonic())
@@ -287,6 +331,8 @@ def main(argv=None):
                        help="ロゴに触れたときと指を離したときの反応を確認します。")
     modes.add_argument("--balance", action="store_const", const=balance, dest="probe",
                        help="水平、傾き、水平の3姿勢を実際のゲーム判定で練習します。")
+    modes.add_argument("--axes", action="store_const", const=axes, dest="probe",
+                       help="加速度センサーが6方向すべてに反応するか調べます。")
     modes.add_argument("--mic", action="store_const", const=microphone, dest="probe",
                        help="マイクの音量としきい値を数値で確認します。")
     modes.add_argument("--melody", action="store_const", const=melody, dest="probe",
