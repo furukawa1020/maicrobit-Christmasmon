@@ -23,6 +23,21 @@ _WORDS = """
 _KANA = str.maketrans({code: code - 0x60 for code in range(ord("ァ"), ord("ヴ") + 1)})
 _LARGE = str.maketrans("ぁぃぅぇぉっゃゅょゎ", "あいうえおつやゆよわ")
 
+# A recognizer often writes the player's answer in kanji. Resolve only
+# standalone words, not characters inside a sentence or a person's name.
+_READINGS = {
+    "卵": "たまご", "玉子": "たまご", "狸": "たぬき", "竹": "たけ", "太鼓": "たいこ",
+    "宝物": "たからもの", "畳": "たたみ", "鯛": "たい", "蛸": "たこ", "凧": "たこ",
+    "向日葵": "ひまわり", "桜": "さくら", "花": "はな", "森": "もり", "紅葉": "もみじ",
+    "空": "そら", "星": "ほし", "月": "つき", "雪": "ゆき", "雪だるま": "ゆきだるま",
+    "手袋": "てぶくろ", "帽子": "ぼうし", "靴下": "くつした", "鈴": "すず", "煙突": "えんとつ",
+    "羊": "ひつじ", "熊": "くま", "猫": "ねこ", "犬": "いぬ", "狐": "きつね",
+    "猿": "さる", "象": "ぞう", "虎": "とら", "兎": "うさぎ", "麒麟": "きりん",
+    "駱駝": "らくだ", "喇叭": "らっぱ", "大根": "だいこん", "林檎": "りんご",
+    "苺": "いちご", "蜜柑": "みかん", "西瓜": "すいか", "葡萄": "ぶどう", "人参": "にんじん",
+    "時計": "とけい", "眼鏡": "めがね", "電話": "でんわ", "電車": "でんしゃ", "車": "くるま",
+}
+
 
 def _next_letter(word):
     last = word.rstrip("ー")[-1].translate(_LARGE)
@@ -71,6 +86,7 @@ class WordChain:
         if word in ("ひんと", "しりとりのひんと"):
             example = self._pick()
             return f"たとえば「{example}」はどう？" if example else f"「{self.expected}」からだよ！"
+        word = _READINGS.get(word, word)
         if re.fullmatch(r"[ぁ-ゔー]", word):
             return f"「{self.expected}」から始まる2文字以上の言葉をもう一度お願いね！"
         if not re.fullmatch(r"[ぁ-ゔ][ぁ-ゔー]{1,15}", word):
