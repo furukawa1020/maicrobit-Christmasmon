@@ -36,6 +36,58 @@ class Hold:
         return bool(value) and now - self.since >= duration
 
 
+def delivery_request(text):
+    return bool(re.fullmatch(r"(?:プレゼント)?(?:配達|はいたつ)ゲーム(?:を?(?:始めて|やろう|開始))?",
+                             request_key(text)))
+
+
+class Delivery:
+    title = "配達ゲーム"
+    intro = "明るい場所で水平にしてね。サンタの配達に出発！"
+    success = "プレゼントを届けて、そりで帰ってきたのだ！"
+
+    def __init__(self, now):
+        self.deadline = now + 35
+        self.hold = Hold()
+        self.direction = random.choice("←→")
+        self.phase = "start"
+        self.hint = self.intro
+        self.last = None
+
+    def sample(self, now, f):
+        if self.phase == "done":
+            return True
+        if self.last is not None:
+            if now <= self.last:
+                return False
+            if now - self.last > .5:
+                self.phase = "start"
+                self.hint = self.intro
+        self.last = now
+        direction = pose(f)
+        if self.phase == "start":
+            if self.hold.stable(now, direction == "水平" and f.light >= 55, .45):
+                self.bright = f.light
+                self.phase = "tilt"
+                self.hint = f"手を離して {self.direction} に傾けよう。"
+        elif self.phase == "tilt":
+            if self.hold.stable(now, "tilt" if direction == self.direction and
+                                f.light >= .55 * self.bright else None):
+                self.phase = "cover"
+                self.hint = "そのままLEDを手で隠そう！"
+        elif self.phase == "cover":
+            if direction != self.direction:
+                self.phase = "tilt"
+                self.hint = f"手を離して、もう一度 {self.direction} に傾けよう。"
+                self.hold = Hold()
+            elif self.hold.stable(now, "cover" if f.light <= .3 * self.bright else None):
+                self.phase = "return"
+                self.hint = "届いたよ！ 手を離して水平に戻そう。"
+        elif self.hold.stable(now, "return" if direction == "水平" and
+                              f.light >= .65 * self.bright else None):
+            self.phase = "done"
+        return self.phase == "done"
+
 class Directions:
     title = "方向記憶ゲーム"
     intro = "矢印を3つ覚えよう。↑はUSB端子の方だよ。"

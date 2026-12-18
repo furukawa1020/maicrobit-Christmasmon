@@ -14,6 +14,36 @@ class GestureTests(unittest.TestCase):
     def hold(self, game, start, f):
         return any(game.sample(start + i * .1, f) for i in range(6))
 
+    def test_delivery_needs_tilt_before_shade(self):
+        factory, matches = SENSOR_GAMES["delivery"]
+        self.assertTrue(matches("プレゼント配達ゲームをやろう"))
+        self.assertFalse(matches("配達ゲームって何？"))
+        g = factory(0)
+        g.direction = "→"
+        side = frame(600, 0, 800)
+        dark = frame(600, 0, 800, 20)
+        self.hold(g, 0, frame(light=20))
+        self.assertEqual(g.phase, "start")
+        self.hold(g, .6, frame())
+        self.hold(g, 1.2, dark)
+        self.assertEqual(g.phase, "tilt")
+        self.hold(g, 1.8, side)
+        self.assertEqual(g.phase, "cover")
+        self.hold(g, 2.4, frame(light=20))
+        self.assertEqual(g.phase, "tilt")
+        self.hold(g, 3, side)
+        self.hold(g, 3.6, dark)
+        self.hold(g, 4.2, frame(light=20))
+        self.assertEqual(g.phase, "return")
+        self.assertTrue(self.hold(g, 4.8, frame()))
+
+    def test_delivery_recalibrates_after_disconnect(self):
+        g = SENSOR_GAMES["delivery"][0](0)
+        self.hold(g, 0, frame())
+        self.assertEqual(g.phase, "tilt")
+        g.sample(2, frame(light=10))
+        self.assertEqual(g.phase, "start")
+
     def test_remember_directions(self):
         factory, matches = SENSOR_GAMES["directions"]
         self.assertTrue(matches("サンタもん、方向記憶ゲームを始めて"))
