@@ -190,6 +190,30 @@ class Share(NamedTuple):
         return f"ひとり{share}{self.unit}ずつ。{remainder}"
 
 
+def enough_presents(key):
+    match = re.fullmatch(
+        rf"(?:{_PRESENT}[はが]?)?({_NUMBER})(個|枚|本|袋|箱|つ)(?:の{_PRESENT})?"
+        rf"(?:で|を|あるけど|あれば)?({_NUMBER})人に(?:一人|1人|ひとり)?"
+        rf"({_NUMBER})(個|枚|本|袋|箱|つ)ずつ(?:配って|配ると|配るのに|で)?"
+        r"(?:足りる|足りますか|何(個|枚|本|袋|箱)足りない)(?:かな|の)?", key)
+    if not match:
+        return None
+    stock, unit, people, each, each_unit, asked = match.groups()
+    unit = "個" if unit == "つ" else unit
+    if unit != ("個" if each_unit == "つ" else each_unit) or (asked and asked != unit):
+        return "手持ちと一人分は同じ単位で教えてね！"
+    people, each = _count(people), _count(each)
+    if not people or not each:
+        return "人数と一人分は1以上で教えてね！"
+    needed = people * each
+    left = _count(stock) - needed
+    if left == 0:
+        return f"{needed}{unit}でぴったり足りるのだ！"
+    if left < 0:
+        return f"{needed}{unit}必要だよ。あと{-left}{unit}足りないのだ。"
+    return f"{needed}{unit}あれば足りるよ。{left}{unit}余るのだ！"
+
+
 def sharing(key, previous=None):
     if previous:
         change = re.fullmatch(rf"(?:じゃあ|では|それなら)?({_NUMBER})(人|個|枚|本|袋|箱|つ)"
