@@ -647,12 +647,14 @@ class Chat:
             self.resume()
             self.emit("info", "音声認識を取り消しました。結果は使いません。")
             return
-        if self.manual_audio is None and self.waiting_audio is None:
+        if (self.manual_audio is None and self.waiting_audio is None
+                and not self.phrases.active and not self.phrases.words):
             if self.review_pending:
                 self.review_pending = False
                 self.emit("info", "確認を終えました。下書きはそのままです。")
             return
         self.end_listen()
+        self.phrases.reset()
         self.waiting_audio = None
         self.listen_until = 0
         now = time.monotonic()

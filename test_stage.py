@@ -65,6 +65,25 @@ class StageTests(unittest.TestCase):
             self.assertFalse(c.review_pending)
         self.assertFalse(c.review_audio)
 
+    def test_escape_discards_voice_before_it_is_submitted(self):
+        c = self.chat
+        for _ in range(11):
+            c.update(receive(wire(900)))
+        self.assertTrue(c.phrases.words)
+        self.do("cancel_listen")
+        self.assertFalse(c.phrases.words)
+        self.assertFalse(c.phrases.pre)
+        for _ in range(15):
+            c.update(receive(wire(900)))
+        self.assertFalse(c.phrases.active)
+        self.assertTrue(c.jobs.empty())
+        self.do("listen")
+        self.assertEqual(c.manual_audio, b"")
+        self.assertFalse(c.busy)
+        self.do("text", "こんにちは")
+        self.assertIsNone(c.manual_audio)
+        self.assertEqual(c.pending[0], "こんにちは")
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1
