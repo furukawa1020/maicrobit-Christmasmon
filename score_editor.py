@@ -43,6 +43,19 @@ def split_triplet(notes, first, last):
     return notes[:first] + triplet + notes[first+1:], (first, first+2)
 
 
+def trill(notes, first, last):
+    start, duration, key = notes[first]
+    # Alternate at most once per 80 ms. An odd count resolves to the original note.
+    count = duration // 4
+    if count % 2 == 0:
+        count -= 1
+    if first != last or count < 3 or key+2 > 115:
+        return
+    edges = [start + round(duration*i/count) for i in range(count+1)]
+    parts = tuple((a, b-a, key+2*(i%2)) for i, (a, b) in enumerate(zip(edges, edges[1:])))
+    return notes[:first] + parts + notes[last+1:], (first, first+count-1)
+
+
 def merge_notes(notes, first, last):
     if first == last:
         return
@@ -312,6 +325,7 @@ class EditMenu(tk.Menubutton):
             ("20ms 短く", "Ctrl+↓", shorten),
             ("中央で二音に分ける", "", split_note),
             ("三連符に分ける", "", split_triplet),
+            ("トリル（全音上と交互に）", "", trill),
             ("つないで一音にする", "", merge_notes),
             ("休符にする", "Delete", make_rest),
             ("削除して後ろを詰める", "", remove_phrase),

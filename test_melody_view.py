@@ -797,6 +797,27 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(menu.entrycget("20ms 長く", "state"), "disabled")
         self.assertEqual(view.arrangement()[0].end, 40)
 
+    def test_trill_alternates_within_one_safe_note(self):
+        song = [(0, 11, 60), (11, 12, 114), (24, 27, 113), (51, 5, 64)]
+        self.finish_song(song)
+        view = self.view
+        menu = view.edit_menu.menu
+        label = "トリル（全音上と交互に）"
+        for index in (0, 1):
+            self.click_note(index)
+            self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        self.click_note(2)
+        menu.invoke(label)
+        part = view.displayed_notes()[2:-1]
+        self.assertEqual(view.selection(), (2, 6))
+        self.assertEqual([k for _, _, k in part], [113, 115, 113, 115, 113])
+        self.assertEqual(part[0][0], 24)
+        self.assertEqual(sum(part[-1][:2]), 51)
+        self.assertEqual(sum(length for _, length, _ in part), 27)
+        self.assertTrue(all(length >= 4 for _, length, _ in part))
+        view.restore(False)
+        self.assertEqual(view.displayed_notes(), tuple(song))
+
     def test_passing_tones_only_fill_short_gaps_inside_selection(self):
         song = [(0, 4, 50), (8, 4, 60), (16, 5, 67), (36, 5, 61),
                 (45, 5, 63), (53, 4, 70), (73, 4, 65), (81, 4, 71)]
