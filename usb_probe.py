@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import serial
 
-from board import MODELS, NAMES, REPORT_LIMIT, microbit_devices, parse_report, selected_port
+from board import Board, MODELS, NAMES, REPORT_LIMIT, microbit_devices, parse_report, selected_port
 from play_requests import BalanceGame, LightGame
 
 
@@ -46,6 +46,37 @@ def latency(stream):
         summary += f"応答時間の中央値 {median(elapsed):.1f} ミリ秒、最大 {max(elapsed):.1f} ミリ秒。"
     if lost:
         return False, summary + "USB接続と本体のHEXを確認し、再測定してください。"
+    return True, summary
+
+
+def stream_quality(port):
+    """Count gaps in the chat protocol. Do not retain audio or inspect samples."""
+    print("会話用の通信を約3秒間確認します。マイクがオンなら音声も届きますが保存しません。", flush=True)
+    target = 150
+    received = missed = longest = 0
+    previous = None
+    with closing(Board(port)) as board:
+        deadline = time.monotonic() + 5
+        while received < target and time.monotonic() < deadline:
+            frame = board.read()
+            if frame is None:
+                continue
+            if previous is not None:
+                delta = (frame.seq - previous) & 0xffff
+                # At 50 frames per second, a larger jump than this entire
+                # measurement cannot represent normal forward progress.
+                if not 1 <= delta <= 250:
+                    return False, "連番が重複または不連続です。本体の再起動やUSB接続を確認してください。"
+                missed += delta - 1
+                longest = max(longest, delta - 1)
+            previous = frame.seq
+            received += 1
+    summary = (f"受信 {received}/{target} フレーム、連番の欠落 {missed}、"
+               f"最長の連続欠落 {longest} フレーム（約 {20 * longest} ミリ秒）。")
+    if received < target:
+        return False, summary + "時間切れです。接続を確認して再測定してください。"
+    if missed:
+        return False, summary + "本体の送信やUSB通信が途切れています。"
     return True, summary
 
 
@@ -323,6 +354,8 @@ def main(argv=None):
                        help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
     modes.add_argument("--latency", action="store_const", const=latency, dest="probe",
                        help="USBの状態照会を10回試して応答の欠落と待ち時間を調べます。")
+    modes.add_argument("--stream", action="store_true",
+                       help="会話用に150フレームを受信し連番の欠落を調べます。マイク音声は保存しません。")
     modes.add_argument("--light", action="store_const", const=light, dest="probe",
                        help="明るさゲームの遮光と復帰を会場の照明で練習します。")
     modes.add_argument("--magnet", action="store_const", const=magnet, dest="probe",
@@ -369,7 +402,9 @@ def main(argv=None):
                 print("micro:bit V2 が見つかりません。USB接続を確認してください。")
             return 0 if devices else 1
         port = selected_port()
-        if args.play is not None:
+        if args.stream:
+            ok, detail = stream_quality(port)
+        elif args.play is not None:
             from usb_media import play_file
             ok, detail = play_file(port, args.play, **selection)
         elif args.replay_midi is not None:

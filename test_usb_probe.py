@@ -2,6 +2,7 @@
 
 from contextlib import redirect_stdout
 import io
+from types import SimpleNamespace
 import unittest
 from unittest.mock import call, patch
 
@@ -30,6 +31,38 @@ class ProbeTests(unittest.TestCase):
         with redirect_stdout(output):
             code = usb_probe.main(list(args))
         return code, output.getvalue()
+
+    @patch("usb_probe.Board")
+    def test_chat_frames_wrap_and_measure_separate_gaps(self, factory):
+        board = factory.return_value
+        board.read.side_effect = [None] + [SimpleNamespace(seq=(65534+i) % 65536) for i in range(150)]
+        code, text = self.probe("--stream")
+        self.assertEqual(code, 0)
+        self.assertIn("欠落 0", text)
+        factory.assert_called_once_with("COM4")
+        board.close.assert_called_once()
+        # Two gaps of 3 and 1 frame, without reading any microphone content.
+        board.read.side_effect = [SimpleNamespace(seq=i) for i in range(154) if i not in (1, 2, 3, 8)]
+        code, text = self.probe("--stream")
+        self.assertEqual(code, 1)
+        self.assertIn("連番の欠落 4", text)
+        self.assertIn("60 ミリ秒", text)
+        self.serial.assert_not_called()
+
+    @patch("usb_probe.time")
+    @patch("usb_probe.Board")
+    def test_stream_stops_on_timeout_repeat_reset_or_disconnect(self, factory, clock):
+        board = factory.return_value
+        for values, hint in (([2, 2], "重複"), ([101, 0], "不連続"), ([None, None], "時間切れ")):
+            clock.monotonic.side_effect = [0, .1, .2, 5]
+            board.read.side_effect = [None if v is None else SimpleNamespace(seq=v) for v in values]
+            code, text = self.probe("--stream")
+            self.assertEqual(code, 1)
+            self.assertIn(hint, text)
+        clock.monotonic.side_effect = [0, 0]
+        board.read.side_effect = OSError("USB")
+        self.assertEqual(self.probe("--stream")[0], 1)
+        self.assertEqual(board.close.call_count, 4)
 
     def test_features_use_only_a_report_request(self):
         self.stream.read_until.return_value = b"SANTAMON4 auto_mute=1 tune=1 id=51\r\n"
