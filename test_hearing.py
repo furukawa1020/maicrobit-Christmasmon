@@ -145,6 +145,18 @@ class HearingTests(unittest.TestCase):
         self.assertEqual(hearing.transcribe(audio), "こんにちは")
         self.assertEqual(hearing.last_hint, "")
 
+    def test_frozen_or_flat_microphone_input_has_its_own_advice(self):
+        hearing = Hearing.__new__(Hearing)
+        hearing._decode = Mock()
+        # A quiet USB frame may encode zero with either sign.
+        for flat in (b"\x7f\xff" * 2000, b"\x80" * 4000):
+            self.assertEqual(hearing.transcribe(flat), "")
+            self.assertIn("USB接続", hearing.last_hint)
+        for other in (bytes(3999), b"\xfe\xff" * 2000):
+            self.assertEqual(hearing.transcribe(other), "")
+            self.assertNotIn("USB接続", hearing.last_hint)
+        hearing._decode.assert_not_called()
+
     def test_clipping_advice_requires_sustained_peaks_and_failed_recognition(self):
         hearing = Hearing.__new__(Hearing)
         hearing._decode = Mock(return_value="")
