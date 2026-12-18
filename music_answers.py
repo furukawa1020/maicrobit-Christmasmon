@@ -26,6 +26,18 @@ def _midi(name, sign, octave):
 
 def pitch_reply(key):
     """The board uses A4 = 440 Hz. Show the nearest note and signed detuning."""
+    transpose = re.fullmatch(
+        rf"{_NOTE}を([0-9]{{1,3}})?半音(?:だけ)?(上げ|下げ)(?:ると|たら)"
+        r"(?:何の音|なんの音|どの音|何になる|何)(?:ですか|かな|になる)?",
+        spoken_numbers(key), re.I)
+    if transpose:
+        start = _midi(*transpose.group(1, 2, 3))
+        steps = int(transpose[4] or 1)
+        target = start + (steps if transpose[5] == "上げ" else -steps)
+        if not (12 <= start <= 119 and 12 <= target <= 119):
+            return _RANGE_HINT
+        return f"移調すると{_name(target)}なのだ！"
+
     match = re.fullmatch(r"([0-9]{1,6}(?:\.[0-9]+)?)(?:Hz|ヘルツ)(?:の音)?は?"
                          r"(?:何の音|なんの音|何の音程|どの音|音名は何)(?:ですか|かな)?", key, re.I)
     if match:
