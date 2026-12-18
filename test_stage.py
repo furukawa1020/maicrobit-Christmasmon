@@ -161,6 +161,26 @@ class StageTests(unittest.TestCase):
         self.process("タイマーを10秒延長して")
         self.assertIsNone(c.timer_end)
 
+    def test_game_report_counts_decided_rounds(self):
+        from party_games import TiltSelector
+        c = self.chat
+        for game, outcome in (("A", "win"), ("A", "fail"), ("B", "timeout"), ("C", "cancel")):
+            g = c.sensor_game = Mock(title=game, failed="失敗" if outcome == "fail" else "",
+                                     deadline=99 if outcome == "timeout" else 120)
+            g.sample.return_value = outcome == "win"
+            if outcome == "cancel":
+                self.do("cancel_listen")
+            else:
+                c.play_sensor_game(100)
+                c.resume()
+        c.sensor_game = TiltSelector(0)
+        c.play_sensor_game(100)
+        self.do("game_record")
+        self.assertEqual(c.game_record, {"A": (1, 2), "B": (0, 1)})
+        self.assertIn("A　1 / 2回", c.events.queue[-1][1])
+        self.do("clear")
+        self.assertIn("まだ", c.game_report())
+
     def test_auto_explanation_follows_the_longest_wait(self):
         c = self.chat
         c.typing_until, c.gap_until = 103, 108.1
