@@ -70,6 +70,15 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(self.command("--play", str(self.file)), 1)
         self.device.assert_not_called()
 
+    def test_dc_and_silent_after_quantization_never_transfer(self):
+        tiny = np.rint(np.sin(2*np.pi*440*np.arange(24000)/24000)*4).astype(np.int16)
+        for signal, error in ((np.full(24000, 2000, np.int16), "一定値"), (tiny, "本体用")):
+            wavfile.write(self.file, 24000, signal)
+            with self.assertRaisesRegex(ValueError, error):
+                usb_media.check_wav(self.file)
+            self.assertEqual(self.command("--play", str(self.file)), 1)
+        self.device.assert_not_called()
+
     def test_midi_uses_original_pitch_and_rests_from_a_replay(self):
         from score import midi_file, original
         target = self.file.with_suffix(".mid")
