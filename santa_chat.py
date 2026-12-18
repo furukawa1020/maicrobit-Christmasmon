@@ -522,6 +522,17 @@ class Chat:
             elif song.operation == "resume" and self.timer_paused is not None:
                 self.timer_end = now + self.timer_paused
                 self.timer_paused = self.timer_left = None
+            elif song.operation == "adjust":
+                left = self.timer_paused if self.timer_paused is not None else (self.timer_end or now) - now
+                if left > 0:
+                    adjusted = left + song.seconds
+                    if not 1 <= adjusted <= 3600:
+                        self.emit("info", "残り時間が1秒〜60分の範囲を外れるので変更しません。")
+                        return
+                    if self.timer_paused is not None:
+                        self.timer_paused = adjusted
+                    else:
+                        self.timer_end += song.seconds
             self.tick_timer()
             if self.timer_paused is not None:
                 self.emit("info", f"タイマーは残り{self.timer_left}秒で一時停止中です。")
