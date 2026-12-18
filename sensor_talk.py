@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 import operator
 import re
-from statistics import median
+from statistics import median, pstdev
 
 
 @dataclass(frozen=True)
@@ -247,7 +247,8 @@ def light_percent_reply(key, context):
 def sample_reply(key, context, samples):
     match = re.fullmatch(
         rf"(?:(?:今|いま)の)?({_NAME})(?:を|の)?(メモして|サンプルに追加して|平均|平均値|中央値|"
-        r"測定結果|測定メモを消して|メモを消して|(?:最後|直近)の(?:測定)?メモを(?:消して|取り消して))"
+        r"ばらつき|標準偏差|測定結果|測定メモを消して|メモを消して|"
+        r"(?:最後|直近)の(?:測定)?メモを(?:消して|取り消して))"
         r"(?:は|を教えて|ください|ね)?", key)
     if not match:
         return None
@@ -275,6 +276,11 @@ def sample_reply(key, context, samples):
     if sensor not in samples:
         return f"「{sensor.label}をメモして」で測定を始めてね！"
     values = samples[sensor]
+    if action in ("ばらつき", "標準偏差"):
+        if len(values) < 2:
+            return f"あと一回「{sensor.label}をメモして」って言ってね！"
+        deviation = f"{pstdev(values):.2f}".rstrip("0").rstrip(".")
+        return f"{sensor.label}の直近{len(values)}回の母標準偏差は{deviation}{sensor.unit}なのだ。"
     if action == "中央値":
         return f"{sensor.label}の直近{len(values)}回の中央値は{median(values):g}{sensor.unit}なのだ。"
     mean = f"{sum(values) / len(values):.2f}".rstrip("0").rstrip(".")
