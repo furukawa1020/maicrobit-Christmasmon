@@ -797,6 +797,29 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(menu.entrycget("20ms 長く", "state"), "disabled")
         self.assertEqual(view.arrangement()[0].end, 40)
 
+    def test_pitch_transfer_preserves_target_timing_and_is_local_to_score(self):
+        song = [(0, 6, 60), (7, 6, 62), (19, 7, 64), (30, 5, 65)]
+        data = self.finish_song(song)
+        self.click_note(1)
+        self.click_note(0, extend=True)
+        view = self.view
+        menu = view.edit_menu.transfer
+        menu.invoke("高さをコピー")
+        self.click_note(2)
+        self.assertEqual(menu.entrycget(1, "state"), "disabled")
+        self.click_note(3, extend=True)
+        menu.invoke("高さを貼り付け（2音）")
+        self.assertEqual(view.displayed_notes()[2:], ((19, 7, 60), (30, 5, 62)))
+        self.assertEqual(menu.entrycget(1, "state"), "disabled")
+        view.restore(False)
+        self.assertEqual(view.displayed_notes(), tuple(song))
+        self.assertEqual(menu.entrycget(1, "state"), "normal")
+        self.panel.update_board(dict(data, tune=dict(phase=1, hz=0, notes=[], frame=0)))
+        self.finish_song(song)
+        self.click_note(2)
+        self.click_note(3, extend=True)
+        self.assertEqual(menu.entrycget(1, "state"), "disabled")
+
     def test_crop_rebases_selection_and_preserves_rests_and_undo(self):
         song = [(0, 2, 60), (7, 6, 62), (19, 7, 64), (30, 5, 65)]
         self.finish_song(song)

@@ -227,8 +227,17 @@ class Editor:
 
     def reset(self, notes=()):
         self.original = self.notes = tuple(notes)
+        self.pitches = ()
         self.undo = deque(maxlen=128)
         self.redo = deque(maxlen=128)
+
+    def paste_pitches(self, notes, first, last):
+        if len(self.pitches) != last-first+1:
+            return
+        target = notes[first:last+1]
+        replacement = tuple((a, d, key) for (a, d, _), key in zip(target, self.pitches))
+        if replacement != target:
+            return notes[:first] + replacement + notes[last+1:], (first, last)
 
     @property
     def modified(self):
@@ -311,6 +320,10 @@ class EditMenu(tk.Menubutton):
                 menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
 
         self.menu.add_cascade(label="選択区間のアレンジ", menu=self.phrase)
+        self.transfer = tk.Menu(self.menu, tearoff=False)
+        self.menu.add_cascade(label="高さだけを写す", menu=self.transfer)
+        self.transfer.add_command(label="高さをコピー", command=self.copy_pitches)
+        self.transfer.add_command(label="高さを貼り付け", command=lambda: edit(self.editor.paste_pitches))
         self.octaves = self.menu.index("end") + 1
         self.menu.add_command(label="オクターブ補正", command=lambda: edit(correct_octaves, all_if_empty=True))
         self.outliers = self.menu.index("end") + 1
@@ -332,11 +345,21 @@ class EditMenu(tk.Menubutton):
         self.menu.add_command(label="元に戻す", accelerator="Ctrl+Z", command=lambda: restore(False))
         self.menu.add_command(label="やり直す", accelerator="Ctrl+Y", command=lambda: restore(True))
 
+    def copy_pitches(self):
+        first, last = self.selection
+        self.editor.pitches = tuple(key for _, _, key in self.editor.notes[first:last+1])
+        self.refresh(self.editor, self.selection)
+
     def refresh(self, editor, selection):
-        state = editor.notes, selection, bool(editor.undo), bool(editor.redo)
+        state = editor.notes, selection, bool(editor.undo), bool(editor.redo), editor.pitches
         if self.last_state == state:
             return
         self.last_state = state
+        self.editor, self.selection = editor, selection
+        self.transfer.entryconfigure(0, state="normal" if selection else "disabled")
+        can_paste = selection and editor.paste_pitches(editor.notes, *selection)
+        self.transfer.entryconfigure(1, label=f"高さを貼り付け（{len(editor.pitches)}音）",
+                                     state="normal" if can_paste else "disabled")
         first, last = selection or (0, len(editor.notes)-1)
         count = sum(first <= index <= last for index in octave_candidates(editor.notes))
         self.menu.entryconfigure(self.octaves, label=f"オクターブ飛びを補正（{count}音）",
