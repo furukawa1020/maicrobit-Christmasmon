@@ -79,6 +79,27 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(self.command("--play", str(self.file)), 1)
         self.device.assert_not_called()
 
+    @patch("usb_probe.selected_port")
+    def test_preview_uses_quantized_sound_without_ramps_or_padding(self, selected):
+        target = self.file.with_name("preview.wav")
+        t = np.arange(24000) / 24000
+        raw = (np.sin(2*np.pi*440*t)*9000 + np.sin(2*np.pi*8000*t)*14000).astype(np.int16)
+        wavfile.write(self.file, 24000, raw)
+        args = ["--check-wav", str(self.file), "--preview", str(target), "--duration", ".5"]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(usb_probe.main(args), 0)
+            rate, data = wavfile.read(target)
+            self.assertEqual((rate, data.dtype, data.ndim), (24000, np.int16, 1))
+            self.assertAlmostEqual(len(data), 12000, delta=4)
+            self.assertEqual(np.argmax(abs(np.fft.rfft(data))), 220)
+            original = target.read_bytes()
+            self.assertEqual(usb_probe.main(args), 1)
+            self.assertEqual(target.read_bytes(), original)
+        selected.assert_not_called()
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.command("--play", str(self.file), "--preview", str(target))
+        self.device.assert_not_called()
+
     def test_midi_uses_original_pitch_and_rests_from_a_replay(self):
         from score import midi_file, original
         target = self.file.with_suffix(".mid")

@@ -80,11 +80,42 @@ def _convert_wav(path, start, duration, channel):
     return pcm, signal
 
 
-def check_wav(path, *, start=0, duration=None, channel="mix"):
+def _save_new(target, data):
+    # Another process may have created the target during conversion.
+    output = target.open("xb")
+    try:
+        with output:
+            output.write(data)
+    except OSError:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def _save_preview(signal, target):
+    import numpy as np
+    from scipy.io import wavfile
+    from scipy.signal import resample_poly
+
+    if target.suffix.lower() != ".wav" or target.exists() or not target.parent.is_dir():
+        raise ValueError("試聴用WAVには、保存先にまだない .wav のファイル名を指定してください。")
+    # 7812.5 Hz cannot be represented in a PCM WAV header. Convert the
+    # actual quantized samples back to 24 kHz without rounding the clock.
+    pcm = resample_poly((signal.astype(float) - 128) * 256, 384, 125)
+    data = io.BytesIO()
+    wavfile.write(data, 24000, np.clip(np.rint(pcm), -32768, 32767).astype(np.int16))
+    _save_new(target, data.getvalue())
+
+
+def check_wav(path, *, start=0, duration=None, channel="mix", preview=None):
     """Run the same conversion as playback, with no port discovery or device I/O."""
-    pcm = prepare_wav(path, start=start, duration=duration, channel=channel)
-    return (f"USB再生用に変換しました。転送量 {len(pcm) // 1024}/{VOICE_BLOCKS} ブロック、"
-            f"本体での再生時間は約 {len(pcm) / 7812.5:.2f} 秒です（末尾の余白を含みます）。")
+    pcm, signal = _convert_wav(path, start, duration, channel)
+    summary = (f"USB再生用に変換しました。転送量 {len(pcm) // 1024}/{VOICE_BLOCKS} ブロック、"
+               f"本体での再生時間は約 {len(pcm) / 7812.5:.2f} 秒です（末尾の余白を含みます）。")
+    if preview is not None:
+        target = Path(preview)
+        _save_preview(signal, target)
+        summary += f"試聴用の {target.name} を保存しました。本体スピーカーの特性は含みません。"
+    return summary
 
 
 def wait_for(board, predicate, seconds, message):
@@ -128,13 +159,5 @@ def replay_midi(port, path):
                          "再演の楽譜を受信できませんでした。")
         # TUN5 includes the complete original score on each singing frame.
         notes = original(frame.tune["notes"])
-    data = midi_file(notes)
-    # A second process might have created the target during the USB exchange.
-    output = target.open("xb")
-    try:
-        with output:
-            output.write(data)
-    except OSError:
-        target.unlink(missing_ok=True)
-        raise
+    _save_new(target, midi_file(notes))
     return True, f"本体の鼻歌 {len(notes)} 音を {target.name} に保存しました。"
