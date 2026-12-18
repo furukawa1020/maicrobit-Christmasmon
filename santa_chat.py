@@ -27,6 +27,7 @@ from party_games import ShadeGame, shade_request
 from play_requests import AutoSelection, auto_selection
 from play_requests import AutoCount, auto_count_request
 from play_requests import SpeechPause, speech_pause_request
+from play_requests import AnswerWindow, answer_window
 from play_requests import ReplySpeed, speed_request
 from play_requests import asks_reaction_score
 from play_requests import Countdown, countdown_request
@@ -166,6 +167,7 @@ class Chat:
         self.pause_until = 0
         self.typing_until = 0
         self.chatter_gap = 0
+        self.answer_wait = 4
         self.gap_until = 0
         self.sensor_game = None
         self.reaction_score = (0, 0.0, None)
@@ -330,7 +332,8 @@ class Chat:
                         self.emit("user", text)
                     else:
                         text = source
-                    control = (countdown_request(text) or speed_request(text) or speech_pause_request(text)
+                    control = (countdown_request(text) or speed_request(text) or answer_window(text)
+                               or speech_pause_request(text)
                                or auto_count_request(text) or auto_selection(text) or tune_request(text))
                     # A recognized command can bypass both reply() and
                     # remember(). Silence and cancelled recordings do not.
@@ -517,6 +520,14 @@ class Chat:
             self.resume()
             self.reply_speed = song.scale
             self.emit("info", f"次の返事から話す速さを「{song.label}」にします。")
+            return
+        if isinstance(song, AnswerWindow):
+            self.resume()
+            if song.seconds:
+                self.answer_wait = song.seconds
+                self.emit("info", f"独り言で質問したら{self.answer_wait}秒は返事を待ちます。")
+            else:
+                self.emit("info", "返事を待つ時間は2秒から30秒で指定してね。")
             return
         if isinstance(song, SpeechPause):
             self.resume()
@@ -907,7 +918,7 @@ class Chat:
                 line = QUIPS.get(prev.clip, "")
                 question = "？" in line or "言ってね" in line
                 if frame.mic and self.can_hear and not self.manual_only:
-                    pause = 4 if question else 2.5
+                    pause = self.answer_wait if question else 2.5
                     # A reply just after our question can be only a word.
                     self.listen_until = max(self.listen_until, now + pause)
                 else:
