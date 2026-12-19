@@ -37,6 +37,22 @@ class DialogueSkills(unittest.TestCase):
         self.assertIn("5回の平均は4", self.ask("明るさの平均"))
         self.assertIn("5回の平均は30", self.ask("磁場の平均"))
 
+    def test_trend_uses_the_retained_readings_in_order(self):
+        key = "温度の傾向は？"
+        self.assertIn("測定を始めて", self.ask(key))
+        for n in (0, 1):
+            self.ask("温度をメモして", f"チップ温度は{n}度。")
+        self.assertIn("あと1回", self.ask(key))
+        self.ask("温度をメモして", "チップ温度は0度。")
+        self.assertIn("傾向がない", self.ask(key))
+        self.ask("温度をメモして", "チップ温度は3度。")
+        self.assertIn("0.8度増える", self.ask(key))
+        self.ask("温度の最後のメモを消して")
+        self.assertIn("傾向がない", self.ask(key))
+        for n in range(5):
+            self.ask("温度をメモして", f"チップ温度は{-n}度。")
+        self.assertIn("1度減る", self.ask("チップ温度の変化の傾向を教えて"))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
