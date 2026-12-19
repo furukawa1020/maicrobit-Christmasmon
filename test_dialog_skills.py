@@ -75,6 +75,24 @@ class DialogueSkills(unittest.TestCase):
         self.ask("物語を一つ戻して")
         self.assertIsNone(self.bot._story.reply("決めて", field(40)))
 
+    def test_wish_undo_ignores_reads_and_unsuccessful_edits(self):
+        prefix = "欲しいものリスト"
+        undo = prefix + "の変更を取り消して"
+        self.ask(prefix + "に鈴を追加して")
+        self.assertIn("空っぽ", self.ask(undo))
+        self.ask(prefix + "に靴を追加して")
+        self.ask(prefix + "に本を追加して")
+        self.ask(prefix + "の1番と2番を入れ替えて")
+        self.assertIn("本、靴", self.ask(prefix))
+        self.assertIn("もう", self.ask(prefix + "に本を追加して"))
+        self.assertIn("靴、本", self.ask(undo))
+        self.assertIn("まだない", self.ask(undo))
+        self.ask(prefix + "を全部消して")
+        self.assertIn("靴、本", self.ask(undo))
+        self.ask(prefix + "の一番を消して")
+        self.bot.clear()
+        self.assertIn("まだない", self.ask(undo))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
