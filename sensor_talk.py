@@ -251,6 +251,11 @@ def shake_count(context):
     return value if value is not None and 0 <= value <= 255 else None
 
 
+def magnetic_field(context):
+    value = _BY_NAME["磁場"].read(context)
+    return value if value is not None and value >= 0 else None
+
+
 def light_percent_reply(key, context):
     match = re.fullmatch(
         r"(?:明るさ|あかるさ)(?:は|が)?(?:最大の)?(?:何(?:%|パーセント)|"

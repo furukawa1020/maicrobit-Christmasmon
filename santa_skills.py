@@ -4,7 +4,7 @@ from datetime import datetime
 import re
 from typing import NamedTuple
 
-from sensor_talk import light_level, shake_count
+from sensor_talk import light_level, magnetic_field, shake_count
 
 
 _LIST = r"(?:(?:欲しい|ほしい)(?:物|もの)|プレゼント)(?:の)?リスト"
@@ -98,27 +98,27 @@ class ChristmasStory:
     def __init__(self):
         self.scene = None
         self.history = []
-        self.shake_start = None
+        self.shake_start = self.field_start = None
 
     def reply(self, key, context=""):
         if re.fullmatch(r"(?:(?:クリスマス|サンタもん)の|選べる)(?:物語|お話|おはなし)"
                         r"(?:を?(?:聞かせて|きかせて|始めて|して|読んで)(?:ください|ね)?)?", key):
             self.history.clear()
             self.scene = "start"
-            self.shake_start = None
+            self.shake_start = self.field_start = None
             return self.scenes[self.scene][0]
         if not self.scene and not self.history:
             return None
         if re.fullmatch(r"(?:物語|お話|おはなし)(?:は|を)?(?:やめて|おしまい|終わり|中止して)", key):
             self.scene = None
             self.history.clear()
-            self.shake_start = None
+            self.shake_start = self.field_start = None
             return "お話はここまでなのだ。また遊ぼうね！"
         if re.fullmatch(r"(?:物語|お話|おはなし)(?:を|の)?(?:(?:一|1|ひと)つ(?:前に)?|前の場面に)"
                         r"(?:戻して|戻って)(?:ください|ね)?", key):
             if self.history:
                 self.scene = self.history.pop()
-            self.shake_start = None
+            self.shake_start = self.field_start = None
             return self.scenes[self.scene][0]
         # A completed story can be rewound explicitly, but should no
         # longer consume words like 森 or a number from another game.
@@ -129,7 +129,20 @@ class ChristmasStory:
             return prompt
         if key in ("明るさでどう選ぶ", "明るさで選ぶ方法を教えて"):
             return "暗いと一番、明るいと二番。「明るさで選んで」と言ってね！"
+        if key in ("磁場で選ぶ", "磁場で選びたい", "磁力で選ぶ"):
+            self.shake_start = None
+            self.field_start = magnetic_field(context)
+            if self.field_start is None:
+                return "磁場が測れないのだ。一番か二番で教えてね！"
+            return "磁場の変化が20マイクロテスラ以上なら二番、ほかは一番。「決めて」と言ってね！"
+        if self.field_start is not None and key in ("決めて", "きめて", "磁場で決めて"):
+            field = magnetic_field(context)
+            if field is None:
+                self.field_start = None
+                return "磁場がわからないのだ。「磁場で選ぶ」からやり直してね。"
+            key = "二番" if abs(field - self.field_start) >= 20 else "一番"
         if key in ("振って選ぶ", "振って選びたい", "振った回数で選ぶ"):
+            self.field_start = None
             self.shake_start = shake_count(context)
             if self.shake_start is None:
                 return "回数がわからないのだ。一番か二番で教えてね！"
@@ -154,7 +167,7 @@ class ChristmasStory:
             if (key in (("1番", "一番"), ("2番", "二番"))[index]
                     or re.fullmatch(word + r"(?:で|にする|へ行く|に行く|を探す|を使う|がいい|だよ)?", key)):
                 self.history.append(self.scene)
-                self.shake_start = None
+                self.shake_start = self.field_start = None
                 if target in self.endings:
                     self.scene = None
                     return self.endings[target]

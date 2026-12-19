@@ -53,6 +53,28 @@ class DialogueSkills(unittest.TestCase):
             self.ask("温度をメモして", f"チップ温度は{-n}度。")
         self.assertIn("1度減る", self.ask("チップ温度の変化の傾向を教えて"))
 
+    def test_magnetic_story_choice_uses_the_change_since_arming(self):
+        def field(n):
+            return f"磁場は{n}マイクロテスラ。振られた回数は1回。"
+
+        self.ask("クリスマスの物語")
+        self.assertIn("測れない", self.ask("磁場で選ぶ"))
+        self.ask("振って選ぶ", field(1))
+        self.ask("磁場で選ぶ", field(30))
+        self.assertIn("屋根の先", self.ask("決めて", field(10)))
+        self.ask("磁場で選ぶ", field(10))
+        self.assertIn("ひとっ飛び", self.ask("決めて", field(29)))
+        self.ask("物語を一つ戻して")
+        self.ask("磁場で選ぶ", field(0))
+        self.ask("振って選ぶ", field(1))
+        self.assertIn("まだ増えて", self.ask("決めて", field(50)))
+        self.ask("磁場で選ぶ", field(0))
+        self.assertIn("磁場がわからない", self.ask("決めて"))
+        self.assertEqual(self.bot._story.scene, "roof")
+        self.ask("磁場で選ぶ", field(5))
+        self.ask("物語を一つ戻して")
+        self.assertIsNone(self.bot._story.reply("決めて", field(40)))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
