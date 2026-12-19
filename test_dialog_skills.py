@@ -167,6 +167,18 @@ class DialogueSkills(unittest.TestCase):
             name = self.ask(f"MIDI番号{n}は何の音？").split("は")[0]
             self.assertIn(f"番号{n}なのだ", self.ask(f"{name}のMIDI番号は？"))
 
+    def test_major_and_minor_triads_are_classified_by_sounding_bass(self):
+        for key, expected in [
+            ("ミ4とソ4とド5は何の和音？", "ドを根音にした長三和音、第一転回形"),
+            ("ド五とソ三とミ四はどんなコード", "ドを根音にした長三和音、第二転回形"),
+            ("C5とA3とE4は何の和音", "ラを根音にした短三和音、基本形"),
+            ("レ4とファ4とラ4は何のコード", "短三和音、基本形"),
+            ("ド4とミ4とド5は何の和音", "ならない"),
+            ("レ4とソ4とラ4は何の和音", "ならない"),
+            ("ド0とミ0とソ9は何の和音", "ド0からシ8"),
+        ]:
+            self.assertIn(expected, self.ask(key))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
