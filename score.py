@@ -150,12 +150,12 @@ def arpeggiate(spans, keys, source):
             start = edge
 
 
-def accompaniment(melody, *, arpeggio=False, smooth=False):
-    """Choose major/minor triads by the time their pitch classes sound in each two beats."""
+def accompaniment(melody, *, arpeggio=False, smooth=False, beats=2):
+    """Choose major/minor triads by the time their pitch classes sound per group."""
     notes, names = [], []
     groups, triads = [], []
     length = max((n.end for n in melody), default=0)
-    span = 2 * PPQ
+    span = beats * PPQ
     for left in range(0, length, span):
         right = left + span
         weights = [0] * 12
