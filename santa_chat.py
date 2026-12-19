@@ -15,6 +15,7 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
+from concert import Performance
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
 from chatter import call_response, recording
 from make_voice import engine, synthesize
@@ -25,6 +26,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from host_games import BellComposer, composer_request
 from host_games import Wreath, wreath_request
 from stage_games import BodyClock, body_clock_request
 from stage_games import Delivery, delivery_request
@@ -44,6 +46,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    "composer": (BellComposer, composer_request),
     "wreath": (Wreath, wreath_request),
     "body_clock": (BodyClock, body_clock_request),
     "delivery": (Delivery, delivery_request),
@@ -340,6 +343,11 @@ class Chat:
                 started = time.perf_counter()
                 recognized = replied = None
                 try:
+                    if isinstance(source, Performance):
+                        sound = source.render()
+                        pcm = convert_voice(sound)
+                        wav, song = sound, source
+                        continue
                     if isinstance(source, bytes):
                         counts = self.voice_counts
                         try:
@@ -723,7 +731,7 @@ class Chat:
                 self.answers.put((self.turn, wav, pcm, song))
                 return
             self.emit("detail", f"micro:bit で「{song.title}」を歌います。" if song else "micro:bit から返事が流れます。")
-            if song and self.board.songs:
+            if song and self.board.songs and not isinstance(song, Performance):
                 # Both scores are already stored on this board. Only send
                 # the selection, leaving the serial link open for controls.
                 self.board.io.write(song.command)
@@ -1129,6 +1137,11 @@ class Chat:
                 self.request(f"{game.choice.title}を歌って！")
                 return
             self.score_game(True)
+            if isinstance(game, BellComposer):
+                self.finish_game(game.success)
+                self.emit("santa", game.success)
+                self.request(Performance("手作りベル", game.melody))
+                return
             if isinstance(game, ReactionGame):
                 elapsed = game.last_sample - game.cue_at
                 count, total, best = self.reaction_score
