@@ -16,7 +16,7 @@ from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
-from chatter import recording
+from chatter import call_response, recording
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
@@ -403,7 +403,7 @@ class Chat:
                         if turn == self.turn:
                             self.emit("santa", preview)
                         continue
-                    description = songs.describe(text)
+                    description = call_response(previous, text) or songs.describe(text)
                     if asks_reaction_score(text):
                         description = self.reaction_report()
                     story_choice = brain.is_story_song_choice(text) is True
