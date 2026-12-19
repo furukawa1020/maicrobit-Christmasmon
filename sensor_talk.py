@@ -272,7 +272,28 @@ def light_percent_reply(key, context):
     return f"{prefix}明るさの目盛りは最大の約{percent}%なのだ。"
 
 
+def _append_sample(samples, sensor, value):
+    values = samples.setdefault(sensor, deque(maxlen=5))
+    values.append(value)
+    return len(values)
+
+
 def sample_reply(key, context, samples):
+    pair = re.fullmatch(rf"(?:(?:今|いま)の)?({_NAME})と({_NAME})を?(?:一緒に|同時に)?"
+                        r"メモして(?:ね|ください)?", key)
+    if pair:
+        sensors = [_BY_NAME[name] for name in pair.groups()]
+        if sensors[0] == sensors[1]:
+            return "違うセンサーを二つ教えてね！"
+        if any(sensor.unit == "回" for sensor in sensors):
+            return "回数は合計なのだ。明るさや温度をメモしてね！"
+        readings = [(sensor, sensor.read(context)) for sensor in sensors]
+        for sensor, value in readings:
+            if value is None:
+                return f"{sensor.label}が届かないので、どちらもメモしなかったのだ。"
+        for sensor, value in readings:
+            _append_sample(samples, sensor, value)
+        return "、".join(f"{s.label}は{v}{s.unit}" for s, v in readings) + "。メモしたよ！"
     match = re.fullmatch(
         rf"(?:(?:今|いま)の)?({_NAME})(?:を|の)?(メモして|サンプルに追加して|平均|平均値|中央値|"
         r"ばらつき|標準偏差|測定結果|測定メモを消して|メモを消して|"
@@ -298,9 +319,8 @@ def sample_reply(key, context, samples):
         value = sensor.read(context)
         if value is None:
             return f"今は{sensor.label}が届かないので、メモできないのだ。"
-        values = samples.setdefault(sensor, deque(maxlen=5))
-        values.append(value)
-        return f"{sensor.label}は{value}{sensor.unit}。直近{len(values)}回をメモしたのだ！"
+        count = _append_sample(samples, sensor, value)
+        return f"{sensor.label}は{value}{sensor.unit}。直近{count}回をメモしたのだ！"
     if sensor not in samples:
         return f"「{sensor.label}をメモして」で測定を始めてね！"
     values = samples[sensor]
