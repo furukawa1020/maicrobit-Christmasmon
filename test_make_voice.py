@@ -59,6 +59,13 @@ class StyleTests(unittest.TestCase):
 
 
 class VoiceTests(unittest.TestCase):
+    def test_clipped_passage_triggers_retry_while_isolated_peaks_are_allowed(self):
+        for peak in (b"\xff\x7f", b"\0\x80"):
+            with self.assertRaisesRegex(OSError, "8サンプル"):
+                make_voice.checked_voice(audio(bytes(8) + peak * 8 + bytes(8)))
+            good = audio((bytes(8) + peak * 7) * 2)
+            self.assertEqual(make_voice.checked_voice(good), good)
+
     @patch.object(make_voice.LOCAL, "open")
     def test_bad_query_response_can_trigger_engine_retry_without_synthesizing(self, request):
         broken = io.BytesIO()

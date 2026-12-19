@@ -18,6 +18,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from audio_check import signal_problem
+
 
 OUTPUT = Path(__file__).resolve().parent / "voices"
 # セリフと話す速さ。1.0 が標準。
@@ -194,8 +196,9 @@ def checked_voice(data):
         raise OSError("VOICEVOXのWAVを読み取れません。") from exc
     if len(raw) != 2 * count or int.from_bytes(data[4:8], "little") + 8 > len(data):
         raise OSError("合成した音声が途中で切れています。")
-    if not raw or raw == raw[:2] * count:
-        raise OSError("合成した音声が無音または一定値です。")
+    problem = signal_problem((raw,))
+    if problem:
+        raise OSError(f"合成した音声に問題があります。{problem}。")
     return data
 
 
