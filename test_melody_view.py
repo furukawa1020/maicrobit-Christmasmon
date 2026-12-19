@@ -260,6 +260,29 @@ class ViewerTests(unittest.TestCase):
         for k, direction in ((0, -1), (127, 1)):
             self.assertIn(thirds([Note(0, 50, k, 0)], direction)[1].key, range(128))
 
+    def test_chord_windows_match_heading_and_saved_arrangement(self):
+        import score_project
+        song = [(i*25, 25, k) for i, k in enumerate((60, 62, 64, 67))]
+        self.finish_song(song)
+        v = self.view
+        a = v.arrange
+        for beats in (1, 2, 3, 4):
+            a.chord_menu.invoke(f"{beats}拍ずつ")
+            self.assertTrue(a.chords.get())
+            self.assertIn(f"{beats}拍ずつ", v.heading())
+            self.assertEqual([n.start for n in v.arrangement() if n.channel == 2][::3],
+                             list(range(0, 2000, beats*500)))
+            self.assertEqual(len(v.parts()[1]), (4+beats-1)//beats)
+        settings = a.settings()
+        a.reset()
+        self.assertFalse(a.chords.get())
+        self.assertEqual(a.chord_beats.get(), 2)
+        a.load(score_project.decode(score_project.encode(song, settings))[1])
+        self.assertEqual(a.chord_beats.get(), 4)
+        for bad in (0, 5, True):
+            with self.assertRaises(ValueError):
+                score_project.decode(score_project.encode(song, {"chord_beats": bad}))
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view

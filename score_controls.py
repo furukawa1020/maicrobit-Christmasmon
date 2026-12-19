@@ -63,6 +63,12 @@ class ArrangementMenu(tk.Menubutton):
                                                command=self.toggle_harmony)
         self.menu.add_cascade(label="音階に合わせてハモる", menu=self.harmony_menu)
         self.chords = self.option("コード伴奏", self.toggle_chords)
+        self.chord_beats = tk.IntVar(self, DEFAULTS["chord_beats"])
+        self.chord_menu = tk.Menu(self.menu, tearoff=False)
+        for beats in range(1, 5):
+            self.chord_menu.add_radiobutton(label=f"{beats}拍ずつ", value=beats,
+                                            variable=self.chord_beats, command=self.set_chord_span)
+        self.menu.add_cascade(label="コードを替える拍数を選んでオン", menu=self.chord_menu)
         self.arpeggio = self.option("伴奏を分散和音にする", self.enable_chords)
         self.smooth = self.option("転回形で伴奏を滑らかにつなぐ", self.enable_chords)
         self.menu.add_separator()
@@ -71,6 +77,10 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.add_separator()
         self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
+
+    def set_chord_span(self):
+        self.chords.set(True)
+        self.update_summary()
 
     def toggle_chords(self):
         if not self.chords.get():
@@ -162,7 +172,8 @@ class ArrangementMenu(tk.Menubutton):
             if self.canon_interval.get():
                 settings.append(CANON_INTERVALS[self.canon_interval.get()])
         if self.chords.get():
-            settings.append("分散和音" if self.arpeggio.get() else "伴奏")
+            style = "分散和音" if self.arpeggio.get() else "伴奏"
+            settings.append(f"{style}（{self.chord_beats.get()}拍ずつ）")
             if self.smooth.get():
                 settings.append("転回形")
         if self.loop.get():
