@@ -1,13 +1,25 @@
 """Render a short performance in the board's 24 kHz voice format."""
 from dataclasses import dataclass
 from io import BytesIO
+import re
 import wave
+
+from play_requests import request_key
+
+
+def bell_replay(text):
+    match = re.fullmatch(r"(?:さっきの|作った)?ベル(?:の曲|の演奏)?を?"
+                         r"(輪唱して|もう(?:一|1)度|もう(?:一|1)回|再生して)(?:鳴らして|聴かせて|ね)?",
+                         request_key(text))
+    if match:
+        return match[1] == "輪唱して"
 
 
 @dataclass(frozen=True)
 class Performance:
     title: str
     notes: tuple[int, ...]
+    canon: bool = False
 
     def render(self):
         import numpy as np
@@ -20,6 +32,9 @@ class Performance:
             bell = np.sin(phase) + .3*np.sin(2.01*phase) + .12*np.sin(3.92*phase)
             at = i * rate // 2
             mix[at:at+rate] += bell * envelope
+        if self.canon:
+            # Second player enters two beats after the original line.
+            mix = np.pad(mix, (0, rate)) + .72*np.pad(mix, (rate, 0))
         pcm = (mix * (27000 / max(1, abs(mix).max()))).astype("<i2")
         data = BytesIO()
         with wave.open(data, "wb") as output:

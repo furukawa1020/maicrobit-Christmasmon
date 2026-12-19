@@ -167,6 +167,27 @@ class HostTests(unittest.TestCase):
         self.assertIsNone(song)
         self.assertIn("ジングルベル", synth.call_args.args[2])
 
+    def test_bell_replay_uses_the_last_four_notes_only(self):
+        from concert import Performance, bell_replay
+        import io
+        import wave
+        c = self.chat
+        self.assertIsNone(bell_replay("ジングルベルをもう一度"))
+        self.assertIsNone(bell_replay("ベルを輪唱しないで"))
+        self.assertIsNone(self.process("ベルをもう一度")[0])
+        c.bell_notes = (81, 79, 76, 72)
+        first, _, _ = self.process("ベルをもう一度")
+        canon, _, _ = self.process(b"reply", "ベルを輪唱して")
+        self.assertIsInstance(first, Performance)
+        self.assertEqual(first.notes, canon.notes)
+        self.assertFalse(first.canon)
+        self.assertTrue(canon.canon)
+        with wave.open(io.BytesIO(first.render())) as a, wave.open(io.BytesIO(canon.render())) as b:
+            self.assertEqual(b.getnframes()-a.getnframes(), a.getframerate())
+        self.assertEqual(c.bell_notes, (81, 79, 76, 72))
+        self.do("clear")
+        self.assertFalse(c.bell_notes)
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
