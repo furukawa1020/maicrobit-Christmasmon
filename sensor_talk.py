@@ -61,7 +61,7 @@ _COMPARISONS = {
 }
 
 
-def threshold_reply(key, context):
+def _condition(key):
     match = re.fullmatch(
         rf"({_NAME})は?(マイナス|[-−])?([0-9]+(?:\.[0-9]+)?)(度|回|マイクロテスラ)?"
         rf"(?:を)?({'|'.join(_COMPARISONS)})(?:なの|の)?", key)
@@ -71,12 +71,28 @@ def threshold_reply(key, context):
     sensor = _BY_NAME[name]
     if unit and unit != sensor.unit:
         return None
-    value = sensor.read(context)
-    if value is None:
-        return f"今は{sensor.label}を測れないのだ。"
     limit = Decimal(("-" if sign else "") + number)
-    verdict = "うん" if _COMPARISONS[comparison](value, limit) else "ううん"
-    return f"{verdict}、{sensor.label}は{value}{sensor.unit}なのだ。"
+    return sensor, _COMPARISONS[comparison], limit
+
+
+def threshold_reply(key, context):
+    parts = key.split("かつ")
+    if len(parts) > 2:
+        return None
+    conditions = [_condition(part) for part in parts]
+    if not all(conditions):
+        return None
+    answers = []
+    for sensor, compare, limit in conditions:
+        value = sensor.read(context)
+        if value is None:
+            return f"今は{sensor.label}を測れないのだ。"
+        passed = compare(value, limit)
+        if len(parts) == 1:
+            verdict = "うん" if passed else "ううん"
+            return f"{verdict}、{sensor.label}は{value}{sensor.unit}なのだ。"
+        answers.append(f"{sensor.label}は{value}{sensor.unit}で" + ("合格" if passed else "条件外"))
+    return "、".join(answers) + "なのだ。"
 
 
 _BOUND = r"((?:マイナス|[-−])?\d+(?:\.\d+)?)(度|回|マイクロテスラ|%|パーセント)?"
