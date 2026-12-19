@@ -150,12 +150,25 @@ def arpeggiate(spans, keys, source):
             start = edge
 
 
-def accompaniment(melody, *, arpeggio=False, smooth=False, beats=2):
+def waltz_notes(spans, source, root, keys):
+    """A low downbeat and two lighter chord stabs on the song's beat grid."""
+    origin = (-1-source)*3*PPQ
+    first, last = min(a for a, _ in spans), max(b for _, b in spans)
+    for beat in range(3):
+        tick = origin + beat*PPQ
+        start = max(first, tick)
+        end = min(last, tick+PPQ, start + (4*PPQ//5 if beat == 0 else PPQ//2))
+        if end > start:
+            for key in ((root-12,) if beat == 0 else keys[1:]):
+                yield Note(start, end, key, source, channel=2)
+
+
+def accompaniment(melody, *, arpeggio=False, smooth=False, beats=2, waltz=False):
     """Choose major/minor triads by the time their pitch classes sound per group."""
     notes, names = [], []
     groups, triads = [], []
     length = max((n.end for n in melody), default=0)
-    span = beats * PPQ
+    span = (3 if waltz else beats) * PPQ
     for left in range(0, length, span):
         right = left + span
         weights = [0] * 12
@@ -181,8 +194,10 @@ def accompaniment(melody, *, arpeggio=False, smooth=False, beats=2):
         triads.append((48+root, 48+root+third, 55+root))
 
     voices = voice_leading(triads) if smooth else triads
-    for (spans, source), keys in zip(groups, voices):
-        if arpeggio:
+    for (spans, source), keys, triad in zip(groups, voices, triads):
+        if waltz:
+            notes.extend(waltz_notes(spans, source, triad[0], keys))
+        elif arpeggio:
             notes.extend(arpeggiate(spans, keys, source))
         else:
             start = min(a for a, _ in spans)
