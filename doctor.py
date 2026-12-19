@@ -14,7 +14,7 @@ from zipfile import BadZipFile, ZipFile
 import zlib
 
 from brain import Brain
-from audio_check import audio
+from audio_check import audio, signal_problem
 from carols import BELLS, SPARK
 from firmware_check import firmware, singer, sync
 from import_check import imports
@@ -160,24 +160,6 @@ def ollama():
     return True, f"{Brain.model} を一覧で確認しました。"
 
 
-def _signal_problem(wav):
-    # Catch a silent or constant signal and flat-topped peaks. A single peak is OK.
-    first = None
-    changed = False
-    clipped = 0
-    while block := wav.readframes(4096):
-        for value, in struct.iter_unpack("<h", block):
-            if first is None:
-                first = value
-            changed |= value != first
-            clipped = clipped + 1 if value in (-32768, 32767) else 0
-            if clipped >= 8:
-                return "振幅が8サンプル以上連続で上限または下限に達しています"
-    if not changed:
-        return "無音または一定値です"
-    return None
-
-
 def _wav_problem(path, *, check_signal=False):
     try:
         with wave.open(str(path), "rb") as wav:
@@ -192,7 +174,7 @@ def _wav_problem(path, *, check_signal=False):
                 return "音声データが途中で切れています"
             if check_signal:
                 wav.rewind()
-                return _signal_problem(wav)
+                return signal_problem(iter(lambda: wav.readframes(4096), b""))
     except FileNotFoundError:
         return "ファイルがありません"
     except (OSError, EOFError, wave.Error, struct.error, RuntimeError):

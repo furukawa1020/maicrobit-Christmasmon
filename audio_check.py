@@ -2,6 +2,26 @@
 
 import io
 import math
+import struct
+
+
+def signal_problem(blocks):
+    """Inspect PCM16 little-endian blocks; count peak runs across block boundaries."""
+    # Catch a silent or constant signal and flat-topped peaks. A single peak is OK.
+    first = None
+    changed = False
+    clipped = 0
+    for block in blocks:
+        for value, in struct.iter_unpack("<h", block):
+            if first is None:
+                first = value
+            changed |= value != first
+            clipped = clipped + 1 if value in (-32768, 32767) else 0
+            if clipped >= 8:
+                return "振幅が8サンプル以上連続で上限または下限に達しています"
+    if not changed:
+        return "無音または一定値です"
+    return None
 
 
 def _compress(sample):
