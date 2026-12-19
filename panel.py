@@ -138,6 +138,7 @@ class _Panel:
         root.bind("<Control-t>", lambda _: self.commands.put(("timing", None)))
         root.bind("<Control-g>", lambda _: self.commands.put(("game_record", None)))
         root.bind("<Control-d>", lambda _: self.commands.put(("voice_counts", None)))
+        root.bind("<Control-b>", lambda _: self.commands.put(("rehearsal", None)))
         root.bind("<Control-j>", lambda _: self.commands.put(("toggle_name", None)))
         self.last_transcript = ""
         root.bind("<Control-r>", self.edit_transcript)

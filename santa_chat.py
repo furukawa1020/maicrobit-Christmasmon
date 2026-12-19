@@ -16,6 +16,7 @@ from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
+from chatter import recording
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
@@ -59,6 +60,12 @@ SENSOR_GAMES = {
 
 
 RELOAD_HEARING = object()
+
+
+@dataclass(frozen=True)
+class RehearsalEnd:
+    clip: int
+    error: str = ""
 
 
 @dataclass
@@ -170,6 +177,7 @@ class Chat:
         self.require_name = False
         self.voice_counts = VoiceCounts()
         self.auto = True
+        self.rehearsal = False
         self.auto_remaining = None
         self.pause_until = 0
         self.typing_until = 0
@@ -218,6 +226,10 @@ class Chat:
         f = self.frame
         if not self.auto:
             return self.chatter_status()
+        if self.rehearsal and not self.board:
+            if self.busy or self.pending or self.review_pending:
+                return "PCの再生や入力が終わるまで待っています。"
+            return self.wait_reason(now)
         if not self.board or not f:
             return "本体のUSB接続を待っています。"
         if self.sensor_game:
@@ -241,6 +253,9 @@ class Chat:
                     "振るのをやめて、本体のロゴをなでてね。")
         if f.flags & (8 | 16):
             return "本体の処理待ちです。"
+        return self.wait_reason(now)
+
+    def wait_reason(self, now):
         until, reason = max((self.resume_at, "マイク復帰"), (self.auto_at, "次の再生"),
                             (self.typing_until, "文字入力"), (self.gap_until, "再生間隔"))
         if until > now:
@@ -523,7 +538,50 @@ class Chat:
         self.phrases.reset()
         self.speak(*self.last_spoken)
 
+    def count_auto(self):
+        if self.auto_remaining is None:
+            return
+        self.auto_remaining -= 1
+        if not self.auto_remaining:
+            self.auto_remaining = None
+            self.auto = False
+            self.emit("auto", False)
+            self.emit("info", "指定した回数が終わったので自動おしゃべりを止めました。")
+        else:
+            self.emit("info", f"自動おしゃべりはあと{self.auto_remaining}回です。")
+
+    def rehearse(self):
+        clip = self.rotation.next_clip(self.auto_content)
+        path, caption = recording(clip)
+        self.turn += 1
+        turn = self.turn
+        self.busy = self.pc_talking = True
+        self.emit("status", "PCでリハーサル中")
+        self.emit("detail", "独り言と歌をPCで流します。Ctrl＋Bで次の再生を止めます。")
+        self.emit("santa", caption)
+
+        def play():
+            result = RehearsalEnd(clip)
+            try:
+                winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+            except (OSError, RuntimeError) as exc:
+                result = RehearsalEnd(clip, f"{path.name} を再生できません。{exc}")
+            self.answers.put((turn, None, None, result))
+
+        Thread(target=play, daemon=True).start()
+
     def speak(self, wav, pcm, song=None):
+        if isinstance(song, RehearsalEnd):
+            self.resume()
+            if song.error:
+                self.rehearsal = False
+                self.emit("info", song.error + " PCリハーサルを止めました。")
+            else:
+                self.count_auto()
+                self.last_auto = song.clip
+                pause = self.answer_wait if song.clip in PROMPTS else 1.5
+                self.auto_at = time.monotonic() + max(self.chatter_gap, pause)
+            return
         if isinstance(song, str) and song in SENSOR_GAMES:
             game_type, _ = SENSOR_GAMES[song]
             self.resume()
@@ -833,6 +891,10 @@ class Chat:
                 self.require_name = not self.require_name
                 self.emit("info", "「サンタもん」と名前を呼んでから質問してね。F8なら名前は不要です。"
                           if self.require_name else "名前を呼ばなくても自動で聞き取ります。")
+            if key == "rehearsal":
+                self.rehearsal = not self.rehearsal
+                self.emit("info", "未接続時のPCリハーサルをONにしました。自動おしゃべりの設定に従います。"
+                          if self.rehearsal else "未接続時のPCリハーサルをOFFにしました。")
             if key == "auto_reason":
                 reason = self.auto_blocker(time.monotonic())
                 self.emit("info", "自動おしゃべり　" + (reason or "開始できます。"))
@@ -983,15 +1045,7 @@ class Chat:
                 self.auto_at = max(self.auto_at, now + 4)
                 self.listen_until = max(self.listen_until, now + 4)
             else:
-                if self.auto_remaining is not None:
-                    self.auto_remaining -= 1
-                    if not self.auto_remaining:
-                        self.auto_remaining = None
-                        self.auto = False
-                        self.emit("auto", False)
-                        self.emit("info", "指定した回数が終わったので自動おしゃべりを止めました。")
-                    else:
-                        self.emit("info", f"自動おしゃべりはあと{self.auto_remaining}回です。")
+                self.count_auto()
                 question = prev.clip in PROMPTS
                 if frame.mic and self.can_hear and not self.manual_only:
                     pause = self.answer_wait if question else 2.5
@@ -1141,6 +1195,11 @@ class Chat:
         can_listen = bool(self.frame and self.frame.mic and ready and self.can_hear)
         if not self.board or not self.frame:
             title, detail = "本体を待っているのだ", "USB で接続すると自動でつながります。文字入力も使えます。"
+            if self.rehearsal and not self.board and self.auto:
+                if not self.auto_blocker(now):
+                    self.rehearse()
+                    return
+                title, detail = "PCリハーサル", "次の再生を待っています。Ctrl＋Bで終了します。"
         elif self.frame.automatic:
             title = "♪ 勝手に歌っちゃうのだ" if self.frame.clip in SONGS else "ねえねえ、かまってほしいのだ！"
             if not ready and self.frame.mic:
