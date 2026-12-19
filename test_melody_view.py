@@ -110,6 +110,20 @@ class ViewerTests(unittest.TestCase):
         v.draw()
         self.assertEqual(menu.entrycget(1, "state"), "disabled")
 
+    def test_equal_lengths_hold_outer_boundaries(self):
+        notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
+        self.finish_song(notes)
+        v = self.view
+        v.select(1)
+        v.select(3, True)
+        menu = v.edit_menu.phrase
+        label = "音の長さを均等にする"
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], (2, 4, 60), (6, 3, 62), (9, 4, 64), notes[4]))
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view

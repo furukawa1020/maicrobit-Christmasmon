@@ -138,6 +138,16 @@ def staccato(notes, first, last):
         return notes[:first] + short + notes[last+1:], (first, last)
 
 
+def even_spacing(notes, first, last):
+    start = notes[first][0]
+    span = sum(notes[last][:2]) - start
+    count = last-first+1
+    edges = [start+round(i*span/count) for i in range(count+1)]
+    equal = tuple((a, b-a, notes[first+i][2]) for i, (a, b) in enumerate(zip(edges, edges[1:])))
+    if equal != notes[first:last+1]:
+        return notes[:first] + equal + notes[last+1:], (first, last)
+
+
 def passing_tones(notes, first, last):
     filled = [notes[first]]
     for start, length, key in notes[first+1:last+1]:
@@ -365,6 +375,7 @@ class EditMenu(tk.Menubutton):
             ("音が跳ぶ所の短い休符に経過音を入れる", "", passing_tones),
             ("倍速（区間を短く）", "", double_speed),
             ("半速（区間を長く）", "", half_speed),
+            ("音の長さを均等にする", "", even_spacing),
         )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
         for menu, actions in self.groups:
