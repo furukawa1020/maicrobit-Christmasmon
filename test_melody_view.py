@@ -174,6 +174,25 @@ class ViewerTests(unittest.TestCase):
         v.training.invoke("重ね聴きを停止")
         self.assertFalse(v.player.playing)
 
+    def test_export_best_retains_original_frame_offsets_and_default_settings(self):
+        import score_project
+        target = [(1, 8, 60), (12, 8, 67)]
+        data = self.finish_song(target)
+        v = self.view
+        label = "音程ベストを譜面で保存…"
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+        v.practice.toggle.invoke()
+        self.sing_take(data, target)
+        self.sing_take(data, [(0, 10, 60), (10, 10, 59)])
+        v.arrange.key_menu.invoke(16)
+        before = v.arrangement()
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="best.json"), \
+             patch("melody_view.Path.write_bytes") as write:
+            v.training.invoke(label)
+        self.assertEqual(score_project.decode(write.call_args.args[0]), (tuple(target), score_project.DEFAULTS))
+        self.assertEqual(v.arrangement(), before)
+        self.assertTrue(self.commands.empty())
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view
