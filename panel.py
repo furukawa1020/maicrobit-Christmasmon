@@ -188,6 +188,8 @@ class _Panel:
         self.entry.pack(fill="x")
         self.entry.bind("<Return>", self.send)
         self.entry.bind("<KP_Enter>", self.send)
+        root.bind("<Control-k>", self.captions.toggle_timer)
+        self.entry.bind("<Control-k>", self.captions.toggle_timer)
         self.entry.bind("<Control-Up>", lambda _: self.recall(-1))
         self.entry.bind("<Control-Down>", lambda _: self.recall(1))
         self.last_key = 0
@@ -345,6 +347,8 @@ class _Panel:
 
     def clear(self):
         self.captions.end_sensors()
+        self.captions.timer("")
+        self.captions.show_timer = False
         self.last_transcript = ""
         self.guide.clear_plan()
         self.captions.game("")
@@ -480,6 +484,10 @@ class _Panel:
                 self.choose(value, notify=False)
             elif key == "timer":
                 self.timer.configure(text=value)
+                if not self.clear_requests:
+                    self.captions.timer(value)
+            elif key == "timer_finished" and not self.clear_requests:
+                self.captions.timer("", finished=True)
             elif key == "pending":
                 if value:
                     self.drop_pending.configure(text=f"{value}件待ち・最後を取り消す")

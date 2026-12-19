@@ -86,6 +86,9 @@ class Captions:
         self.sensors = False
         self.pending_sample = None
         self.readout = ""
+        self.show_timer = False
+        self.timer_text = ""
+        self.timer_notice = None
 
     def toggle(self, event=None):
         if self.window is not None:
@@ -100,6 +103,7 @@ class Captions:
         win.bind("<Escape>", self.escape)
         win.bind("<F11>", self.fullscreen)
         win.bind("<F10>", self.toggle_sensors)
+        win.bind("<Control-k>", self.toggle_timer)
         tk.Label(win, text="サンタもん   /   SPARK GARAGE", bg="#10473e", fg="#ffd485",
                  font=self.panel.face(14, True)).pack(pady=14)
         self.body = tk.Label(win, text=self.visible_text(), justify="center", bg="#10473e", fg="white")
@@ -126,7 +130,31 @@ class Captions:
         self.body.configure(font=(self.panel.font, -low, "bold"))
 
     def visible_text(self):
-        return self.game_text or (self.readout if self.sensors else self.line)
+        if self.game_text:
+            return self.game_text
+        if self.show_timer and self.timer_text:
+            return self.timer_text
+        return self.readout if self.sensors else self.line
+
+    def toggle_timer(self, event=None):
+        self.show_timer = not self.show_timer
+        if self.show_timer:
+            self.end_sensors()
+        if self.window is None:
+            return self.toggle()
+        self.render(self.visible_text())
+        return "break"
+
+    def timer(self, text, finished=False):
+        if self.timer_notice is not None:
+            self.panel.root.after_cancel(self.timer_notice)
+            self.timer_notice = None
+        self.timer_text = text
+        if finished and self.show_timer:
+            self.timer_text = "時間になりました！"
+            self.timer_notice = self.panel.root.after(3000, self.timer, "")
+        if self.show_timer and not self.game_text:
+            self.render(self.visible_text())
 
     def sensor_sample(self, data):
         if not self.sensors:
@@ -160,6 +188,7 @@ class Captions:
         self.readout = ""
 
     def toggle_sensors(self, event=None):
+        self.show_timer = False
         if self.sensors:
             self.end_sensors()
         else:
@@ -173,7 +202,7 @@ class Captions:
     def update(self, text):
         self.line = text
         if not self.game_text and not self.sensors:
-            self.render(text)
+            self.render(self.visible_text())
 
     def game(self, text, result=False):
         if self.result_timer is not None:
@@ -201,6 +230,7 @@ class Captions:
     def close(self, event=None):
         if self.window is not None:
             self.end_sensors()
+            self.show_timer = False
             self.window.destroy()
             self.window = None
         return "break"
