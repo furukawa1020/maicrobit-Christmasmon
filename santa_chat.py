@@ -684,7 +684,8 @@ class Chat:
         self.listen_until = 0
         self.phrases.reset()
         if submit:
-            if len(audio) < 1600 or not self.frame or not self.frame.mic:
+            # Match the eight 20 ms frames accepted by hearing._prepare.
+            if len(audio) < 8 * 160 or not self.frame or not self.frame.mic:
                 self.emit("info", "少し長めに話してから「話し終わった」を押してね。")
             elif not self.ready.is_set():
                 # Keep a single explicit request in RAM while the models load.
