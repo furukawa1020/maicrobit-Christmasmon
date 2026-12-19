@@ -22,6 +22,21 @@ class DialogueSkills(unittest.TestCase):
         self.bot._request.return_value = {"message": {"content": "自由会話なのだ。"}}
         self.assertIn("自由会話", self.ask("温度は10回以上かつ明るさ100以上"))
 
+    def test_pair_sample_is_atomic(self):
+        pair = "明るさと磁場をメモして"
+        context = "明るさは0/255。磁場は40マイクロテスラ。"
+        self.assertIn("どちらも", self.ask(pair, "明るさは128/255。"))
+        self.assertIn("違う", self.ask("地磁気と磁場をメモして", context))
+        self.assertFalse(self.bot._samples)
+        self.assertIn("明るさは0", self.ask(pair, context))
+        self.assertIn("回数", self.ask("明るさと振った回数をメモして", context))
+        self.assertIn("1回の平均は0", self.ask("明るさの平均"))
+        self.assertIn("1回の平均は40", self.ask("地磁気の平均"))
+        for level in range(1, 7):
+            self.ask(pair, f"明るさは{level}/255。磁場は30マイクロテスラ。")
+        self.assertIn("5回の平均は4", self.ask("明るさの平均"))
+        self.assertIn("5回の平均は30", self.ask("磁場の平均"))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
