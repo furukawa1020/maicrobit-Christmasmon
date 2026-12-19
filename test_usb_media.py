@@ -201,6 +201,28 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(self.command("--replay-midi", str(target)), 1)
         self.device.assert_called_once()
 
+    def test_csv_replay_keeps_unshifted_pitch_and_leading_rests(self):
+        target = self.file.with_suffix(".csv")
+        self.assertEqual(self.command("--replay-csv", str(self.file)), 1)
+        self.device.assert_not_called()
+        tune = dict(phase=2, diagnostic=False, notes=[(4, 10, 69), (20, 5, 72)], shift=-12)
+        diagnostic = dict(tune, diagnostic=True, notes=[(0, 9, 77)])
+        self.board.read.side_effect = [frame(has_score=True), frame(tune=diagnostic), frame(tune=tune)]
+        self.assertEqual(self.command("--replay-csv", str(target)), 0)
+        lines = target.read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual(lines[1:], ["主旋律,ラ4,69,80.000,200.000", "主旋律,ド5,72,400.000,100.000"])
+        self.assertEqual(self.command("--replay-csv", str(target)), 1)
+        self.device.assert_called_once()
+        self.board.replay_score.assert_called_once()
+        self.board.close.assert_called_once()
+
+    def test_interrupted_csv_capture_creates_no_file(self):
+        target = self.file.with_suffix(".csv")
+        self.board.read.side_effect = [frame(has_score=True), OSError("USB")]
+        self.assertEqual(self.command("--replay-csv", str(target)), 1)
+        self.assertFalse(target.exists())
+        self.board.close.assert_called_once()
+
     def test_missing_or_interrupted_replay_does_not_save(self):
         target = self.file.with_suffix(".mid")
         for responses in ([frame()], [frame(has_score=True), OSError("USB")]):
