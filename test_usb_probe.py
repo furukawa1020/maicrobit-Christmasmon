@@ -49,6 +49,20 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("60 ミリ秒", text)
         self.serial.assert_not_called()
 
+    @patch("usb_probe.time.perf_counter")
+    @patch("usb_probe.Board")
+    def test_stream_reports_late_arrivals_separately_from_lost_frames(self, factory, clock):
+        for delay, expected in ((.05, 0), (.25, 1)):
+            board = factory.return_value
+            board.read.side_effect = [SimpleNamespace(seq=i) for i in range(150)]
+            clock.side_effect = [.02 * i + (delay if i >= 42 else 0) for i in range(150)]
+            code, text = self.probe("--stream")
+            self.assertEqual(code, expected)
+            self.assertIn("連番の欠落 0", text)
+            self.assertIn(f"150ミリ秒以上 {expected} 回", text)
+            self.assertIn(f"最大 {round(delay * 1000 + 20)} ミリ秒", text)
+        self.assertIn("受信が遅れ", text)
+
     @patch("usb_probe.time")
     @patch("usb_probe.Board")
     def test_stream_stops_on_timeout_repeat_reset_or_disconnect(self, factory, clock):
