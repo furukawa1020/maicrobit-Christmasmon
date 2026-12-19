@@ -2,6 +2,8 @@
 
 import io
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +13,20 @@ import make_singer as singer
 
 
 class VowelTests(unittest.TestCase):
+    @patch("make_singer.instrument", return_value=np.arange(64, dtype=np.int8))
+    def test_header_commit_preserves_previous_bank_on_io_failure(self, _):
+        with TemporaryDirectory() as temp, patch.object(singer, "__file__", str(Path(temp) / "gen.py")):
+            target = Path(temp) / "singer_bank.h"
+            target.write_bytes(b"previous")
+            for where in ("make_singer._write_header", "make_singer.Path.replace"):
+                with patch(where, side_effect=OSError("disk")), self.assertRaises(OSError):
+                    singer.write_bank([])
+                self.assertEqual(target.read_bytes(), b"previous")
+                self.assertEqual(list(Path(temp).iterdir()), [target])
+            singer.write_bank([])
+            self.assertIn(b"static const int8_t singer_bank[9]", target.read_bytes())
+            self.assertEqual(list(Path(temp).iterdir()), [target])
+
     @patch("make_singer.post")
     def test_query_must_match_all_notes_and_rests_before_pitch_editing(self, post):
         frames = singer.PAUSE + len(singer.KEYS) * (singer.LENGTH + singer.PAUSE)
