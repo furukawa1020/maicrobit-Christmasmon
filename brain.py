@@ -14,7 +14,7 @@ from spoken_input import tidy_call
 from word_game import WordChain
 from santa_skills import (ChristmasStory, enough_presents, minutes_until, nickname_reply, quip_reply,
                           sharing, time_after, wish_reply)
-from sensor_talk import (capabilities_reply, change_reply, light_percent_reply, pair_reply,
+from sensor_talk import (ShadowWord, capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          range_reply, sample_reply, sensor_numbers, target_reply, threshold_reply)
 
 
@@ -377,6 +377,7 @@ class Brain:
         self._turns = deque(maxlen=3)
         self.end_topic()
         self._baselines = {}
+        self._shadow = ShadowWord()
         self._samples = {}
         self._nickname = None
         self._wishes = []
@@ -531,7 +532,8 @@ class Brain:
             turns.clear()
             turns.extend(retained)
         self._nickname = nickname
-        answer = (reading or greeting or self._story.reply(key, context)
+        answer = (reading or greeting or self._shadow.reply(key, context)
+                  or self._story.reply(key, context)
                   or quip_reply(key, context)
                   or wish_reply(key, self._wishes)
                   or pitch_reply(key)

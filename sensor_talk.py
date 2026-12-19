@@ -205,6 +205,31 @@ def light_level(context):
     return value if value is not None and 0 <= value <= 255 else None
 
 
+class ShadowWord:
+    """Remember a hand shadow for a guessing game, separate from measurements."""
+    def __init__(self):
+        self.target = None
+
+    def reply(self, key, context):
+        match = re.fullmatch(r"(?:光|ひかり)の(?:合言葉|あいことば)(?:を|は)?"
+                             r"(覚えて|おぼえて|合ってる|あってる|合っている|確認して)(?:ね|ください)?", key)
+        if not match:
+            return None
+        light = light_level(context)
+        if light is None:
+            return "明るさがわからないのだ。本体をつないでね！"
+        if match[1] in ("覚えて", "おぼえて"):
+            self.target = light
+            return "覚えたよ！手の影を変えて、同じ明るさに戻せるかな？"
+        if self.target is None:
+            return "先に手で影を作って「光の合言葉を覚えて」と言ってね！"
+        delta = light - self.target
+        if abs(delta) <= 5:
+            return f"正解！明るさの差は{abs(delta)}。秘密の扉が開いたのだ！"
+        direction = "暗く" if delta > 0 else "明るく"
+        return f"明るさの差は{abs(delta)}。もう少し{direction}してみてね！"
+
+
 def shake_count(context):
     value = _BY_NAME["振られた回数"].read(context)
     return value if value is not None and 0 <= value <= 255 else None
