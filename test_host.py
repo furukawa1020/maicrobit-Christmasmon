@@ -69,6 +69,56 @@ class HostTests(unittest.TestCase):
         self.assertFalse(c.rotation.remaining)
         self.assertIsNone(auto_selection("自動おしゃべりを質問だけにしないで"))
 
+    def test_rehearsal_requires_opt_in_and_counts_only_completed_audio(self):
+        from chatter import QUIPS, SONGS, recording
+        for clip in (*QUIPS, *SONGS):
+            self.assertTrue(recording(clip)[0].is_file())
+        c = self.chat
+        c.disconnect()
+        c.auto_remaining = 2
+        c.chatter_gap = 9
+        with patch("santa_chat.winsound.PlaySound") as play:
+            c.idle()
+            self.assertFalse(c.busy)
+            self.do("rehearsal")
+            self.do("typing", 100)
+            c.idle()
+            self.assertFalse(c.busy)
+            self.clock.return_value = 104
+            c.idle()
+            c.idle()
+            self.assertTrue(c.busy)
+            self.assertEqual(c.auto_remaining, 2)
+            result = c.answers.get(timeout=3)
+            self.assertIn("hey.wav", play.call_args.args[0])
+            c.speak(*result[1:])
+            self.assertEqual(c.auto_remaining, 1)
+            self.assertEqual(c.auto_at, 113)
+            self.clock.return_value = 113
+            c.auto_content = "歌"
+            c.idle()
+            c.board = Mock(chatter=True, port="test")
+            c.update(self.frame)
+            c.idle()
+            c.board.start_auto.assert_not_called()
+            c.speak(*c.answers.get(timeout=3)[1:])
+            self.assertFalse(c.auto)
+            self.assertEqual(play.call_count, 2)
+
+    def test_rehearsal_stops_after_playback_failure(self):
+        c = self.chat
+        c.disconnect()
+        self.do("rehearsal")
+        c.pause_for(10)
+        c.idle()
+        self.assertFalse(c.busy)
+        self.clock.return_value = 111
+        with patch("santa_chat.winsound.PlaySound", side_effect=RuntimeError("silent")):
+            c.idle()
+            c.speak(*c.answers.get(timeout=3)[1:])
+        self.assertFalse(c.rehearsal)
+        self.assertFalse(c.pc_talking)
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):

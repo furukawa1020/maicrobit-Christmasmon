@@ -1,6 +1,7 @@
 """自動おしゃべりの順番と、音声での休止・再開。"""
 
 import random
+from pathlib import Path
 import re
 import unicodedata
 
@@ -11,6 +12,17 @@ from carols import SPARK, BELLS, REPEAT_PATTERN
 SONGS = {14: SPARK, 5: BELLS}
 QUIPS = dict(enumerate(LINES.values(), FIRST_QUIP))
 PROMPTS = tuple(n for n, text in QUIPS.items() if "？" in text or "言ってね" in text)
+
+
+def recording(clip):
+    """Resolve only known onboard clips to their original PC recordings."""
+    root = Path(__file__).with_name("voices")
+    if clip in SONGS:
+        song = SONGS[clip]
+        return root / (song.stem + ".wav"), f"♪ {song.title}\n{song.lyrics}"
+    if clip in QUIPS:
+        return root / "banter" / (tuple(LINES)[clip - FIRST_QUIP] + ".wav"), QUIPS[clip]
+    raise ValueError("収録されていない音声です。")
 
 
 def tune_request(text):
