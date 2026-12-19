@@ -10,7 +10,8 @@ from spoken_input import spoken_numbers
 _NAMES = ("ド", "ド♯", "レ", "レ♯", "ミ", "ファ", "ファ♯", "ソ", "ソ♯", "ラ", "ラ♯", "シ")
 _NOTES = dict(zip(("ド", "レ", "ミ", "ファ", "ソ", "ラ", "シ"), (0, 2, 4, 5, 7, 9, 11)))
 _NOTES.update(zip("CDEFGAB", tuple(_NOTES.values())))
-_NOTE = r"(ド|レ|ミ|ファ|ソ|ラ|シ|[A-G])([♯#♭]|シャープ|フラット)?([0-9零一二三四五六七八九])"
+_PITCH = r"(ド|レ|ミ|ファ|ソ|ラ|シ|[A-G])([♯#♭]|シャープ|フラット)?"
+_NOTE = _PITCH + r"([0-9零一二三四五六七八九])"
 _RANGE_HINT = "ド0からシ8までの音で聞いてね！"
 
 
@@ -19,7 +20,7 @@ def _name(midi):
 
 
 def _midi(name, sign, octave):
-    octave = int(octave) if octave.isdecimal() else "零一二三四五六七八九".index(octave)
+    octave = int(octave) if octave.lstrip("-").isdecimal() else "零一二三四五六七八九".index(octave)
     shift = -1 if sign in ("♭", "フラット") else int(bool(sign))
     return (octave + 1) * 12 + _NOTES[name.upper()] + shift
 
@@ -28,9 +29,31 @@ def _hz(midi):
     return 440 * 2 ** ((midi - 69) / 12)
 
 
+def _note_number(key):
+    label = r"(?:MIDI|ミディ)(?:の?ノート)?(?:番号|ナンバー)"
+    match = re.fullmatch(rf"{label}([-−]?[0-9]{{1,4}})は?(?:何の音|なんの音|どの音|何の音名)"
+                         r"(?:ですか|かな)?", key, re.I)
+    if match:
+        midi = int(match[1].replace("−", "-"))
+    else:
+        match = re.fullmatch(rf"{_PITCH}((?:-|−|マイナス)?[0-9]{{1,2}})の?{label}"
+                             r"(?:は|を教えて|は?何番)?(?:かな|ですか)?", key, re.I)
+        if not match:
+            return None
+        octave = match[3].replace("マイナス", "-").replace("−", "-")
+        midi = _midi(match[1], match[2], octave)
+    if not 0 <= midi <= 127:
+        return "MIDIノート番号は0から127だよ。ドのマイナス1からソ9なのだ！"
+    name = _name(midi).replace("-1", "マイナス1")
+    return f"{name}はMIDIノート番号{midi}なのだ！"
+
+
 def pitch_reply(key):
     """The board uses A4 = 440 Hz. Show the nearest note and signed detuning."""
     normalized = spoken_numbers(key)
+    number = _note_number(normalized)
+    if number:
+        return number
     tuning = re.fullmatch(
         rf"([0-9]{{1,6}}(?:\.[0-9]+)?)(?:Hz|ヘルツ)(?:の音)?は{_NOTE}(?:から|と)"
         r"(?:何|なん)セント(?:ずれてる|ずれている|違う|違いますか)?(?:の|かな|ですか)?",

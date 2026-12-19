@@ -155,6 +155,18 @@ class DialogueSkills(unittest.TestCase):
         ]:
             self.assertIn(wanted, self.ask(phrase))
 
+    def test_midi_note_numbers_cover_entire_protocol_range(self):
+        self.assertIn("番号69", self.ask("ラ4のMIDI番号は？"))
+        self.assertIn("ド4", self.ask("ミディノート番号六十は何の音"))
+        self.assertIn("番号0", self.ask("C-1のMIDI番号は何番"))
+        self.assertIn("番号127", self.ask("ソ9のミディ番号を教えて"))
+        self.assertIn("0から127", self.ask("MIDI番号128は何の音"))
+        self.assertIn("0から127", self.ask("ラ9のミディ番号は？"))
+        self.assertIn("番号61", self.ask("レ♭4のMIDI番号は？"))
+        for n in range(128):
+            name = self.ask(f"MIDI番号{n}は何の音？").split("は")[0]
+            self.assertIn(f"番号{n}なのだ", self.ask(f"{name}のMIDI番号は？"))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
