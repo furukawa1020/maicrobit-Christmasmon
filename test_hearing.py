@@ -240,6 +240,17 @@ class HearingTests(unittest.TestCase):
             self.assertIsNone(_prepare(encode(steady)))
         self.assertIsNone(_prepare(encode(8 * np.sin(phase))))
 
+    def test_incomplete_final_frame_only_kept_near_a_word(self):
+        voice = 500 * np.sin(2 * np.pi * 220 * np.arange(2400) / 8000)
+        for tail in (1, 80, 159):
+            audio = encode(np.r_[np.zeros(1600), voice, voice[:tail]])
+            self.assertEqual(len(_prepare(audio)), len(audio) * 2)
+            trimmed = _prepare(audio + b"\xff" * 8000)
+            self.assertLess(len(trimmed), (len(audio) + 8000) * 2)
+            self.assertEqual(len(trimmed) % 320, 0)
+        very_long = np.tile(np.r_[np.zeros(800), voice], 30)
+        self.assertEqual(len(_prepare(encode(very_long))), 160000)
+
     def test_short_capture_needs_a_sustained_pitch_change(self):
         for length in (1280, 1440, 1599):
             phase = np.cumsum(np.linspace(200, 270, length)) * 2 * np.pi / 8000

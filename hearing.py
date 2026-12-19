@@ -191,7 +191,10 @@ def _prepare(audio):
         start, end = 0, len(frames)
     else:
         return None
-    x = x[start * 160:end * 160] if len(frames) >= 10 else x
+    # File inputs can end mid-frame. Keep this tail if the retained
+    # interval reaches the last complete frame, even on longer captures.
+    stop = None if end >= len(frames) else end * 160
+    x = x[start * 160:stop]
     # A short tap can straddle two frames. Exclude only extreme outliers
     # from the gain estimate, preserving all samples and their timing.
     levels = rms[start:end]
