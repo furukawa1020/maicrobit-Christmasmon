@@ -124,6 +124,19 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_heal_only_short_gaps_within_selection(self):
+        notes = [(0, 5, 60), (7, 4, 60), (14, 3, 60), (17, 7, 60), (28, 5, 60), (33, 4, 65)]
+        self.finish_song(notes)
+        v = self.view
+        v.select(1)
+        v.select(5, True)
+        v.edit_menu.phrase.invoke("60ms以内で切れた同音をつなぐ")
+        self.assertEqual(v.editor.notes, (notes[0], (7, 17, 60), *notes[4:]))
+        self.assertEqual(v.selection(), (1, 3))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+        self.assertEqual(v.selection(), (1, 5))
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view

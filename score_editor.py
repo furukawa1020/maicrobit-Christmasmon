@@ -138,6 +138,18 @@ def staccato(notes, first, last):
         return notes[:first] + short + notes[last+1:], (first, last)
 
 
+def connect_repeats(notes, first, last):
+    joined = [notes[first]]
+    for start, length, key in notes[first+1:last+1]:
+        a, d, previous = joined[-1]
+        if previous == key and start-(a+d) <= 3:
+            joined[-1] = (a, start+length-a, key)
+        else:
+            joined.append((start, length, key))
+    if len(joined) < last-first+1:
+        return notes[:first] + tuple(joined) + notes[last+1:], (first, first+len(joined)-1)
+
+
 def even_spacing(notes, first, last):
     start = notes[first][0]
     span = sum(notes[last][:2]) - start
@@ -376,6 +388,7 @@ class EditMenu(tk.Menubutton):
             ("倍速（区間を短く）", "", double_speed),
             ("半速（区間を長く）", "", half_speed),
             ("音の長さを均等にする", "", even_spacing),
+            ("60ms以内で切れた同音をつなぐ", "", connect_repeats),
         )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
         for menu, actions in self.groups:
