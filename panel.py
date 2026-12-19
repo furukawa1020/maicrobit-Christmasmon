@@ -131,6 +131,7 @@ class _Panel:
         root.bind("<F10>", self.captions.toggle_sensors)
         root.bind("<F1>", self.guide.show)
         root.bind("<F3>", self.guide.next_example)
+        root.bind("<Control-F3>", self.guide.previous_example)
         root.bind("<Shift-F3>", lambda _: self.commands.put(("retry_game", None)))
         root.bind("<F4>", lambda _: self.commands.put(("toggle_review", None)))
         root.bind("<F5>", lambda _: self.commands.put(("auto_reason", None)))
