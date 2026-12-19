@@ -124,6 +124,7 @@ class MelodyView:
                                   command=lambda: self.toggle_comparison("rhythm"), state="disabled")
         self.training.add_command(label="お手本と今回を重ねて聴く",
                                   command=lambda: self.toggle_comparison("duet"), state="disabled")
+        self.training.add_command(label="音程ベストを譜面で保存…", command=self.save_best, state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -298,6 +299,7 @@ class MelodyView:
         self.training.entryconfigure(6, label=label, state="normal" if rhythm else "disabled")
         label = "重ね聴きを停止" if self.comparing == "duet" else "お手本と今回を重ねて聴く"
         self.training.entryconfigure(7, label=label, state="normal" if available else "disabled")
+        self.training.entryconfigure(8, state="normal" if self.practice.idle and history.best_take else "disabled")
 
     def can_compare(self):
         return (self.practice.idle and bool(self.practice.history.latest)
@@ -358,10 +360,20 @@ class MelodyView:
     def save_project(self):
         if not self.editable():
             return
-        data = score_project.encode(self.displayed_notes(), self.arrange.settings())
-        path = filedialog.asksaveasfilename(parent=self.window, title="譜面全体と設定を保存",
+        self.write_project(self.displayed_notes(), self.arrange.settings(), "譜面全体と設定を保存", "サンタもんの譜面")
+
+    def save_best(self):
+        best = self.practice.history.best_take
+        if self.practice.idle and best:
+            ticks = 1000 // FPS
+            notes = [(n.start//ticks, (n.end-n.start)//ticks, n.key) for n in best]
+            self.write_project(notes, score_project.DEFAULTS, "音程ベストを保存", "サンタもんの音程ベスト")
+
+    def write_project(self, notes, settings, title, filename):
+        data = score_project.encode(notes, settings)
+        path = filedialog.asksaveasfilename(parent=self.window, title=title,
                                            filetypes=[("作業用の譜面", "*.json")],
-                                           defaultextension=".json", initialfile="サンタもんの譜面.json")
+                                           defaultextension=".json", initialfile=filename+".json")
         if path:
             try:
                 Path(path).write_bytes(data)
