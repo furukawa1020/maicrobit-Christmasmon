@@ -137,6 +137,27 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(v.editor.notes, tuple(notes))
         self.assertEqual(v.selection(), (1, 5))
 
+    @patch("score_player.MidiPort")
+    def test_drill_worst_timing_in_sung_tempo(self, port):
+        song = [(i*10, 6, 60+i) for i in range(5)]
+        data = self.finish_song(song)
+        v = self.view
+        v.practice.toggle.invoke()
+        attempt = [(i*20, 12, 65+i) for i in range(5)]
+        self.sing_take(data, attempt)
+        label = "リズムのずれた所を反復"
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+        attempt[2] = (43, 9, 67)
+        self.sing_take(data, attempt)
+        v.training.invoke(label)
+        self.assertGreater(v.player.period, 0)
+        self.assertEqual([(e.tick, e.key) for e in v.player.sequence if e.on],
+                         [(500, 66), (900, 67), (1300, 68), (2040, 66), (2500, 67), (2840, 68)])
+        v.training.invoke("リズム反復を停止")
+        self.assertFalse(v.player.playing)
+        self.sing_take(data, attempt[:3])
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view
