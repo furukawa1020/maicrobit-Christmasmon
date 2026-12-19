@@ -93,6 +93,16 @@ class DialogueSkills(unittest.TestCase):
         self.bot.clear()
         self.assertIn("まだない", self.ask(undo))
 
+    def test_treat_pack_count_uses_whole_bags(self):
+        value = self.ask("1袋に8個入りで10人に3個ずつ配るには何袋？")
+        self.assertIn("4袋", value)
+        self.assertIn("2個余る", value)
+        self.assertIn("ぴったり", self.ask("クッキーは一袋五枚入りで十人に一枚ずつ配るなら何袋必要？"))
+        self.assertIn("1袋", self.ask("一袋に8本で2人に2本ずつ配るには何袋"))
+        self.assertIn("同じ単位", self.ask("一袋に8個で2人に2枚ずつ配るには何袋"))
+        for a,b,c in ((0,1,1),(1,0,1),(1,1,0)):
+            self.assertIn("1以上", self.ask(f"1袋に{a}個で{b}人に{c}個ずつ配るには何袋"))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"

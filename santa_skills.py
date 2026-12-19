@@ -222,6 +222,22 @@ class Share(NamedTuple):
 
 
 def enough_presents(key):
+    packs = re.fullmatch(
+        rf"(?:{_PRESENT}は?)?(?:1|一)袋(?:に)?({_NUMBER})(個|枚|本)(?:入り)?(?:で|なら)?"
+        rf"({_NUMBER})人に(?:一人|1人|ひとり)?({_NUMBER})(個|枚|本)ずつ"
+        r"(?:配るには|配るなら|だと|で)何袋(?:いる|必要|あれば足りる)?(?:かな|ですか)?", key)
+    if packs:
+        package, unit, people, amount, per_person = packs.groups()
+        if unit != per_person:
+            return "袋の中身と一人分は同じ単位で教えてね！"
+        size = _count(package)
+        total = _count(people) * _count(amount)
+        if not size or not total:
+            return "入り数も人数も一人分も1以上で教えてね！"
+        bags = (total + size - 1) // size
+        extra = bags * size - total
+        result = f"{extra}{unit}余るのだ。" if extra else "ぴったりなのだ！"
+        return f"{total}{unit}配るなら{bags}袋だよ。{result}"
     match = re.fullmatch(
         rf"(?:{_PRESENT}[はが]?)?({_NUMBER})(個|枚|本|袋|箱|つ)(?:の{_PRESENT})?"
         rf"(?:で|を|あるけど|あれば)?({_NUMBER})人に(?:一人|1人|ひとり)?"
