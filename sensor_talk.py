@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 import operator
 import re
-from statistics import median, pstdev
+from statistics import linear_regression, median, pstdev
 
 from spoken_input import spoken_numbers
 
@@ -296,7 +296,7 @@ def sample_reply(key, context, samples):
         return "、".join(f"{s.label}は{v}{s.unit}" for s, v in readings) + "。メモしたよ！"
     match = re.fullmatch(
         rf"(?:(?:今|いま)の)?({_NAME})(?:を|の)?(メモして|サンプルに追加して|平均|平均値|中央値|"
-        r"ばらつき|標準偏差|測定結果|測定メモを消して|メモを消して|"
+        r"傾向|変化の傾向|ばらつき|標準偏差|測定結果|測定メモを消して|メモを消して|"
         r"(?:最後|直近)の(?:測定)?メモを(?:消して|取り消して))"
         r"(?:は|を教えて|ください|ね)?", key)
     if not match:
@@ -324,6 +324,15 @@ def sample_reply(key, context, samples):
     if sensor not in samples:
         return f"「{sensor.label}をメモして」で測定を始めてね！"
     values = samples[sensor]
+    if action.endswith("傾向"):
+        if len(values) < 3:
+            return f"傾向を見るには、あと{3 - len(values)}回メモしてね！"
+        # Samples are ordered but have no timestamps. Fit by observation index.
+        slope = linear_regression(range(len(values)), values).slope
+        if not slope:
+            return f"{sensor.label}は直近{len(values)}回で増減の傾向がないのだ。"
+        direction = "増える" if slope > 0 else "減る"
+        return f"{sensor.label}は直近{len(values)}回で、一回あたり{abs(slope):g}{sensor.unit}{direction}傾向だよ！"
     if action in ("ばらつき", "標準偏差"):
         if len(values) < 2:
             return f"あと一回「{sensor.label}をメモして」って言ってね！"
