@@ -193,6 +193,41 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(v.arrangement(), before)
         self.assertTrue(self.commands.empty())
 
+    def test_previous_score_restores_edits_and_settings_but_not_board(self):
+        data = self.finish_song([(1, 5, 60), (8, 5, 64)])
+        v = self.view
+        v.select(0)
+        v.edit_menu.menu.invoke("半音上げる")
+        v.arrange.key_menu.invoke(14)
+        new = [(0, 8, 70), (9, 12, 75)]
+        self.sing_take(data, new)
+        v.arrange.reset()
+        v.select(1)
+        v.edit_menu.menu.invoke("半音下げる")
+        with patch("melody_view.messagebox.askyesno", side_effect=(False, True)):
+            v.files.invoke("end")
+            self.assertEqual(v.displayed_notes()[1][2], 74)
+            v.files.invoke("end")
+        self.assertEqual([n.key for n in v.arrangement()], [63, 66])
+        self.assertEqual(v.notes, new)
+        self.assertIn("聞き取り前", v.caption(0)[0])
+        self.assertIsNone(v.selection())
+        self.assertTrue(self.commands.empty())
+        self.panel.update_board({})
+        self.assertIsNone(v.previous_score)
+        self.assertEqual(v.files.entrycget("end", "state"), "disabled")
+
+    def test_restore_after_failed_take(self):
+        data = self.finish_song([(0, 8, 60), (9, 5, 63)])
+        v = self.view
+        self.panel.update_board(dict(data, tune=dict(phase=1, notes=[], frame=0)))
+        self.assertEqual(v.files.entrycget("end", "state"), "disabled")
+        self.panel.update_board(dict(data, tune=dict(phase=3)))
+        self.panel.update_board(dict(data, has_score=False))
+        v.files.invoke("end")
+        self.assertEqual([n.key for n in v.arrangement()], [60, 63])
+        self.assertEqual(v.replay["state"], "disabled")
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view

@@ -49,6 +49,7 @@ class MelodyView:
         self.selected = self.end_note = None
         self.editor = Editor()
         self.loaded = False
+        self.previous_score = None
         self.previewing_reference = self.comparing = False
         self.player = Preview(panel.root, self.preview_changed, self.preview_error)
 
@@ -56,6 +57,11 @@ class MelodyView:
         tune = data.get("tune") or {}
         phase = tune.get("phase", 0)
         started = phase == 1 and self.phase != 1
+        if not data.get("mimic"):
+            self.previous_score = None
+        elif started and self.window is not None and self.editor.notes:
+            # Take the copy before the board replaces the old score with a fresh recording.
+            self.previous_score = self.editor.notes, self.arrange.settings()
         self.phase = phase
         if started or not data.get("mimic"):
             self.center = None
@@ -102,6 +108,8 @@ class MelodyView:
         self.files.add_command(label="練習用WAVを保存（左に主旋律・右に輪唱と伴奏）…",
                                command=lambda: self.save_score("練習用WAV"))
         self.files.add_command(label="主旋律の音名をSRT字幕で保存…", command=lambda: self.save_score("SRT字幕"))
+        self.files.add_command(label="前の聞き取り開始直前の譜面に戻す", command=self.restore_previous,
+                               state="disabled")
         self.menubar.add_cascade(label="ファイル", menu=self.files)
         self.transport = tk.Menu(self.menubar, tearoff=False)
         self.transport.add_command(label="一時停止", accelerator="P", command=self.player.toggle_pause,
@@ -399,10 +407,24 @@ class MelodyView:
         # A native file dialog can run Tk callbacks while waiting for a path.
         if self.phase or not self.panel.board.get("mimic") or self.editor.notes is not previous:
             return
+        self.load_score(notes, settings)
+
+    def restore_previous(self):
+        snapshot = self.previous_score
+        if not snapshot or self.phase or not self.panel.board.get("mimic"):
+            return
+        if self.editor.modified and not messagebox.askyesno(
+                "譜面を戻す", "現在のPC編集と履歴を置き換えますか？", parent=self.window):
+            return
+        if snapshot is self.previous_score and not self.phase:
+            self.load_score(*snapshot, restored=True)
+
+    def load_score(self, notes, settings, *, restored=False):
         self.player.stop()
         self.editor.reset(self.notes)
         self.editor.notes = notes
         self.loaded = True
+        self.restored = restored
         self.selected = self.end_note = self.center = None
         self.buttons()
         self.arrange.load(settings)
@@ -537,8 +559,10 @@ class MelodyView:
         if not self.editable():
             self.arrange.clear_taps()
         self.files.entryconfigure(0, state="normal" if ready and not self.phase else "disabled")
-        for index in range(1, self.files.index("end")+1):
+        for index in range(1, self.files.index("end")):
             self.files.entryconfigure(index, state="normal" if self.editable() else "disabled")
+        can_restore = ready and not self.phase and self.previous_score
+        self.files.entryconfigure("end", state="normal" if can_restore else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
         for button in (self.save, self.wav_save, self.preview, self.arrange, self.edit_menu):
             button.configure(state="normal" if self.editable() else "disabled")
@@ -586,7 +610,8 @@ class MelodyView:
             extent = name(low) if low == high else f"{name(low)} 〜 {name(high)}"
             mic = "" if self.panel.board.get("mic") else "マイクはオフです。"
             if self.loaded:
-                return "ファイルから開いた譜面", f"音域　{extent}　　本体の再演は元の鼻歌です。"
+                title = "聞き取り前の譜面" if self.restored else "ファイルから開いた譜面"
+                return title, f"音域　{extent}　　本体の再演は元の鼻歌です。"
             if self.editor.modified:
                 return "PCで編集した鼻歌", f"音域　{extent}　　本体の再演は元の鼻歌です。"
             return "聞き取った鼻歌", f"音域　{extent}　　{mic}クリックか ← → で音符を選択。"
