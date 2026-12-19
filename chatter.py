@@ -14,6 +14,22 @@ QUIPS = dict(enumerate(LINES.values(), FIRST_QUIP))
 PROMPTS = tuple(n for n, text in QUIPS.items() if "？" in text or "言ってね" in text)
 
 
+def call_response(clip, text):
+    if clip not in QUIPS:
+        return None
+    prompt = tuple(LINES)[clip - FIRST_QUIP]
+    answer = re.sub(r"[、。!?！？，,.\s♪]+", "", unicodedata.normalize("NFKC", text))
+    if prompt == "echo" and answer in ("クリスマス", "くりすます", "メリークリスマス"):
+        return "ぴったりそろったのだ！ スパークガレージから、メリークリスマス！"
+    if prompt == "snowman":
+        if answer in ("にんじん", "ニンジン", "人参", "にんじんがいい"):
+            return "にんじんに決定！ トナカイにつまみ食いされないようにするのだ。"
+        if answer in ("エビフライ", "えびふらい", "海老フライ", "エビフライがいい"):
+            return "エビフライの鼻に決定！ 雪だるまがおいしそうなのだ。"
+    if prompt == "gift" and answer in ("うん", "嬉しい", "うれしい", "はい"):
+        return "やった！ 箱に空気穴を開けて待ってるのだ！"
+
+
 def recording(clip):
     """Resolve only known onboard clips to their original PC recordings."""
     root = Path(__file__).with_name("voices")

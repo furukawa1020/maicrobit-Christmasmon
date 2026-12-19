@@ -119,6 +119,21 @@ class HostTests(unittest.TestCase):
         self.assertFalse(c.rehearsal)
         self.assertFalse(c.pc_talking)
 
+    def test_responses_are_tied_to_the_actual_prompt(self):
+        from chatter import FIRST_QUIP, LINES, call_response
+        for prompt, answer, result in (("echo", "クリスマス！", "そろった"),
+                                       ("snowman", "ニンジン", "トナカイ"),
+                                       ("snowman", "エビフライ", "エビフライ"),
+                                       ("gift", "うん", "箱")):
+            clip = FIRST_QUIP + tuple(LINES).index(prompt)
+            self.chat.last_auto = clip
+            _, synth, brain = self.process(b"response", answer)
+            self.assertIn(result, synth.call_args.args[2])
+            brain.reply.assert_not_called()
+            brain.remember.assert_called_once()
+            self.assertIsNone(call_response(None, answer))
+            self.assertIsNone(call_response(clip, answer + "って何？"))
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
