@@ -205,6 +205,14 @@ def _prepare(audio):
     return resample_poly(x, 2, 1).astype(np.float32, copy=False)
 
 
+def _at_recording_limit(audio):
+    if len(audio) < 80000:
+        return False
+    # Require AC activity throughout the last 100 ms of the ten-second input.
+    tail = _ULAW[np.frombuffer(audio, dtype=np.uint8, count=800, offset=79200)]
+    return np.all(np.std(tail.reshape(5, 160), axis=1) >= 40)
+
+
 def _sustained_clipping(audio):
     # Inspect the original signal, before automatic gain. A tap can span
     # two frames. Look for at least 5% full-scale samples in each of five
@@ -379,6 +387,9 @@ class Hearing:
                               "本体のマイクがオンか、USB接続に問題がないか確認してね。")
         elif pcm is None:
             self.last_hint = "声の区間が見つかりません。本体のマイクから10〜20cmで話してね。"
+        elif _at_recording_limit(audio):
+            self.last_hint = ("録音上限の10秒まで音が続きました。最後が切れたかもしれません。"
+                              "質問を短く区切って話してね。")
         else:
             self.last_hint = "音は届きましたが、言葉を聞き取れませんでした。短い言葉でもう一度どうぞ。"
         return ""

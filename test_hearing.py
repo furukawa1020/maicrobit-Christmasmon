@@ -178,6 +178,20 @@ class HearingTests(unittest.TestCase):
         self.assertEqual(hearing.transcribe(padded), "メリークリスマス")
         self.assertEqual(hearing.last_hint, "")
 
+    def test_ten_second_advice_only_if_the_failed_input_reaches_the_limit(self):
+        hearing = Hearing.__new__(Hearing)
+        hearing._decode = Mock(return_value="")
+        tone = 500 * np.sin(2 * np.pi * 220 * np.arange(2400) / 8000)
+        audio = encode(np.r_[np.zeros(77600), tone])
+        for data in (audio[:-1], b"\xff" * 80000, audio[:-800] + b"\xff" * 800):
+            self.assertEqual(hearing.transcribe(data), "")
+            self.assertNotIn("10秒", hearing.last_hint)
+        self.assertEqual(hearing.transcribe(audio), "")
+        self.assertIn("10秒", hearing.last_hint)
+        hearing._decode.return_value = "こんにちは"
+        self.assertEqual(hearing.transcribe(audio), "こんにちは")
+        self.assertEqual(hearing.last_hint, "")
+
     def test_short_call_in_eight_seconds(self):
         # 300 ms at a time. The noisy case has a mean absolute background
         # level around 290 and a combined level around 490 during the call.
