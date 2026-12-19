@@ -48,12 +48,36 @@ def _note_number(key):
     return f"{name}はMIDIノート番号{midi}なのだ！"
 
 
+def _triad(key):
+    match = re.fullmatch(rf"{_NOTE}と{_NOTE}と{_NOTE}(?:は|で)?"
+                         r"(?:何の|なんの|どんな)(?:コード|和音|3和音)(?:ですか|かな)?", key, re.I)
+    if not match:
+        return None
+    notes = [_midi(*match.group(i, i + 1, i + 2)) for i in (1, 4, 7)]
+    if not all(12 <= n <= 119 for n in notes):
+        return _RANGE_HINT
+    bass = min(notes)
+    # Inversions depend on the sounding bass, not the order of the words.
+    for root in {n % 12 for n in notes}:
+        intervals = {(n - root) % 12 for n in notes}
+        if intervals == {0, 4, 7}:
+            quality = "長三和音"
+        elif intervals == {0, 3, 7}:
+            quality = "短三和音"
+        else:
+            continue
+        low = (bass - root) % 12
+        shape = {0: "基本形", 7: "第二転回形"}.get(low, "第一転回形")
+        return f"{_NAMES[root]}を根音にした{quality}、{shape}なのだ！"
+    return "その組み合わせは長三和音にも短三和音にもならないのだ。"
+
+
 def pitch_reply(key):
     """The board uses A4 = 440 Hz. Show the nearest note and signed detuning."""
     normalized = spoken_numbers(key)
-    number = _note_number(normalized)
-    if number:
-        return number
+    identified = _note_number(normalized) or _triad(normalized)
+    if identified:
+        return identified
     tuning = re.fullmatch(
         rf"([0-9]{{1,6}}(?:\.[0-9]+)?)(?:Hz|ヘルツ)(?:の音)?は{_NOTE}(?:から|と)"
         r"(?:何|なん)セント(?:ずれてる|ずれている|違う|違いますか)?(?:の|かな|ですか)?",
