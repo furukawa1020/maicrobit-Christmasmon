@@ -179,6 +179,18 @@ class DialogueSkills(unittest.TestCase):
         ]:
             self.assertIn(expected, self.ask(key))
 
+    def test_spoken_frequency_question_accepts_place_values_and_decimals(self):
+        for spoken, digits in [
+            ("四百四十", "440"), ("四四二", "442"), ("二百六十一点六三", "261.63"),
+            ("二十", "20"), ("零", "0"), ("三千四百五十六", "3456"),
+        ]:
+            self.assertEqual(self.ask(f"{spoken}ヘルツは何の音？"), self.ask(f"{digits}Hzは何の音？"))
+        other = "四百四十ヘルツという言葉を使ったお話を作って"
+        self.bot._request.side_effect = None
+        self.bot._request.return_value = {"message": {"content": "鈴が鳴ったのだ。"}}
+        self.ask(other)
+        self.assertEqual(self.bot._request.call_args.args[0][-1]["content"], other)
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"

@@ -109,7 +109,7 @@ def pitch_reply(key):
         return f"移調すると{_name(target)}なのだ！"
 
     match = re.fullmatch(r"([0-9]{1,6}(?:\.[0-9]+)?)(?:Hz|ヘルツ)(?:の音)?は?"
-                         r"(?:何の音|なんの音|何の音程|どの音|音名は何)(?:ですか|かな)?", key, re.I)
+                         r"(?:何の音|なんの音|何の音程|どの音|音名は何)(?:ですか|かな)?", normalized, re.I)
     if match:
         hz = float(match[1])
         exact = 69 + 12 * log2(hz / 440) if hz > 0 else 0
