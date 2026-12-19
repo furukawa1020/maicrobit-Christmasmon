@@ -7,6 +7,7 @@ import tkinter as tk
 
 from score import CANON_INTERVALS, PPQ, arrange
 from score_project import DEFAULTS
+from score_scales import thirds
 
 
 class ArrangementMenu(tk.Menubutton):
@@ -41,7 +42,7 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.add_cascade(label="拍にそろえる", menu=self.grid_menu)
         self.swing = self.option("スウィング（裏拍を遅らせる）")
         self.reverse = self.option("逆行（終わりから）")
-        self.canon = self.option("輪唱（2拍遅れ）")
+        self.canon = self.option("輪唱（2拍遅れ）", self.toggle_canon)
         self.canon_index = self.menu.index("end")
         self.canon_beats = tk.IntVar(self, DEFAULTS["canon_beats"])
         self.canon_menu = tk.Menu(self.menu, tearoff=False)
@@ -55,6 +56,12 @@ class ArrangementMenu(tk.Menubutton):
             self.interval_menu.add_radiobutton(label=label, value=interval,
                                                variable=self.canon_interval, command=self.enable_canon)
         self.menu.add_cascade(label="輪唱の高さを選んでオン", menu=self.interval_menu)
+        self.harmony = tk.IntVar(self, 0)
+        self.harmony_menu = tk.Menu(self.menu, tearoff=False)
+        for value, label in ((0, "なし"), (1, "三度上"), (-1, "三度下")):
+            self.harmony_menu.add_radiobutton(label=label, value=value, variable=self.harmony,
+                                               command=self.toggle_harmony)
+        self.menu.add_cascade(label="音階に合わせてハモる", menu=self.harmony_menu)
         self.chords = self.option("コード伴奏", self.toggle_chords)
         self.arpeggio = self.option("伴奏を分散和音にする", self.enable_chords)
         self.smooth = self.option("転回形で伴奏を滑らかにつなぐ", self.enable_chords)
@@ -78,6 +85,16 @@ class ArrangementMenu(tk.Menubutton):
 
     def enable_canon(self):
         self.canon.set(True)
+        self.toggle_canon()
+
+    def toggle_canon(self):
+        if self.canon.get():
+            self.harmony.set(0)
+        self.update_summary()
+
+    def toggle_harmony(self):
+        if self.harmony.get():
+            self.canon.set(False)
         self.update_summary()
 
     def tap(self):
@@ -121,9 +138,10 @@ class ArrangementMenu(tk.Menubutton):
         return enabled
 
     def apply(self, notes):
-        return arrange(notes, semitones=self.key.get(), reverse=self.reverse.get(),
-                       grid=self.grid.get(), canon=self.canon.get(), swing=self.swing.get(),
-                       canon_beats=self.canon_beats.get(), canon_interval=self.canon_interval.get())
+        melody = arrange(notes, semitones=self.key.get(), reverse=self.reverse.get(),
+                         grid=self.grid.get(), canon=self.canon.get(), swing=self.swing.get(),
+                         canon_beats=self.canon_beats.get(), canon_interval=self.canon_interval.get())
+        return thirds(melody, self.harmony.get())
 
     def refresh(self):
         settings = [f"{self.speed.get()}% ({1.2*self.speed.get():g} BPM)"]
@@ -135,6 +153,8 @@ class ArrangementMenu(tk.Menubutton):
             settings.append("スウィング")
         if self.reverse.get():
             settings.append("逆行")
+        if self.harmony.get():
+            settings.append("三度上" if self.harmony.get() > 0 else "三度下")
         canon = f"輪唱（{self.canon_beats.get()}拍遅れ）"
         self.menu.entryconfigure(self.canon_index, label=canon)
         if self.canon.get():

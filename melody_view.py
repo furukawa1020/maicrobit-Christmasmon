@@ -437,12 +437,13 @@ class MelodyView:
         ext, encode = {"MIDI": (".mid", midi_file), "MIDI（声部別）": (".mid", midi_parts),
                        "WAV": (".wav", render_wav), "CSV": (".csv", csv_file),
                        "練習用WAV": (".wav", rehearsal_wav), "SRT字幕": (".srt", subtitle_file)}[kind]
+        options = {"harmony": True} if self.arrange.harmony.get() and encode in (midi_parts, csv_file) else {}
         path = filedialog.asksaveasfilename(parent=self.window, title=f"鼻歌を{kind}で保存",
                                            filetypes=[(kind, "*"+ext)], defaultextension=ext,
                                            initialfile="サンタもんの鼻歌"+ext)
         if path:
             try:
-                Path(path).write_bytes(encode(notes, speed))
+                Path(path).write_bytes(encode(notes, speed, **options))
             except (OSError, ImportError) as exc:
                 messagebox.showerror(f"{kind} 保存", f"保存できませんでした。\n{exc}", parent=self.window)
 
