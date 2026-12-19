@@ -15,7 +15,7 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
-from concert import Performance
+from concert import Performance, bell_replay
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
 from chatter import call_response, recording
 from make_voice import engine, synthesize
@@ -193,6 +193,7 @@ class Chat:
         self.sensor_game = None
         self.game_record = {}
         self.last_game = None
+        self.bell_notes = ()
         self.reaction_score = (0, 0.0, None)
         self._game_hint = ""
         self.rotation = Rotation()
@@ -388,6 +389,19 @@ class Chat:
                     handled_elsewhere = True
                     if control:
                         song = control
+                        continue
+                    canon = bell_replay(text)
+                    if canon is not None:
+                        notes = self.bell_notes
+                        if not notes:
+                            self.emit("info", "まず「ベル作曲」で4音選んでね。")
+                            continue
+                        performance = Performance("ベルの輪唱" if canon else "手作りベル", notes, canon)
+                        sound = performance.render()
+                        pcm = convert_voice(sound)
+                        wav, song = sound, performance
+                        if turn == self.turn:
+                            self.emit("santa", f"♪ {song.title}")
                         continue
                     game = next((name for name, (_, test) in SENSOR_GAMES.items() if test(text)), None)
                     if game:
@@ -888,6 +902,7 @@ class Chat:
                 self.reaction_score = (0, 0.0, None)
                 self.game_record.clear()
                 self.last_game = None
+                self.bell_notes = ()
                 self.last_timing = None
                 self.voice_counts = VoiceCounts()
                 self.emit("pending", 0)
@@ -1138,6 +1153,7 @@ class Chat:
                 return
             self.score_game(True)
             if isinstance(game, BellComposer):
+                self.bell_notes = game.melody
                 self.finish_game(game.success)
                 self.emit("santa", game.success)
                 self.request(Performance("手作りベル", game.melody))
