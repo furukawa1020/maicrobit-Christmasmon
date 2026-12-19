@@ -103,6 +103,17 @@ class DialogueSkills(unittest.TestCase):
         for a,b,c in ((0,1,1),(1,0,1),(1,1,0)):
             self.assertIn("1以上", self.ask(f"1袋に{a}個で{b}人に{c}個ずつ配るには何袋"))
 
+    def test_word_game_custom_opening_is_a_used_word(self):
+        self.assertIn("次は「ご」", self.ask("しりとりを林檎から始めて"))
+        self.assertIn("もう出た", self.ask("りんご"))
+        self.assertIn("次は「ぱ」", self.ask("ゴリラ"))
+        self.assertIn("文字", self.ask("しりとりをあから始めて"))
+        self.assertIn("ん", self.ask("しりとりをキリンから始めて"))
+        self.assertIn("「ご」", self.ask("しりとりを一つ戻して"))
+        self.assertIn("もう出た", self.ask("リンゴ"))
+        self.assertIn("次は「い」", self.ask("しりとりをツリーからはじめて"))
+        self.assertIn("次は「た」", self.ask("しりとり"))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
