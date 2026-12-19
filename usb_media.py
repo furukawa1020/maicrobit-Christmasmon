@@ -28,7 +28,7 @@ def _interval(total, rate, start, duration):
 
 def prepare_wav(path, *, start=0, duration=None, channel="mix"):
     """Convert PCM16 or PCM24 to the chat speaker format without removing rests."""
-    pcm, _ = _convert_wav(path, start, duration, channel)
+    pcm, _, _ = _convert_wav(path, start, duration, channel)
     return pcm
 
 
@@ -62,13 +62,21 @@ def _read_mono(path, start, duration, channel, *, microphone=False):
         samples = ((value ^ 0x800000) - 0x800000).reshape(-1, channels) / 256
     else:
         samples = np.frombuffer(raw, "<i2").reshape(-1, channels)
+    warning = ""
     if channel == "mix":
         mono = samples.mean(axis=1)
+        if channels == 2:
+            # A mix at least 20 dB below *both* individual tracks (after
+            # removing DC) suggests cancellation rather than quiet speech.
+            quieter = np.std(samples, axis=0).min()
+            if quieter > 0 and np.std(mono) <= .1 * quieter:
+                warning = ("左右の音が打ち消し合っています。"
+                           "--channel left または --channel right で片側を確認してください。")
     elif channels == 2 and channel in ("left", "right"):
         mono = samples[:, 0 if channel == "left" else 1].astype(float)
     else:
         raise ValueError("左右を選ぶ場合はステレオWAVと left または right を指定してください。")
-    return rate, mono
+    return rate, mono, warning
 
 
 def check_microphone_wav(path, *, start=0, duration=None, channel="mix"):
@@ -78,7 +86,7 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix"):
     from audio_check import _compress
     from hearing import _prepare, _sustained_clipping
 
-    rate, mono = _read_mono(path, start, duration, channel, microphone=True)
+    rate, mono, warning = _read_mono(path, start, duration, channel, microphone=True)
     signal = resample_poly(mono, 8000, rate)
     wire = bytes(_compress(int(s)) for s in np.clip(np.rint(signal), -32768, 32767))
     pcm = _prepare(wire)
@@ -88,7 +96,7 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix"):
                f"持続する音割れの兆候{'あり' if clipped else 'なし'}。")
     if pcm is None:
         summary += "声の区間を検出できません。声の前後を含めて確認してください。"
-    return pcm is not None and not clipped, summary
+    return pcm is not None and not clipped, summary + warning
 
 
 def _convert_wav(path, start, duration, channel):
@@ -96,13 +104,14 @@ def _convert_wav(path, start, duration, channel):
     from scipy.io import wavfile
     from scipy.signal import resample_poly
 
-    rate, mono = _read_mono(path, start, duration, channel)
+    rate, mono, warning = _read_mono(path, start, duration, channel)
     if np.ptp(mono) == 0:
-        raise ValueError("モノラルにすると無音または一定値です。別の区間かチャンネルを選んでください。")
+        raise ValueError("モノラルにすると無音または一定値です。" +
+                         (warning or "別の区間かチャンネルを選んでください。"))
     divisor = gcd(rate, 24000)
     converted = resample_poly(mono, 24000 // divisor, rate // divisor)
     if not np.any(np.abs(converted) >= 1):
-        raise ValueError("モノラルにすると無音です。別のWAVを指定してください。")
+        raise ValueError("モノラルにすると無音です。" + (warning or "別のWAVを指定してください。"))
     data = io.BytesIO()
     wavfile.write(data, 24000, np.clip(np.rint(converted), -32768, 32767).astype(np.int16))
     pcm = convert_voice(data.getvalue())
@@ -113,8 +122,8 @@ def _convert_wav(path, start, duration, channel):
     count = (converted.size * 125 + 383) // 384
     signal = np.frombuffer(pcm, np.uint8, count=count, offset=RAMP_SAMPLES)
     if np.ptp(signal) == 0:
-        raise ValueError("本体用に変換すると無音です。音源の音量や周波数を確認してください。")
-    return pcm, signal
+        raise ValueError("本体用に変換すると無音です。" + (warning or "音源の音量や周波数を確認してください。"))
+    return pcm, signal, warning
 
 
 def _save_new(target, data):
@@ -145,14 +154,14 @@ def _save_preview(signal, target):
 
 def check_wav(path, *, start=0, duration=None, channel="mix", preview=None):
     """Run the same conversion as playback, with no port discovery or device I/O."""
-    pcm, signal = _convert_wav(path, start, duration, channel)
+    pcm, signal, warning = _convert_wav(path, start, duration, channel)
     summary = (f"USB再生用に変換しました。転送量 {len(pcm) // 1024}/{VOICE_BLOCKS} ブロック、"
                f"本体での再生時間は約 {len(pcm) / 7812.5:.2f} 秒です（末尾の余白を含みます）。")
     if preview is not None:
         target = Path(preview)
         _save_preview(signal, target)
         summary += f"試聴用の {target.name} を保存しました。本体スピーカーの特性は含みません。"
-    return summary
+    return summary + warning
 
 
 def wait_for(board, predicate, seconds, message):
