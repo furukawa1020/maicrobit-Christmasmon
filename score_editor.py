@@ -256,11 +256,19 @@ class Editor:
         self.undo = deque(maxlen=128)
         self.redo = deque(maxlen=128)
 
-    def paste_pitches(self, notes, first, last):
+    def paste_intervals(self, notes, first, last):
+        if len(self.pitches) != last-first+1:
+            return
+        offset = notes[first][2] - self.pitches[0]
+        return self.paste_pitches(notes, first, last, offset)
+
+    def paste_pitches(self, notes, first, last, offset=0):
         if len(self.pitches) != last-first+1:
             return
         target = notes[first:last+1]
-        replacement = tuple((a, d, key) for (a, d, _), key in zip(target, self.pitches))
+        if not all(12 <= key+offset <= 115 for key in self.pitches):
+            return
+        replacement = tuple((a, d, key+offset) for (a, d, _), key in zip(target, self.pitches))
         if replacement != target:
             return notes[:first] + replacement + notes[last+1:], (first, last)
 
@@ -351,6 +359,8 @@ class EditMenu(tk.Menubutton):
         self.menu.add_cascade(label="高さだけを写す", menu=self.transfer)
         self.transfer.add_command(label="高さをコピー", command=self.copy_pitches)
         self.transfer.add_command(label="高さを貼り付け", command=lambda: edit(self.editor.paste_pitches))
+        self.transfer.add_command(label="最初の音に合わせて貼り付け",
+                                  command=lambda: edit(self.editor.paste_intervals))
         self.octaves = self.menu.index("end") + 1
         self.menu.add_command(label="オクターブ補正", command=lambda: edit(correct_octaves, all_if_empty=True))
         self.outliers = self.menu.index("end") + 1
@@ -387,6 +397,8 @@ class EditMenu(tk.Menubutton):
         can_paste = selection and editor.paste_pitches(editor.notes, *selection)
         self.transfer.entryconfigure(1, label=f"高さを貼り付け（{len(editor.pitches)}音）",
                                      state="normal" if can_paste else "disabled")
+        intervals = selection and editor.paste_intervals(editor.notes, *selection)
+        self.transfer.entryconfigure(2, state="normal" if intervals else "disabled")
         first, last = selection or (0, len(editor.notes)-1)
         count = sum(first <= index <= last for index in octave_candidates(editor.notes))
         self.menu.entryconfigure(self.octaves, label=f"オクターブ飛びを補正（{count}音）",

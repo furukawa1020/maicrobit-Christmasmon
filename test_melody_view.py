@@ -69,6 +69,28 @@ class ViewerTests(unittest.TestCase):
         left, y, right, _ = sheet.coords(f"note:{index}")
         self.view.select_note(SimpleNamespace(x=(left+right)/2, y=y), extend=extend)
 
+    def test_transfer_intervals_preserves_first_pitch_and_time(self):
+        notes = [(0, 5, 52), (5, 5, 59), (11, 12, 60), (27, 7, 58), (40, 5, 110)]
+        self.finish_song(notes)
+        v = self.view
+        menu = v.edit_menu.transfer
+        v.select(0)
+        v.select(1, True)
+        menu.invoke(0)
+        v.select(2)
+        self.assertEqual(menu.entrycget(2, "state"), "disabled")
+        v.select(3, True)
+        menu.invoke("最初の音に合わせて貼り付け")
+        self.assertEqual(v.editor.notes[2:4], ((11, 12, 60), (27, 7, 67)))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+        v.select(4)
+        v.select(3, True)
+        self.assertEqual(menu.entrycget(2, "state"), "normal")
+        v.editor.pitches = (12, 115)
+        v.draw()
+        self.assertEqual(menu.entrycget(2, "state"), "disabled")
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view
