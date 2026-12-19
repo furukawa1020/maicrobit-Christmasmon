@@ -11,7 +11,7 @@ from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
 from score_player import Preview
-from score_practice import Practice, comparison, drill, matched_reference, overlay, pitch_miss
+from score_practice import Practice, comparison, drill, duet, matched_reference, overlay, pitch_miss
 from score_wav import rehearsal_wav, render_wav
 
 
@@ -122,6 +122,8 @@ class MelodyView:
                                   command=lambda: self.toggle_reference_preview("best"), state="disabled")
         self.training.add_command(label="リズムのずれた所を反復",
                                   command=lambda: self.toggle_comparison("rhythm"), state="disabled")
+        self.training.add_command(label="お手本と今回を重ねて聴く",
+                                  command=lambda: self.toggle_comparison("duet"), state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -244,6 +246,8 @@ class MelodyView:
             return "♪　ベストの鼻歌をPCで再生中　　　Space  停止"
         if self.previewing_reference:
             return "♪　お手本をPCで再生中　　下の譜面は今回の鼻歌です。"
+        if self.comparing == "duet":
+            return "♪　お手本と今回の鼻歌を重ねて再生中　　　Space  停止"
         if self.comparing:
             active = self.player.active
             if not active:
@@ -292,6 +296,8 @@ class MelodyView:
         rhythm = available and drill(self.practice.reference, self.practice.score, rhythm=True)
         label = "リズム反復を停止" if self.comparing == "rhythm" else "リズムのずれた所を反復"
         self.training.entryconfigure(6, label=label, state="normal" if rhythm else "disabled")
+        label = "重ね聴きを停止" if self.comparing == "duet" else "お手本と今回を重ねて聴く"
+        self.training.entryconfigure(7, label=label, state="normal" if available else "disabled")
 
     def can_compare(self):
         return (self.practice.idle and bool(self.practice.history.latest)
@@ -305,7 +311,12 @@ class MelodyView:
             if mode == "matched":
                 reference = matched_reference(reference, score)
             looping = mode in ("drill", "rhythm")
-            pair = drill(reference, score, rhythm=mode == "rhythm") if looping else comparison(reference, score)
+            if looping:
+                pair = drill(reference, score, rhythm=mode == "rhythm")
+            elif mode == "duet":
+                pair = duet(reference, score)
+            else:
+                pair = comparison(reference, score)
             if not pair:
                 return
             self.player.stop()

@@ -158,6 +158,22 @@ class ViewerTests(unittest.TestCase):
         self.sing_take(data, attempt[:3])
         self.assertEqual(v.training.entrycget(label, "state"), "disabled")
 
+    @patch("score_player.MidiPort")
+    def test_hear_two_voices_together(self, port):
+        data = self.finish_song([(2, 5, 60), (7, 5, 64), (12, 5, 67)])
+        v = self.view
+        v.practice.toggle.invoke()
+        self.sing_take(data, [(1, 9, 63), (10, 9, 68), (21, 10, 70)])
+        v.training.invoke("お手本と今回を重ねて聴く")
+        self.assertIn("重ねて", v.heading())
+        seq = v.player.sequence
+        self.assertEqual([(e.tick, e.key) for e in seq if e.channel == 1 and e.on],
+                         [(0, 63), (200, 67), (400, 70)])
+        self.assertEqual([(e.tick, e.key) for e in seq if e.channel == 0 and e.on],
+                         [(0, 63), (180, 68), (400, 70)])
+        v.training.invoke("重ね聴きを停止")
+        self.assertFalse(v.player.playing)
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view

@@ -74,6 +74,17 @@ def matched_reference(reference, attempt):
     return ()
 
 
+def duet(reference, attempt):
+    """Keep simultaneous notes on separate MIDI channels, even at unison."""
+    guide = matched_reference(reference, attempt)
+    if not guide:
+        return []
+    origin = attempt[0].start
+    lead = [n._replace(start=n.start-origin, end=n.end-origin) for n in attempt]
+    return lead + [n._replace(start=n.start-origin, end=n.end-origin, channel=1, source=-1-i)
+                   for i, n in enumerate(guide)]
+
+
 def pitch_miss(reference, attempt):
     """Ignore a constant transposition, then identify the largest pitch error."""
     if len(reference) != len(attempt) or len(reference) < 2:
