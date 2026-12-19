@@ -307,6 +307,7 @@ class Chat:
                 if turn != self.turn:
                     continue
                 handled_elsewhere = False
+                awaiting_input = isinstance(source, bytes)
                 wav = pcm = song = None
                 started = time.perf_counter()
                 recognized = replied = None
@@ -339,6 +340,7 @@ class Chat:
                             self.emit("review", text)
                             continue
                         self.emit("user", text)
+                        awaiting_input = False
                     else:
                         text = source
                     control = (countdown_request(text) or speed_request(text) or answer_window(text)
@@ -443,6 +445,9 @@ class Chat:
                                      if pcm is not None else "未完了" if self.speaker != "captions" else "字幕")
                         self.last_timing = (f"認識 {recognition}　返事作成 {generation:.0f}ms　"
                                             f"音声合成・変換 {synthesis}")
+                    # A missed or unconfirmed utterance has not answered the prompt.
+                    if awaiting_input and turn == self.turn and self.last_auto is None:
+                        self.last_auto = previous
                     source = None
                     if handled_elsewhere:
                         brain.end_topic()
