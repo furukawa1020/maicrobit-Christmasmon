@@ -193,11 +193,26 @@ def play_file(port, path, *, start=0, duration=None, channel="mix"):
 
 
 def replay_midi(port, path):
-    from score import midi_file, original
+    from score import midi_file
 
     target = Path(path)
     if target.suffix.lower() not in (".mid", ".midi"):
         raise ValueError("保存するMIDIのファイル名を .mid または .midi で指定してください。")
+    return _save_replay(port, target, midi_file)
+
+
+def replay_csv(port, path):
+    from score import csv_file
+
+    target = Path(path)
+    if target.suffix.lower() != ".csv":
+        raise ValueError("鼻歌の保存先を .csv で指定してください。")
+    return _save_replay(port, target, csv_file)
+
+
+def _save_replay(port, target, encode):
+    from score import original
+
     if target.exists() or not target.parent.is_dir():
         raise ValueError("保存先フォルダーにまだない新しいファイル名を指定してください。")
     with closing(Board(port)) as board:
@@ -209,5 +224,5 @@ def replay_midi(port, path):
                          "再演の楽譜を受信できませんでした。")
         # TUN5 includes the complete original score on each singing frame.
         notes = original(frame.tune["notes"])
-    _save_new(target, midi_file(notes))
+    _save_new(target, encode(notes))
     return True, f"本体の鼻歌 {len(notes)} 音を {target.name} に保存しました。"
