@@ -388,11 +388,11 @@ def main(argv=None):
     parser.add_argument("--channel", choices=("mix", "left", "right"),
                         help="ステレオWAVから使う音を選びます（既定は左右の平均）。")
     parser.add_argument("--preview", metavar="FILE.wav",
-                        help="--check-wav で本体向け変換後の音を試聴用の新規WAVに保存します。")
+                        help="--check-wav は本体向けの音、--check-mic-wav は認識前の音を新規WAVに保存します。")
     parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
-    if args.preview is not None and args.check_wav is None:
-        parser.error("--preview は --check-wav WAV と組み合わせてください。")
+    if args.preview is not None and args.check_wav is None and args.check_mic_wav is None:
+        parser.error("--preview は --check-wav または --check-mic-wav と組み合わせてください。")
     if args.play is None and args.check_wav is None and args.check_mic_wav is None and any(
             value is not None for value in (args.start, args.duration, args.channel)):
         parser.error("--start、--duration、--channel は --play、--check-wav、--check-mic-wav で使えます。")
@@ -400,7 +400,7 @@ def main(argv=None):
     try:
         if args.check_mic_wav is not None:
             from usb_media import check_microphone_wav
-            ok, summary = check_microphone_wav(args.check_mic_wav, **selection)
+            ok, summary = check_microphone_wav(args.check_mic_wav, preview=args.preview, **selection)
             print(summary)
             return 0 if ok else 1
         if args.check_wav is not None:

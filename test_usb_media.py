@@ -163,6 +163,30 @@ class MediaTests(unittest.TestCase):
         hearing.assert_not_called()
         self.device.assert_not_called()
 
+    @patch("usb_probe.selected_port")
+    def test_preview_of_memory_only_mic_conversion_excludes_long_silence(self, selected):
+        voice = np.zeros(32000, np.int16)
+        voice[12000:16000] = 900 * np.sin(2*np.pi*225*np.arange(4000)/8000)
+        wavfile.write(self.file, 8000, voice)
+        target = self.file.with_name("input.wav")
+        args = ["--check-mic-wav", str(self.file), "--preview", str(target)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(usb_probe.main(args), 0)
+            rate, data = wavfile.read(target)
+            self.assertEqual((rate, data.ndim, data.dtype), (16000, 1, np.int16))
+            self.assertTrue(8000 < len(data) < 32000)
+            hz = np.argmax(abs(np.fft.rfft(data))) * rate / len(data)
+            self.assertAlmostEqual(hz, 225, delta=1)
+            original = target.read_bytes()
+            self.assertEqual(usb_probe.main(args), 1)
+            self.assertEqual(target.read_bytes(), original)
+            wavfile.write(self.file, 8000, np.zeros(2000, np.int16))
+            silent = self.file.with_name("silent.wav")
+            self.assertEqual(usb_probe.main([*args[:-1], str(silent)]), 1)
+            self.assertFalse(silent.exists())
+        selected.assert_not_called()
+        self.device.assert_not_called()
+
     def test_midi_uses_original_pitch_and_rests_from_a_replay(self):
         from score import midi_file, original
         target = self.file.with_suffix(".mid")

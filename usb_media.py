@@ -79,7 +79,7 @@ def _read_mono(path, start, duration, channel, *, microphone=False):
     return rate, mono, warning
 
 
-def check_microphone_wav(path, *, start=0, duration=None, channel="mix"):
+def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview=None):
     """Simulate the microphone link without loading a speech model."""
     import numpy as np
     from scipy.signal import resample_poly
@@ -96,6 +96,10 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix"):
                f"持続する音割れの兆候{'あり' if clipped else 'なし'}。")
     if pcm is None:
         summary += "声の区間を検出できません。声の前後を含めて確認してください。"
+    elif preview is not None:
+        target = Path(preview)
+        _write_preview(target, 16000, pcm * 32768)
+        summary += f"認識直前の音声を {target.name} に保存しました。"
     return pcm is not None and not clipped, summary + warning
 
 
@@ -137,18 +141,14 @@ def _save_new(target, data):
         raise
 
 
-def _save_preview(signal, target):
+def _write_preview(target, rate, pcm):
     import numpy as np
     from scipy.io import wavfile
-    from scipy.signal import resample_poly
 
     if target.suffix.lower() != ".wav" or target.exists() or not target.parent.is_dir():
         raise ValueError("試聴用WAVには、保存先にまだない .wav のファイル名を指定してください。")
-    # 7812.5 Hz cannot be represented in a PCM WAV header. Convert the
-    # actual quantized samples back to 24 kHz without rounding the clock.
-    pcm = resample_poly((signal.astype(float) - 128) * 256, 384, 125)
     data = io.BytesIO()
-    wavfile.write(data, 24000, np.clip(np.rint(pcm), -32768, 32767).astype(np.int16))
+    wavfile.write(data, rate, np.clip(np.rint(pcm), -32768, 32767).astype(np.int16))
     _save_new(target, data.getvalue())
 
 
@@ -158,8 +158,12 @@ def check_wav(path, *, start=0, duration=None, channel="mix", preview=None):
     summary = (f"USB再生用に変換しました。転送量 {len(pcm) // 1024}/{VOICE_BLOCKS} ブロック、"
                f"本体での再生時間は約 {len(pcm) / 7812.5:.2f} 秒です（末尾の余白を含みます）。")
     if preview is not None:
+        from scipy.signal import resample_poly
         target = Path(preview)
-        _save_preview(signal, target)
+        # 7812.5 Hz cannot be represented in a PCM WAV header. Convert the
+        # actual quantized samples back to 24 kHz without rounding the clock.
+        output = resample_poly((signal.astype(float) - 128) * 256, 384, 125)
+        _write_preview(target, 24000, output)
         summary += f"試聴用の {target.name} を保存しました。本体スピーカーの特性は含みません。"
     return summary + warning
 
