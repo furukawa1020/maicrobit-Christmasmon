@@ -153,6 +153,20 @@ class HostTests(unittest.TestCase):
         self.assertNotIn("質問", synth.call_args.args[2])
         self.assertFalse(asks_settings("自動おしゃべりの設定は変えないで"))
 
+    def test_lyric_search_does_not_replace_last_song_or_sing(self):
+        from carols import Repertoire, BELLS
+        songs = Repertoire()
+        songs.last = BELLS
+        self.assertIn("スパークガレージの星", songs.describe("「星がふる」ってどの曲？"))
+        self.assertIn("ジングルベル", songs.describe("そりに乗りこみって何の歌？"))
+        self.assertIn("長く", songs.describe("星ってどの曲？"))
+        self.assertIn("見つから", songs.describe("歌詞にない言葉ってどの歌？"))
+        self.assertIsNone(songs.describe("星がふるね"))
+        self.assertIs(songs.choose("アンコール"), BELLS)
+        song, synth, _ = self.process(b"fragment", "サンタもん、星の空ってどの曲？")
+        self.assertIsNone(song)
+        self.assertIn("ジングルベル", synth.call_args.args[2])
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
