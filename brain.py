@@ -369,6 +369,7 @@ class Brain:
         self.timeout = timeout
         self._state = Lock()
         self._warming = False
+        self._last_model_ok = None
         self._retry_at = 0
         self._connection_error = ""
         self.clear()
@@ -450,16 +451,35 @@ class Brain:
     def _prepare(self):
         # Exercise the first token as well as loading the weights. No user
         # input or session history is sent, and this turn is never remembered.
+        ok = False
         try:
             result = self._request([{"role": "system", "content": PERSONA},
                                     {"role": "user", "content": "あいさつして。"}], warming=True)
-            return result.get("done") is True
+            ok = result.get("done") is True
+            return ok
         except (OSError, HTTPException, ValueError) as error:
             self._failure(error)
             return False
         finally:
             with self._state:
+                self._last_model_ok = ok
                 self._warming = False
+
+    def _model_status(self):
+        # Only report observed requests. Asking must not launch a retry or
+        # consume a pending follow-up, even if the service is unreachable.
+        with self._state:
+            if self._warming:
+                return "オラマは準備中だよ。挨拶や測定ならすぐにできるのだ！"
+            if self._retry_at:
+                if monotonic() < self._retry_at:
+                    return "オラマとの通信に失敗して、再試行を待っているのだ。"
+                return "オラマとの通信に失敗したよ。次の自由な質問で接続を試すのだ。"
+            if self._last_model_ok is None:
+                return "オラマの応答はまだ確認していないのだ。"
+            if self._last_model_ok:
+                return "前回はオラマから返事が届いたのだ！"
+            return "前回はオラマの返事を受け取れなかったのだ。"
 
     def _available(self):
         preparing = "Qwen3 を準備中です。少し待って、もう一度話しかけてください。"
@@ -495,6 +515,9 @@ class Brain:
             return "もう一回、ゆっくり話してほしいのだ。"
         turns = self._turns
         key = _request_key(text)
+        if re.fullmatch(r"(?:Ollama|オラマ|おらま)(?:の状態は?|は?動いてる|は?動いている|は?大丈夫)"
+                        r"(?:の|かな|ですか)?", key, re.I):
+            return self._model_status()
         # The listener may be checking what the recognizer heard. Report
         # the input side of the last completed exchange without adding a turn.
         recall = _recall(key, turns)
@@ -574,7 +597,11 @@ class Brain:
                 if not isinstance(content, str):
                     raise ValueError("invalid reply")
                 answer = _spoken(content)
+                with self._state:
+                    self._last_model_ok = True
             except (OSError, HTTPException, ValueError, KeyError, TypeError) as error:
+                with self._state:
+                    self._last_model_ok = False
                 self.last_error = self._failure(error)
                 return "うーん、今はちょっと考えがまとまらないのだ。"
         self.remember(text, answer)

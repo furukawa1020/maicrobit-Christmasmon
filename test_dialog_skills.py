@@ -114,6 +114,35 @@ class DialogueSkills(unittest.TestCase):
         self.assertIn("次は「い」", self.ask("しりとりをツリーからはじめて"))
         self.assertIn("次は「た」", self.ask("しりとり"))
 
+    def test_status_reads_local_model_evidence_without_request_or_topic_change(self):
+        from unittest.mock import patch
+        query = "オラマの状態は？"
+        self.assertIn("まだ確認", self.ask(query))
+        self.ask("温度は？", "チップ温度は2度。")
+        history = tuple(self.bot._turns)
+        self.bot._warming = True
+        self.assertIn("準備中", self.ask("Ollama動いてる？"))
+        self.bot._warming = False
+        self.assertEqual(tuple(self.bot._turns), history)
+        self.assertIn("3度", self.ask("今は？", "チップ温度は3度。"))
+        self.bot._request.assert_not_called()
+        with patch("brain.monotonic", return_value=12) as clock:
+            self.bot._request.side_effect = TimeoutError()
+            self.assertFalse(self.bot.warmup())
+            self.assertIn("再試行", self.ask(query))
+            clock.return_value = 21
+            self.assertIn("次の自由な質問", self.ask(query))
+            self.bot._request.assert_called_once()
+            self.bot._request.side_effect = None
+            self.bot._request.return_value = {"done": True}
+            self.assertTrue(self.bot.warmup())
+            self.assertIn("前回はオラマから", self.ask(query))
+        self.ask("冬の好きな色は？")
+        self.assertIn("受け取れなかった", self.ask(query))
+        self.bot._request.return_value = {"message": {"content": "白なのだ。"}}
+        self.ask("冬の好きな色は？")
+        self.assertIn("前回はオラマから", self.ask(query))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
