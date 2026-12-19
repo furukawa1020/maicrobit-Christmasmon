@@ -64,6 +64,18 @@ class WordChain:
 
     def reply(self, key):
         word = key.translate(_KANA)
+        opening = re.fullmatch(r"しりとりを(.+?)から(?:始めて|はじめて|開始|しよう)(?:ね|ください)?", word)
+        if opening:
+            first = _READINGS.get(opening[1], opening[1])
+            if not re.fullmatch(r"[ぁ-ゔ][ぁ-ゔー]{1,15}", first):
+                return "始めの言葉をかなで2文字から16文字で教えてね！"
+            letter = _next_letter(first)
+            if letter == "ん":
+                return "最後に「ん」がつかない言葉から始めよう！"
+            self.rounds.clear()
+            self.used = {first}
+            self.expected = letter
+            return f"しりとり！最初は「{first}」、次は「{letter}」からだよ！"
         if re.fullmatch(r"しりとり(?:を?(?:しよう|やろう|始めて|はじめて|開始))?", word):
             self.rounds.clear()
             self.used = {"さんた"}
