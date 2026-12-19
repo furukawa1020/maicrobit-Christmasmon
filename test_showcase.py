@@ -97,6 +97,30 @@ class ShowcaseTests(unittest.TestCase):
         self.assertEqual(self.p.draft.get(), "独り言の間隔を10秒にして")
         self.assertTrue(self.p.commands.empty())
 
+    def test_rewind_one_example_at_a_time_without_losing_edits(self):
+        from play_help import EXAMPLES
+        p, guide = self.p, self.p.guide
+        self.assertTrue(self.root.bind("<Control-F3>"))
+        a, b, c = EXAMPLES[:3]
+        guide.plan = [a, b, c]
+        guide.next_example()
+        p.draft.set("")
+        guide.next_example()
+        p.draft.set("内容を変えた")
+        guide.previous_example()
+        self.assertEqual(guide.used, [a, b])
+        self.assertEqual(p.draft.get(), "内容を変えた")
+        p.draft.set(b[1])
+        guide.previous_example()
+        self.assertEqual(guide.plan, [b, c])
+        self.assertEqual(p.draft.get(), "")
+        guide.previous_example()
+        guide.previous_example()
+        self.assertEqual(guide.plan, [a, b, c])
+        guide.next_example()
+        self.assertEqual(p.draft.get(), a[1])
+        self.assertTrue(p.commands.empty())
+
     def test_f3_uses_registered_order_without_sending_or_overwriting(self):
         p = self.p
         g = p.guide

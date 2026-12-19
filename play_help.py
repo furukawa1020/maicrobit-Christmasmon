@@ -243,6 +243,20 @@ class PlayHelp:
         self.used.clear()
         self.refresh_plan()
 
+    def previous_example(self, event=None):
+        p = self.panel
+        if not self.used:
+            p.entry_label.configure(text="実演の先頭です。F3で最初の例文を呼び出します。")
+        elif p.draft.get() not in ("", self.used[-1][1]):
+            p.entry_label.configure(text="下書きを送るか消してからCtrl＋F3で戻れます。")
+        else:
+            self.plan.insert(0, self.used.pop())
+            self.refresh_plan()
+            p.draft.set("")
+            p.entry_label.configure(text=f"F3で再実演　{self.plan[0][0]}")
+        p.entry.focus_set()
+        return "break"
+
     def next_example(self, event=None):
         p = self.panel
         if not self.plan:
