@@ -57,7 +57,7 @@ class MediaTests(unittest.TestCase):
 
         edges = np.array([[-8388608], [-513], [-1], [0], [1], [8388607]])
         save24(edges)
-        _, samples = usb_media._read_mono(self.file, 0, None, "mix")
+        _, samples, _ = usb_media._read_mono(self.file, 0, None, "mix")
         np.testing.assert_array_equal(samples, edges[:, 0] / 256)
         voice = np.zeros(16000, np.int32)
         voice[8000:12000] = 10000 * np.sin(2*np.pi*220*np.arange(4000)/16000)
@@ -70,6 +70,21 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(self.command("--play", *args), 0)
         wavfile.write(self.file, 16000, voice[4000:].astype(np.int16))
         self.assertEqual(self.board.send_voice.call_args.args[0], usb_media.prepare_wav(self.file))
+
+    def test_warn_about_partial_cancellation_not_dc_or_pan(self):
+        left = (np.sin(2*np.pi*440*np.arange(16000)/16000)*16000).astype(np.int16)
+        quiet = np.zeros_like(left)
+        for right in (left, quiet, quiet + 100):
+            wavfile.write(self.file, 16000, np.column_stack((left, right)))
+            self.assertNotIn("打ち消し", usb_media.check_wav(self.file))
+        right = np.rint(-.9 * left).astype(np.int16) + 5000
+        wavfile.write(self.file, 16000, np.column_stack((left, right)))
+        self.assertIn("--channel left", usb_media.check_wav(self.file))
+        self.assertIn("--channel right", usb_media.check_microphone_wav(self.file)[1])
+        self.assertNotIn("打ち消し", usb_media.check_wav(self.file, channel="right"))
+        wavfile.write(self.file, 16000, np.column_stack((left, -left)))
+        with self.assertRaisesRegex(ValueError, "--channel left"):
+            usb_media.check_wav(self.file)
 
     def test_select_either_channel_of_cancelled_stereo(self):
         tone = (np.sin(2*np.pi*440*np.arange(16000)/16000)*14000).astype(np.int16)
