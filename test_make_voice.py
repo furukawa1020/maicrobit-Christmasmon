@@ -59,6 +59,22 @@ class StyleTests(unittest.TestCase):
 
 
 class VoiceTests(unittest.TestCase):
+    @patch.object(make_voice.LOCAL, "open")
+    def test_bad_query_response_can_trigger_engine_retry_without_synthesizing(self, request):
+        broken = io.BytesIO()
+
+        def interrupted():
+            raise IncompleteRead(b"{", 20)
+        broken.read = interrupted
+        for body in [broken, io.BytesIO(b"{"), io.BytesIO(b"\xff"), io.BytesIO(b"[]"),
+                     io.BytesIO(b"null")]:
+            request.reset_mock()
+            request.return_value = body
+            with self.assertRaisesRegex(OSError, "読み上げ設定"):
+                make_voice.synthesize(URL, 3, "見本", 1.0)
+            self.assertTrue(body.closed)
+            request.assert_called_once()
+
     def test_valid_data_is_returned_unchanged(self):
         wav = audio()
         self.assertIs(make_voice.checked_voice(wav), wav)
