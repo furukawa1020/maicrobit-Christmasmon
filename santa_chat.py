@@ -15,7 +15,7 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
-from chatter import QUIPS, SONGS, Rotation, mode_request, tune_request
+from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
@@ -992,8 +992,7 @@ class Chat:
                         self.emit("info", "指定した回数が終わったので自動おしゃべりを止めました。")
                     else:
                         self.emit("info", f"自動おしゃべりはあと{self.auto_remaining}回です。")
-                line = QUIPS.get(prev.clip, "")
-                question = "？" in line or "言ってね" in line
+                question = prev.clip in PROMPTS
                 if frame.mic and self.can_hear and not self.manual_only:
                     pause = self.answer_wait if question else 2.5
                     # A reply just after our question can be only a word.

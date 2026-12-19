@@ -10,6 +10,7 @@ from carols import SPARK, BELLS, REPEAT_PATTERN
 
 SONGS = {14: SPARK, 5: BELLS}
 QUIPS = dict(enumerate(LINES.values(), FIRST_QUIP))
+PROMPTS = tuple(n for n, text in QUIPS.items() if "？" in text or "言ってね" in text)
 
 
 def tune_request(text):
@@ -62,6 +63,8 @@ class Rotation:
 
     def __init__(self):
         self.remaining = []
+        self.questions = []
+        self.last_question = None
         self.previous = None
         self.until_song = 2
         self.frequency = 0
@@ -75,8 +78,8 @@ class Rotation:
         # Reserve distinct slots after statements so the listener gets a turn,
         # including across the boundary between two runs through the quips.
         prompts, lines = [], []
-        for clip, text in QUIPS.items():
-            if "？" in text or "言ってね" in text:
+        for clip in QUIPS:
+            if clip in PROMPTS:
                 prompts.append(clip)
             else:
                 lines.append(clip)
@@ -92,6 +95,13 @@ class Rotation:
         self.remaining = lines[::-1]
 
     def next_clip(self, mode="両方"):
+        if mode == "質問":
+            if not self.questions:
+                self.questions = random.sample(PROMPTS, len(PROMPTS))
+                if self.questions[-1] == self.last_question:
+                    self.questions.reverse()
+            self.last_question = self.questions.pop()
+            return self.last_question
         if mode == "歌" or (mode == "両方" and not self.until_song):
             if mode == "両方":
                 self.until_song = self.frequency or random.choice((2, 3))

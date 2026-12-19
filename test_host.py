@@ -53,6 +53,22 @@ class HostTests(unittest.TestCase):
         LiveTests.process(self, lambda _: self.do("clear"))
         self.assertIsNone(c.last_auto)
 
+    def test_questions_only_has_its_own_cycle(self):
+        from chatter import PROMPTS
+        from play_requests import auto_selection
+        c = self.chat
+        self.do("auto", False)
+        c.speak(None, None, self.process("自動おしゃべりを質問だけにして")[0])
+        self.assertFalse(c.auto)
+        self.assertEqual(c.auto_content, "質問")
+        picks = [c.rotation.next_clip(c.auto_content) for _ in range(len(PROMPTS)*3)]
+        for i in range(0, len(picks), len(PROMPTS)):
+            self.assertCountEqual(picks[i:i+len(PROMPTS)], PROMPTS)
+        self.assertTrue(all(a != b for a, b in zip(picks, picks[1:])))
+        self.assertEqual(c.rotation.until_song, 2)
+        self.assertFalse(c.rotation.remaining)
+        self.assertIsNone(auto_selection("自動おしゃべりを質問だけにしないで"))
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
