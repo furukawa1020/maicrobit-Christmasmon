@@ -54,6 +54,72 @@ class BellComposer:
         self.hint = f"{len(self.picks)} / 4　{heard}　{action}"
         return len(self.picks) == 4
 
+def light_drums_request(text):
+    return bool(re.fullmatch(r"光の?ドラム(?:ゲーム)?(?:を?(?:始めて|やろう|開始))?", request_key(text)))
+
+
+class LightDrums:
+    title = "光のドラム"
+    intro = "LEDに光を当てて、ドラムの準備を待ってね。"
+
+    def __init__(self, now):
+        self.deadline = now + 35
+        self.hint = self.intro
+        self.last = None
+        self.reset()
+
+    def reset(self):
+        self.bright = self.since = None
+        self.hits = []
+        self.armed = True
+        self.success = ""
+
+    def sample(self, now, f):
+        if self.success:
+            return True
+        if self.last is not None:
+            if now <= self.last:
+                return False
+            if now - self.last > .35:
+                self.reset()
+                self.hint = "測定が途切れたよ。LEDにもう一度光を当ててね。"
+        self.last = now
+        if self.bright is None:
+            if f.light < 55:
+                self.since = None
+                return False
+            if self.since is None or abs(self.reference - f.light) > 12:
+                self.reference, self.since = f.light, now
+            if now - self.since >= .6:
+                self.bright = (self.reference + f.light) / 2
+                self.hint = "準備できたよ。LEDを4回隠してね！"
+            return False
+
+        if self.hits and now - self.hits[-1] > 3:
+            self.reset()
+            self.hint = "間隔は3秒以内だよ。手を離して最初から！"
+            return False
+        if not self.armed:
+            if f.light >= self.bright * .7:
+                self.armed = True
+                self.hint = f"{len(self.hits)} / 4　次の拍をどうぞ！"
+            return False
+        if f.light <= self.bright * .32:
+            self.armed = False
+            if self.hits and now - self.hits[-1] < .25:
+                self.hint = "もう少しゆっくり、手を離してね。"
+                return False
+            self.hits.append(now)
+            self.hint = f"{len(self.hits)} / 4　手を離そう！"
+            if len(self.hits) == 4:
+                gaps = [f"{b-a:.2f}" for a, b in zip(self.hits, self.hits[1:])]
+                self.success = "4拍！ 間隔は " + "、".join(gaps) + " 秒だよ。"
+        return bool(self.success)
+
+    @property
+    def offsets(self):
+        return tuple(t-self.hits[0] for t in self.hits)
+
 class Wreath:
     title = "リースゲーム"
     intro = "本体を傾け、低い側がぐるっと一周するように動かそう！"

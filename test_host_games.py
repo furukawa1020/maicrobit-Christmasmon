@@ -55,6 +55,50 @@ class HostGameTests(unittest.TestCase):
             hz = np.argmax(abs(np.fft.rfft(block))) * rate / len(block)
             self.assertAlmostEqual(hz, 440 * 2**((key-69)/12), delta=2)
 
+    def test_drum_reproduces_uneven_intervals_without_duplicate_hits(self):
+        import io
+        import numpy as np
+        from scipy.io import wavfile
+        from concert import Performance
+        from board import convert_voice
+        factory, match = SENSOR_GAMES["light_drums"]
+        self.assertTrue(match("光のドラムを始めて"))
+        self.assertFalse(match("光のドラムをやめて"))
+        g = factory(0)
+        beats = (100, 140, 215, 270)
+        for i in range(271):
+            light = 150
+            if any(0 <= i-b < 20 for b in beats):
+                # Each new beat starts below the threshold, then flickers
+                # inside the hysteresis band without releasing the sensor.
+                light = 10 if i in beats or i % 3 else 65
+            g.sample(i/100, sample(light=light))
+        self.assertTrue(g.success)
+        wav = Performance("光のドラム", (), hits=g.offsets).render()
+        self.assertTrue(0 < len(convert_voice(wav)) <= 98304)
+        rate, pcm = wavfile.read(io.BytesIO(wav))
+        for beat in beats:
+            at = round((beat-100)*rate/100)
+            self.assertGreater(abs(pcm[at:at+480]).max(), 12000)
+            if at:
+                self.assertFalse(np.any(pcm[at-450:at]))
+
+    def test_drum_rejects_dark_start_bounce_and_long_gaps(self):
+        g = SENSOR_GAMES["light_drums"][0](0)
+        for i in range(21):
+            g.sample(i/10, sample(light=10 if i < 10 else 150))
+        self.assertFalse(g.hits)
+        for t, light in [(2.1, 10), (2.2, 150), (2.25, 10), (2.33, 55), (2.55, 10)]:
+            g.sample(t, sample(light=light))
+        self.assertEqual(g.hits, [2.1])
+        g.sample(3.5, sample(light=10))
+        self.assertIsNone(g.bright)
+        self.assertFalse(g.hits)
+        for i in range(50):
+            g.sample(4+i/10, sample(light=10 if i == 10 else 150))
+        self.assertFalse(g.hits)
+        self.assertFalse(g.success)
+
     def test_complete_turn(self):
         factory, match = SENSOR_GAMES["wreath"]
         self.assertTrue(match("サンタもん、リースゲームを始めて"))

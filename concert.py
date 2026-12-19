@@ -20,10 +20,23 @@ class Performance:
     title: str
     notes: tuple[int, ...]
     canon: bool = False
+    hits: tuple[float, ...] = ()
 
-    def render(self):
+    def _drums(self, rate):
         import numpy as np
-        rate = 24000
+        mix = np.zeros(round(self.hits[-1]*rate) + rate//4)
+        t = np.arange(rate//4) / rate
+        # A falling pitch and a brief upper partial keep the attack audible
+        # after the board's low-frequency cut.
+        phase = 2*np.pi*(330*t + 6*(1-np.exp(-65*t)))
+        hit = np.exp(-27*t) * (np.sin(phase) + .28*np.sin(2.3*phase))
+        for offset in self.hits:
+            at = round(offset*rate)
+            mix[at:at+len(hit)] += hit
+        return mix
+
+    def _bells(self, rate):
+        import numpy as np
         mix = np.zeros((len(self.notes) + 1) * rate // 2)
         t = np.arange(rate) / rate
         envelope = np.minimum(t / .005, 1) * np.exp(-6*t)
@@ -35,6 +48,12 @@ class Performance:
         if self.canon:
             # Second player enters two beats after the original line.
             mix = np.pad(mix, (0, rate)) + .72*np.pad(mix, (rate, 0))
+        return mix
+
+    def render(self):
+        import numpy as np
+        rate = 24000
+        mix = self._drums(rate) if self.hits else self._bells(rate)
         pcm = (mix * (27000 / max(1, abs(mix).max()))).astype("<i2")
         data = BytesIO()
         with wave.open(data, "wb") as output:
