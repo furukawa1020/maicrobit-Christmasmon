@@ -14,6 +14,24 @@ _SLOT = r"([0-9]{1,2}|[一二三四五六七八九])番(?:目)?"
 _WISH_NAME = re.compile(r"[ぁ-んァ-ヶー一-龥々A-Za-z0-9・]{1,8}")
 
 
+class WishList:
+    def __init__(self):
+        self.items = []
+        self.previous = None
+
+    def reply(self, key):
+        if re.fullmatch(rf"{_LIST}の(?:最後の|直前の)?変更を?(?:取り消して|元に戻して)(?:ね|ください)?", key):
+            if self.previous is None:
+                return "取り消せる変更はまだないのだ。"
+            self.items, self.previous = self.previous, None
+            return "一つ戻したよ！" + wish_reply("欲しいものリスト", self.items)
+        before = self.items.copy()
+        result = wish_reply(key, self.items)
+        if before != self.items:
+            self.previous = before
+        return result
+
+
 def wish_reply(key, wishes):
     if re.fullmatch(rf"{_LIST}(?:は|を?(?:教えて|見せて|読んで|読み上げて))?", key):
         if not wishes:
