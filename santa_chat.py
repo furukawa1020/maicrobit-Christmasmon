@@ -1163,6 +1163,7 @@ class Chat:
         left = ceil(self.timer_paused if paused else self.timer_end - time.monotonic())
         if left <= 0:
             self.stop_timer()
+            self.emit("timer_finished", None)
             self.emit("info", "タイマー終了！ 時間になりました。")
         elif left != self.timer_left:
             self.timer_left = left

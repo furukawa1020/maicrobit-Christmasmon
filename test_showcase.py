@@ -15,6 +15,35 @@ class ShowcaseTests(unittest.TestCase):
         with patch.object(_Panel, "poll"):
             self.p = _Panel(self.root, Queue(), Queue())
 
+    def test_timer_projection_preserves_captions_and_yields_to_games(self):
+        p, view = self.p, self.p.captions
+        self.assertTrue(p.entry.bind("<Control-k>"))
+        view.update("一つ目")
+        view.timer("残り 01:30")
+        self.assertEqual(view.visible_text(), "一つ目")
+        view.toggle_timer()
+        view.window.withdraw()
+        view.update("最新の字幕")
+        self.assertEqual(view.body["text"], "残り 01:30")
+        view.game("止まって")
+        view.timer("一時停止 01:00")
+        self.assertEqual(view.body["text"], "止まって")
+        view.game("")
+        self.assertEqual(view.body["text"], "一時停止 01:00")
+        view.timer("", finished=True)
+        self.assertIn("時間", view.body["text"])
+        view.timer("残り 00:22")
+        self.assertIsNone(view.timer_notice)
+        view.timer("")
+        self.assertEqual(view.body["text"], "最新の字幕")
+        view.toggle_sensors()
+        self.assertFalse(view.show_timer)
+        view.toggle_timer()
+        self.assertFalse(view.sensors)
+        p.clear()
+        self.assertFalse(view.show_timer)
+        self.assertEqual(view.body["text"], "")
+
     def test_projection_only_shows_santa_and_clears_with_history(self):
         p = self.p
         self.assertTrue(self.root.bind("<F2>"))
