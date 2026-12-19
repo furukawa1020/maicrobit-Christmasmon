@@ -26,6 +26,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from host_games import LightDrums, light_drums_request
 from host_games import BellComposer, composer_request
 from host_games import Wreath, wreath_request
 from stage_games import BodyClock, body_clock_request
@@ -46,6 +47,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    "light_drums": (LightDrums, light_drums_request),
     "composer": (BellComposer, composer_request),
     "wreath": (Wreath, wreath_request),
     "body_clock": (BodyClock, body_clock_request),
@@ -1152,6 +1154,11 @@ class Chat:
                 self.request(f"{game.choice.title}を歌って！")
                 return
             self.score_game(True)
+            if isinstance(game, LightDrums):
+                self.finish_game(game.success)
+                self.emit("santa", game.success)
+                self.request(Performance(game.title, (), hits=game.offsets))
+                return
             if isinstance(game, BellComposer):
                 self.bell_notes = game.melody
                 self.finish_game(game.success)
