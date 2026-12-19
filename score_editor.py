@@ -253,8 +253,25 @@ class Editor:
     def reset(self, notes=()):
         self.original = self.notes = tuple(notes)
         self.pitches = ()
+        self.rhythm = ()
         self.undo = deque(maxlen=128)
         self.redo = deque(maxlen=128)
+
+    def paste_rhythm(self, notes, first, last):
+        if len(self.rhythm) != last-first+1:
+            return
+        target = notes[first:last+1]
+        origin = target[0][0]
+        span = sum(target[-1][:2]) - origin
+        source = self.rhythm[-1][1]
+        replacement = []
+        for (a, b), (_, _, key) in zip(self.rhythm, target):
+            start, end = round(a*span/source), round(b*span/source)
+            if start == end:
+                return
+            replacement.append((origin+start, end-start, key))
+        if tuple(replacement) != target:
+            return notes[:first] + tuple(replacement) + notes[last+1:], (first, last)
 
     def paste_intervals(self, notes, first, last):
         if len(self.pitches) != last-first+1:
@@ -361,6 +378,10 @@ class EditMenu(tk.Menubutton):
         self.transfer.add_command(label="高さを貼り付け", command=lambda: edit(self.editor.paste_pitches))
         self.transfer.add_command(label="最初の音に合わせて貼り付け",
                                   command=lambda: edit(self.editor.paste_intervals))
+        self.rhythm = tk.Menu(self.menu, tearoff=False)
+        self.menu.add_cascade(label="リズムだけを写す", menu=self.rhythm)
+        self.rhythm.add_command(label="リズムをコピー", command=self.copy_rhythm)
+        self.rhythm.add_command(label="リズムを貼り付け", command=lambda: edit(self.editor.paste_rhythm))
         self.octaves = self.menu.index("end") + 1
         self.menu.add_command(label="オクターブ補正", command=lambda: edit(correct_octaves, all_if_empty=True))
         self.outliers = self.menu.index("end") + 1
@@ -387,8 +408,14 @@ class EditMenu(tk.Menubutton):
         self.editor.pitches = tuple(key for _, _, key in self.editor.notes[first:last+1])
         self.refresh(self.editor, self.selection)
 
+    def copy_rhythm(self):
+        first, last = self.selection
+        start = self.editor.notes[first][0]
+        self.editor.rhythm = tuple((a-start, a+d-start) for a, d, _ in self.editor.notes[first:last+1])
+        self.refresh(self.editor, self.selection)
+
     def refresh(self, editor, selection):
-        state = editor.notes, selection, bool(editor.undo), bool(editor.redo), editor.pitches
+        state = editor.notes, selection, bool(editor.undo), bool(editor.redo), editor.pitches, editor.rhythm
         if self.last_state == state:
             return
         self.last_state = state
@@ -399,6 +426,10 @@ class EditMenu(tk.Menubutton):
                                      state="normal" if can_paste else "disabled")
         intervals = selection and editor.paste_intervals(editor.notes, *selection)
         self.transfer.entryconfigure(2, state="normal" if intervals else "disabled")
+        self.rhythm.entryconfigure(0, state="normal" if selection and selection[0] != selection[1] else "disabled")
+        rhythm = selection and editor.paste_rhythm(editor.notes, *selection)
+        self.rhythm.entryconfigure(1, label=f"リズムを貼り付け（{len(editor.rhythm)}音）",
+                                   state="normal" if rhythm else "disabled")
         first, last = selection or (0, len(editor.notes)-1)
         count = sum(first <= index <= last for index in octave_candidates(editor.notes))
         self.menu.entryconfigure(self.octaves, label=f"オクターブ飛びを補正（{count}音）",

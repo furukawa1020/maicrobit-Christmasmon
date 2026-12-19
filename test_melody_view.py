@@ -91,6 +91,25 @@ class ViewerTests(unittest.TestCase):
         v.draw()
         self.assertEqual(menu.entrycget(2, "state"), "disabled")
 
+    def test_transfer_rhythm_scales_both_edges_and_refuses_lost_notes(self):
+        notes = [(1, 4, 56), (7, 4, 67), (15, 14, 72), (29, 6, 69), (38, 1, 72)]
+        self.finish_song(notes)
+        v = self.view
+        menu = v.edit_menu.rhythm
+        v.select(0)
+        v.select(1, True)
+        menu.invoke(0)
+        v.select(2)
+        self.assertEqual(menu.entrycget(1, "state"), "disabled")
+        v.select(3, True)
+        menu.invoke(1)
+        self.assertEqual(v.editor.notes[2:4], ((15, 8, 72), (27, 8, 69)))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+        v.editor.rhythm = ((0, 1), (5, 100))
+        v.draw()
+        self.assertEqual(menu.entrycget(1, "state"), "disabled")
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view
