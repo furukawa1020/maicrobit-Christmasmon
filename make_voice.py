@@ -205,7 +205,12 @@ def synthesize(url, speaker, text, speed):
         speaker = url.normal_style
     params = urlencode({"speaker": speaker, "text": text})
     with LOCAL.open(url + "/audio_query?" + params, data=b"", timeout=60) as response:
-        query = json.load(response)
+        try:
+            query = json.load(response)
+        except (IncompleteRead, ValueError) as exc:
+            raise OSError("VOICEVOXの読み上げ設定を最後まで読み取れませんでした。") from exc
+    if not isinstance(query, dict):
+        raise OSError("VOICEVOXの読み上げ設定の形式が違います。")
     query.update(
         speedScale=speed, intonationScale=1.10,
         prePhonemeLength=0.05, postPhonemeLength=0.10,
