@@ -35,6 +35,7 @@ from play_requests import SpeechPause, speech_pause_request
 from play_requests import AnswerWindow, answer_window
 from play_requests import ReplySpeed, speed_request
 from play_requests import asks_reaction_score
+from play_requests import asks_settings
 from play_requests import Countdown, countdown_request
 from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, TimedPause,
                            asks_chatter_status, balance_request, interval_request,
@@ -221,6 +222,16 @@ class Chat:
         state = "オン" if self.auto or self.pause_until else "オフ"
         return f"自動おしゃべりは{state}なのだ。"
 
+    def settings_report(self):
+        mode = "独り言と歌" if self.auto_content == "両方" else self.auto_content + "だけ"
+        gap = f"間隔は最低{self.chatter_gap}秒" if self.chatter_gap else "間隔はおまかせ"
+        report = f"{self.chatter_status()}{mode}で、{gap}だよ。"
+        if self.auto_content == "両方":
+            report += f"独り言{self.rotation.frequency or '2、3'}回ごとに歌うのだ。"
+        if self.auto_content != "歌":
+            report += f"質問したら{self.answer_wait}秒待つ設定だよ。"
+        return report
+
     def auto_blocker(self, now):
         """Return the current reason the board must wait, without advancing rotation."""
         f = self.frame
@@ -404,6 +415,8 @@ class Chat:
                             self.emit("santa", preview)
                         continue
                     description = call_response(previous, text) or songs.describe(text)
+                    if asks_settings(text):
+                        description = self.settings_report()
                     if asks_reaction_score(text):
                         description = self.reaction_report()
                     story_choice = brain.is_story_song_choice(text) is True

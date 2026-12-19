@@ -134,6 +134,25 @@ class HostTests(unittest.TestCase):
             self.assertIsNone(call_response(None, answer))
             self.assertIsNone(call_response(clip, answer + "って何？"))
 
+    def test_settings_summary_is_read_only_and_matches_the_mode(self):
+        from play_requests import asks_settings
+        c = self.chat
+        self.do("auto", False)
+        c.rotation.set_frequency(5)
+        c.answer_wait = 9
+        c.chatter_gap = 12
+        _, synth, brain = self.process("自動おしゃべりの設定は？")
+        for word in ("オフ", "最低12秒", "5回ごと", "9秒待つ"):
+            self.assertIn(word, synth.call_args.args[2])
+        brain.reply.assert_not_called()
+        self.assertFalse(c.auto)
+        self.assertEqual(c.rotation.until_song, 5)
+        c.auto_content = "歌"
+        _, synth, _ = self.process(b"speech", "サンタもん、自動おしゃべりの設定を教えて")
+        self.assertIn("歌だけ", synth.call_args.args[2])
+        self.assertNotIn("質問", synth.call_args.args[2])
+        self.assertFalse(asks_settings("自動おしゃべりの設定は変えないで"))
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):

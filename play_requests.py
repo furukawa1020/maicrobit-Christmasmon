@@ -171,6 +171,11 @@ def addressed_text(text):
     return rest or "こんにちは"
 
 
+def asks_settings(text):
+    return bool(re.fullmatch(r"(?:今の)?自動おしゃべりの?設定(?:は|を?教えて|を?確認して)?\??",
+                             request_key(text)))
+
+
 def asks_chatter_status(text):
     key = request_key(text).lower()
     return bool(re.fullmatch(
