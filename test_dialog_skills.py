@@ -11,6 +11,17 @@ class DialogueSkills(unittest.TestCase):
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
         self.ask = self.bot.reply
 
+    def test_check_both_thresholds_in_one_snapshot(self):
+        key = "明るさは百以上かつ温度は三十度未満？"
+        reply = self.ask(key, "明るさは100/255。チップ温度は30度。")
+        self.assertIn("明るさは100で合格", reply)
+        self.assertIn("30度で条件外", reply)
+        self.assertEqual(2, self.ask("今は？", "明るさは100/255。チップ温度は29度。").count("合格"))
+        self.assertIn("測れない", self.ask("今は？", "明るさは100/255。"))
+        self.bot._request.side_effect = None
+        self.bot._request.return_value = {"message": {"content": "自由会話なのだ。"}}
+        self.assertIn("自由会話", self.ask("温度は10回以上かつ明るさ100以上"))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
