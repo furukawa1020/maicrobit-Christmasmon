@@ -27,7 +27,7 @@ def _interval(total, rate, start, duration):
 
 
 def prepare_wav(path, *, start=0, duration=None, channel="mix"):
-    """Convert common PCM16 exports to the chat speaker format without removing rests."""
+    """Convert PCM16 or PCM24 to the chat speaker format without removing rests."""
     pcm, _ = _convert_wav(path, start, duration, channel)
     return pcm
 
@@ -38,9 +38,10 @@ def _read_mono(path, start, duration, channel, *, microphone=False):
     try:
         with wave.open(str(path), "rb") as source:
             rate, channels = source.getframerate(), source.getnchannels()
-            if (source.getsampwidth() != 2 or channels not in (1, 2)
+            width = source.getsampwidth()
+            if (width not in (2, 3) or channels not in (1, 2)
                     or rate not in (8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000)):
-                raise ValueError("8〜48kHzの標準的な16ビットPCMのモノラルまたはステレオWAVを指定してください。")
+                raise ValueError("8〜48kHzの標準的な16・24ビットPCMのモノラルまたはステレオWAVを指定してください。")
             first, count = _interval(source.getnframes(), rate, start, duration)
             if microphone and count > rate * 10:
                 raise ValueError("音声認識の前処理は10秒以内の区間を選んでください。")
@@ -49,11 +50,18 @@ def _read_mono(path, start, duration, channel, *, microphone=False):
                 raise ValueError("本体の再生上限を超えます。約12秒以内の区間を選んでください。")
             source.setpos(first)
             raw = source.readframes(count)
-            if len(raw) != count * channels * 2:
+            if len(raw) != count * channels * width:
                 raise ValueError("WAVの音声データが不足しています。")
     except (EOFError, wave.Error, RuntimeError) as exc:
         raise ValueError("PCM形式のWAVを読み取れません。") from exc
-    samples = np.frombuffer(raw, "<i2").reshape(-1, channels)
+    if width == 3:
+        # Sign-extend packed little-endian PCM24 before scaling. Keep the
+        # low byte as a fraction until after mixing and resampling.
+        packed = np.frombuffer(raw, np.uint8).reshape(-1, 3)
+        value = packed @ np.array([1, 256, 65536], dtype=np.int32)
+        samples = ((value ^ 0x800000) - 0x800000).reshape(-1, channels) / 256
+    else:
+        samples = np.frombuffer(raw, "<i2").reshape(-1, channels)
     if channel == "mix":
         mono = samples.mean(axis=1)
     elif channels == 2 and channel in ("left", "right"):

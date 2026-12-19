@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+import wave
 from unittest.mock import patch
 
 import numpy as np
@@ -46,6 +47,29 @@ class MediaTests(unittest.TestCase):
         samples = np.frombuffer(pcm, np.uint8)[128:128+7813].astype(float)-128
         self.assertEqual(np.argmax(abs(np.fft.rfft(samples))), 440)
         self.board.close.assert_called_once()
+
+    def test_pcm24_signed_extremes_stereo_selection_and_transfer(self):
+        def save24(data):
+            with wave.open(str(self.file), "wb") as source:
+                source.setparams((data.shape[1], 3, 16000, 0, "NONE", ""))
+                octets = data.astype("<i4").view(np.uint8).reshape(-1, 4)
+                source.writeframes(octets[:, :3].tobytes())
+
+        edges = np.array([[-8388608], [-513], [-1], [0], [1], [8388607]])
+        save24(edges)
+        _, samples = usb_media._read_mono(self.file, 0, None, "mix")
+        np.testing.assert_array_equal(samples, edges[:, 0] / 256)
+        voice = np.zeros(16000, np.int32)
+        voice[8000:12000] = 10000 * np.sin(2*np.pi*220*np.arange(4000)/16000)
+        save24(np.column_stack((np.zeros_like(voice), voice * 256)))
+        args = [str(self.file), "--channel", "right", "--start", ".25", "--duration", ".75"]
+        for mode in ("--check-wav", "--check-mic-wav"):
+            self.assertEqual(self.command(mode, *args), 0)
+        self.device.assert_not_called()
+        self.board.read.side_effect = [frame(), frame(done=1)]
+        self.assertEqual(self.command("--play", *args), 0)
+        wavfile.write(self.file, 16000, voice[4000:].astype(np.int16))
+        self.assertEqual(self.board.send_voice.call_args.args[0], usb_media.prepare_wav(self.file))
 
     def test_select_either_channel_of_cancelled_stereo(self):
         tone = (np.sin(2*np.pi*440*np.arange(16000)/16000)*14000).astype(np.int16)
