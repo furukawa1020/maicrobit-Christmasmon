@@ -25,6 +25,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from host_games import Wreath, wreath_request
 from stage_games import BodyClock, body_clock_request
 from stage_games import Delivery, delivery_request
 from stage_games import Directions, directions_request
@@ -43,6 +44,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    "wreath": (Wreath, wreath_request),
     "body_clock": (BodyClock, body_clock_request),
     "delivery": (Delivery, delivery_request),
     "directions": (Directions, directions_request),
