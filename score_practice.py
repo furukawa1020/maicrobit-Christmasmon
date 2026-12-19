@@ -96,12 +96,22 @@ def pitch_hint(reference, attempt):
     return f"{index+1}音目が{distance}{direction}"
 
 
-def drill(reference, attempt):
+def drill(reference, attempt, *, rhythm=False):
     """Loop just the problem note and its immediate neighbors, with a breath before each pass."""
-    miss = pitch_miss(reference, attempt)
-    if not miss:
-        return []
-    index, _ = miss
+    if rhythm:
+        delays = rhythm_errors(reference, attempt)
+        if not delays:
+            return []
+        delay, position, _ = max(delays, key=lambda item: abs(item[0]))
+        reference = matched_reference(reference, attempt)
+        if not delay or not reference:
+            return []
+        index = position - 1
+    else:
+        miss = pitch_miss(reference, attempt)
+        if not miss:
+            return []
+        index, _ = miss
     focus = slice(max(0, index-1), index+2)
     pair = comparison(reference[focus], attempt[focus])
     return [n._replace(start=n.start+PPQ, end=n.end+PPQ) for n in pair]
@@ -126,13 +136,10 @@ def gap_hint(reference, attempt):
     return f"お手本の{found}音目が抜けたかも" if missing else f"今回の{found}音目が余分かも"
 
 
-def rhythm_feedback(reference, attempt):
+def rhythm_errors(reference, attempt):
     """Compare boundaries in the singer's tempo, omitting the count-in."""
-    count = len(reference)
-    if count != len(attempt) or count < 2:
-        summary = f"音数　お手本{count}音・今回{len(attempt)}音"
-        hint = gap_hint(reference, attempt)
-        return f"{summary}　{hint}" if hint else summary
+    if len(reference) != len(attempt) or len(reference) < 2:
+        return ()
     target_span = reference[-1].end - reference[0].start
     sung_span = attempt[-1].end - attempt[0].start
     deviations = []
@@ -144,7 +151,17 @@ def rhythm_feedback(reference, attempt):
 
     # First onset and last release are fixed by normalization. Judge the rest
     # relative to the average span per note, including rests between notes.
-    delays = deviations[1:-1]
+    return deviations[1:-1]
+
+
+def rhythm_feedback(reference, attempt):
+    count = len(reference)
+    delays = rhythm_errors(reference, attempt)
+    if not delays:
+        summary = f"音数　お手本{count}音・今回{len(attempt)}音"
+        hint = gap_hint(reference, attempt)
+        return f"{summary}　{hint}" if hint else summary
+    sung_span = attempt[-1].end - attempt[0].start
     mean_error = sum(abs(delay) for delay, _, _ in delays) / len(delays)
     if not mean_error:
         return "リズム 100%"

@@ -120,6 +120,8 @@ class MelodyView:
                                   state="disabled")
         self.training.add_command(label="ベストの鼻歌を聴く",
                                   command=lambda: self.toggle_reference_preview("best"), state="disabled")
+        self.training.add_command(label="リズムのずれた所を反復",
+                                  command=lambda: self.toggle_comparison("rhythm"), state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -287,6 +289,9 @@ class MelodyView:
         label = "ベストの鼻歌を聴く" + (f"（音程 {history.best}%）" if history.best_take else "")
         self.training.entryconfigure(5, label="ベストの試聴を停止" if self.previewing_reference == "best" else label,
                                      state="normal" if self.practice.idle and history.best_take else "disabled")
+        rhythm = available and drill(self.practice.reference, self.practice.score, rhythm=True)
+        label = "リズム反復を停止" if self.comparing == "rhythm" else "リズムのずれた所を反復"
+        self.training.entryconfigure(6, label=label, state="normal" if rhythm else "disabled")
 
     def can_compare(self):
         return (self.practice.idle and bool(self.practice.history.latest)
@@ -299,8 +304,8 @@ class MelodyView:
             reference, score = self.practice.reference, self.practice.score
             if mode == "matched":
                 reference = matched_reference(reference, score)
-            looping = mode == "drill"
-            pair = drill(reference, score) if looping else comparison(reference, score)
+            looping = mode in ("drill", "rhythm")
+            pair = drill(reference, score, rhythm=mode == "rhythm") if looping else comparison(reference, score)
             if not pair:
                 return
             self.player.stop()
