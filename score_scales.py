@@ -48,3 +48,22 @@ def suggest(notes):
         return sum(times), tonic_triad, times[0], scale.tonic == notes[-1][2] % 12
 
     return max(SCALES, key=fit)
+
+
+def thirds(melody, direction):
+    """Add a diatonic third. Preserve the performance of the original voice."""
+    if not direction or not melody:
+        return melody
+    scale = suggest([(n.start, n.end-n.start, n.key) for n in melody])
+    steps = scale.degrees
+    harmony = []
+    for note in melody:
+        octave, chroma = divmod(note.key-scale.tonic, 12)
+        # A chromatic passing note takes its harmony from the nearest degree.
+        index = min(range(8), key=lambda i: abs((steps + (12,))[i] - chroma))
+        wrap, target = divmod(index + 2*direction, 7)
+        key = scale.tonic + (octave+wrap)*12 + steps[target]
+        if not 0 <= key <= 127:
+            key -= 12*direction
+        harmony.append(note._replace(key=key, channel=1))
+    return melody + harmony

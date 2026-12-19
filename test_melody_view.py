@@ -228,6 +228,38 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual([n.key for n in v.arrangement()], [60, 63])
         self.assertEqual(v.replay["state"], "disabled")
 
+    def test_diatonic_thirds_replace_canon_follow_transpose_and_save(self):
+        import score_project
+        from score import Note
+        from score_scales import thirds
+        self.finish_song([(i*10, 10, k) for i, k in enumerate([60, 62, 64, 65, 67, 69, 71, 72])])
+        v = self.view
+        a = v.arrange
+        a.canon_menu.invoke("1拍遅れ")
+        a.key_menu.invoke(14)
+        a.harmony_menu.invoke("三度上")
+        self.assertFalse(a.canon.get())
+        song = v.arrangement()
+        self.assertEqual([n.key for n in song if n.channel == 1], [66, 67, 69, 71, 73, 74, 76, 78])
+        self.assertEqual([n.start for n in song[:8]], [n.start for n in song[8:]])
+        settings = a.settings()
+        a.canon_menu.invoke("2拍遅れ")
+        self.assertEqual(a.harmony.get(), 0)
+        a.load(score_project.decode(score_project.encode(v.editor.notes, settings))[1])
+        self.assertEqual(v.arrangement(), song)
+        with self.assertRaises(ValueError):
+            score_project.decode(score_project.encode(v.editor.notes, dict(settings, canon=True)))
+        with patch("melody_view.filedialog.asksaveasfilename", return_value="voices.mid"), \
+             patch("melody_view.Path.write_bytes") as write:
+            v.files.invoke("声部別のMIDIを保存…")
+        self.assertIn(b"Harmony", write.call_args.args[0])
+        a.harmony_menu.invoke("三度下")
+        self.assertEqual(v.arrangement()[8].key, 59)
+        a.menu.invoke("輪唱（1拍遅れ）")
+        self.assertEqual(a.harmony.get(), 0)
+        for k, direction in ((0, -1), (127, 1)):
+            self.assertIn(thirds([Note(0, 50, k, 0)], direction)[1].key, range(128))
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view

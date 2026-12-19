@@ -228,12 +228,12 @@ def tempo(speed):
     return round(TEMPO * 100 / speed)
 
 
-def csv_file(notes, speed=100):
+def csv_file(notes, speed=100, *, harmony=False):
     """A spreadsheet row per sounding note, including simultaneous voices."""
     output = StringIO(newline="")
     rows = csv.writer(output)
     rows.writerow(("声部", "音名", "MIDI番号", "開始時刻（ms）", "長さ（ms）"))
-    voices = ("主旋律", "輪唱", "伴奏")
+    voices = ("主旋律", "ハモリ" if harmony else "輪唱", "伴奏")
     micros = tempo(speed) / PPQ
     for n in sorted(notes, key=lambda note: (note.start, note.channel, note.key)):
         start, end = round(n.start*micros), round(n.end*micros)
@@ -277,13 +277,13 @@ def midi_file(notes, speed=100):
     return header + _track(b"\x00\xff\x51\x03" + tempo(speed).to_bytes(3, "big"), notes)
 
 
-def midi_parts(notes, speed=100):
+def midi_parts(notes, speed=100, *, harmony=False):
     """Synchronous format-1 tracks. Start each part's delta clock at tick zero."""
     def title(label):
         return b"\x00\xff\x03" + delta(len(label)) + label
 
     tracks = [_track(title(b"Tempo") + b"\x00\xff\x51\x03" + tempo(speed).to_bytes(3, "big"))]
-    for channel, label in enumerate((b"Melody", b"Canon", b"Chords")):
+    for channel, label in enumerate((b"Melody", b"Harmony" if harmony else b"Canon", b"Chords")):
         part = [note for note in notes if note.channel == channel]
         if part:
             tracks.append(_track(title(label), part))
