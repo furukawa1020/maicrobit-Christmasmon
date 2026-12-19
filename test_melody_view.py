@@ -4,7 +4,7 @@ from queue import Queue
 from types import SimpleNamespace
 import tkinter as tk
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from melody_view import name, pitch
 from panel import _Panel
@@ -187,9 +187,9 @@ class ViewerTests(unittest.TestCase):
         v.arrange.key_menu.invoke(16)
         before = v.arrangement()
         with patch("melody_view.filedialog.asksaveasfilename", return_value="best.json"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             v.training.invoke(label)
-        self.assertEqual(score_project.decode(write.call_args.args[0]), (tuple(target), score_project.DEFAULTS))
+        self.assertEqual(score_project.decode(write.call_args.args[1]), (tuple(target), score_project.DEFAULTS))
         self.assertEqual(v.arrangement(), before)
         self.assertTrue(self.commands.empty())
 
@@ -250,9 +250,9 @@ class ViewerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             score_project.decode(score_project.encode(v.editor.notes, dict(settings, canon=True)))
         with patch("melody_view.filedialog.asksaveasfilename", return_value="voices.mid"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             v.files.invoke("声部別のMIDIを保存…")
-        self.assertIn(b"Harmony", write.call_args.args[0])
+        self.assertIn(b"Harmony", write.call_args.args[1])
         a.harmony_menu.invoke("三度下")
         self.assertEqual(v.arrangement()[8].key, 59)
         a.menu.invoke("輪唱（1拍遅れ）")
@@ -335,12 +335,12 @@ class ViewerTests(unittest.TestCase):
         data = self.finish_song([(0, 10, 60)])
         view = self.view
         with patch("melody_view.filedialog.asksaveasfilename", return_value="") as dialog, \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.save.invoke()
             write.assert_not_called()
             dialog.return_value = "test.mid"
             view.save.invoke()
-            self.assertTrue(write.call_args.args[0].startswith(b"MThd"))
+            self.assertTrue(write.call_args.args[1].startswith(b"MThd"))
             write.side_effect = OSError("test")
             with patch("melody_view.messagebox.showerror") as error:
                 view.save.invoke()
@@ -384,14 +384,14 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(view.selection(), (1, 2))
         self.assertIn("2 〜 3 音目", view.caption(0)[0])
         with patch("melody_view.filedialog.asksaveasfilename", return_value="test.mid"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.save.invoke()
-            write.assert_called_once_with(midi_file(original([(0, 3, 65), (6, 4, 66)])))
+            write.assert_called_once_with(ANY, midi_file(original([(0, 3, 65), (6, 4, 66)])))
             self.click_note(3, extend=True)
             self.assertEqual(view.selection(), (2, 3))
             view.select_note(SimpleNamespace(x=5, y=5))
             view.save.invoke()
-            write.assert_called_with(midi_file(original(notes)))
+            write.assert_called_with(ANY, midi_file(original(notes)))
 
     @patch("score_player.MidiPort")
     def test_preview_stops_on_user_action_new_attempt_and_close(self, port):
@@ -443,9 +443,9 @@ class ViewerTests(unittest.TestCase):
             view.preview.invoke()
             self.assertTrue(play.call_args.kwargs["click"])
         with patch("melody_view.filedialog.asksaveasfilename", return_value="test.mid"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.save.invoke()
-            self.assertEqual(write.call_args.args[0][26:29], bytes.fromhex("0f4240"))
+            self.assertEqual(write.call_args.args[1][26:29], bytes.fromhex("0f4240"))
 
     def test_smooth_accompaniment_toggles_and_survives_project_reload(self):
         import score_project
@@ -602,9 +602,9 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual([e.key for e in view.player.sequence if e.on and e.channel == 2],
                          [48, 52, 55, 52])
         with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.mid"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.save.invoke()
-            write.assert_called_once_with(midi_file(view.arrangement()))
+            write.assert_called_once_with(ANY, midi_file(view.arrangement()))
         view.arrange.menu.invoke("コード伴奏")
         self.assertFalse(view.player.playing)
         self.assertFalse(view.arrange.arpeggio.get())
@@ -623,10 +623,10 @@ class ViewerTests(unittest.TestCase):
         messages = [c.args[0] for c in port.return_value.send.call_args_list if c.args[0][0] == 0x92]
         self.assertEqual([m[1] for m in messages], [48, 52, 55])
         with patch("melody_view.filedialog.asksaveasfilename", return_value="test.mid"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.save.invoke()
             for message in messages:
-                self.assertIn(message, write.call_args.args[0])
+                self.assertIn(message, write.call_args.args[1])
         view.arrange.menu.invoke("元の演奏に戻す")
         self.assertNotIn("伴奏", view.heading())
         self.assertFalse(view.player.playing)
@@ -1020,9 +1020,9 @@ class ViewerTests(unittest.TestCase):
             return "demo.csv"
 
         with patch("melody_view.filedialog.asksaveasfilename", side_effect=choose) as dialog, \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.files.invoke("演奏データをCSVで保存…")
-            rows = write.call_args.args[0].decode("utf-8-sig").splitlines()
+            rows = write.call_args.args[1].decode("utf-8-sig").splitlines()
             self.assertEqual(rows[1:], ["主旋律,ド♯4,61,0.000,160.000", "輪唱,ド♯4,61,2000.000,160.000"])
             write.reset_mock()
             dialog.side_effect = None
@@ -1047,10 +1047,10 @@ class ViewerTests(unittest.TestCase):
         view.arrange.menu.invoke("輪唱（2拍遅れ）")
         view.arrange.menu.invoke("コード伴奏")
         with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.srt") as save, \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.files.invoke("主旋律の音名をSRT字幕で保存…")
             self.assertEqual(save.call_args.kwargs["defaultextension"], ".srt")
-            self.assertEqual(write.call_args.args[0].decode("utf-8").splitlines(), [
+            self.assertEqual(write.call_args.args[1].decode("utf-8").splitlines(), [
                 "1", "00:00:00,000 --> 00:00:00,200", "レ♯4", "",
                 "2", "00:00:00,400 --> 00:00:00,800", "ファ4", ""])
 
@@ -1064,9 +1064,9 @@ class ViewerTests(unittest.TestCase):
         view.arrange.menu.invoke("コード伴奏")
         expected = rehearsal_wav(view.arrangement(), 50)
         with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.wav"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.files.invoke("練習用WAVを保存（左に主旋律・右に輪唱と伴奏）…")
-            write.assert_called_once_with(expected)
+            write.assert_called_once_with(ANY, expected)
             self.panel.update_board({})
             self.assertEqual(view.files.entrycget(4, "state"), "disabled")
 
@@ -1088,9 +1088,9 @@ class ViewerTests(unittest.TestCase):
             return "demo.wav"
 
         with patch("melody_view.filedialog.asksaveasfilename", side_effect=choose), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.wav_save.invoke()
-            write.assert_called_once_with(expected)
+            write.assert_called_once_with(ANY, expected)
         with patch("melody_view.filedialog.asksaveasfilename", return_value="") as dialog, \
              patch("melody_view.render_wav") as encode:
             view.wav_save.invoke()
@@ -1272,14 +1272,14 @@ class ViewerTests(unittest.TestCase):
         view.edit_menu.menu.invoke("半音上げる")
         view.arrange.key_menu.invoke(14)
         with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.json"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             view.files.invoke(1)
         self.panel.update_board({})
         self.panel.update_board(self.data)
         view.arrange.reset()
         import score_project
         with patch("melody_view.filedialog.askopenfilename", return_value="demo.json"), \
-             patch("score_project.read", return_value=score_project.decode(write.call_args.args[0])):
+             patch("score_project.read", return_value=score_project.decode(write.call_args.args[1])):
             view.files.invoke(0)
         self.assertTrue(view.editable())
         self.assertIsNone(view.selection())
@@ -1343,9 +1343,9 @@ class ViewerTests(unittest.TestCase):
         self.click_note(1)
         self.view.arrange.menu.invoke("輪唱（2拍遅れ）")
         with patch("melody_view.filedialog.asksaveasfilename", return_value="demo.mid"), \
-             patch("melody_view.Path.write_bytes") as write:
+             patch("score_project.write") as write:
             self.view.files.invoke("声部別のMIDIを保存…")
-            data = write.call_args.args[0]
+            data = write.call_args.args[1]
             self.assertEqual(data[8:12], bytes.fromhex("0001 0003"))
             self.assertIn(b"Melody", data)
             self.assertIn(b"Canon", data)

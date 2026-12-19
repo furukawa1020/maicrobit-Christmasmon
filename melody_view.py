@@ -385,7 +385,7 @@ class MelodyView:
                                            defaultextension=".json", initialfile=filename+".json")
         if path:
             try:
-                Path(path).write_bytes(data)
+                score_project.write(path, data)
             except OSError as exc:
                 messagebox.showerror("譜面の保存", str(exc), parent=self.window)
 
@@ -444,7 +444,7 @@ class MelodyView:
                                            initialfile="サンタもんの鼻歌"+ext)
         if path:
             try:
-                Path(path).write_bytes(encode(notes, speed, **options))
+                score_project.write(path, encode(notes, speed, **options))
             except (OSError, ImportError) as exc:
                 messagebox.showerror(f"{kind} 保存", f"保存できませんでした。\n{exc}", parent=self.window)
 
