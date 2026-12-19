@@ -162,6 +162,14 @@ def _prepare(audio):
     _remove_hum(x)
     _reduce_rumble(x)
     x -= np.median(frames.mean(axis=1))
+    # A switch click can dominate a complete 20 ms frame while affecting
+    # fewer than 0.6 ms of samples. Cap only those extreme impulses using
+    # the fifth largest magnitude as the local reference.
+    magnitude = np.abs(frames)
+    local = np.partition(magnitude, -5, axis=1)[:, -5:]
+    limit = local[:, :1]
+    impulse = local.max(axis=1, keepdims=True) > np.maximum(350, limit * 8)
+    np.copyto(frames, np.clip(frames, -limit, limit), where=impulse)
     rms = np.sqrt(np.mean(frames * frames, axis=1))
     # A 300 ms call occupies less than 5% of an 8 s manual capture.
     # Look for 6 active frames in any 200 ms instead of a global peak.

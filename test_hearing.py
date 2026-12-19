@@ -208,6 +208,18 @@ class HearingTests(unittest.TestCase):
         np.testing.assert_allclose(mixed[tail], original[tail], atol=.02)
         self.assertGreater(np.max(np.abs(mixed[tail])), .5)
 
+    def test_repeated_short_clicks_do_not_open_the_gate_or_mask_a_word(self):
+        pulse = np.zeros(9600)
+        for index in range(2400, 5600, 160):
+            pulse[index + 17:index + 21] = -30000
+        self.assertIsNone(_prepare(encode(pulse)))
+        word = np.zeros_like(pulse)
+        word[3200:4800] = 180 * np.sin(2 * np.pi * 225 * np.arange(1600) / 8000)
+        result = _prepare(encode(word + pulse))
+        clean = _prepare(encode(word))
+        self.assertGreater(np.corrcoef(result, clean)[0, 1], .90)
+        self.assertGreater(np.max(np.abs(result[6400:9600])), .6)
+
     def test_short_voiced_input_without_silent_padding_can_reach_whisper(self):
         hearing = Hearing.__new__(Hearing)
         hearing._decode = Mock(return_value="おはよう")
