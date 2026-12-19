@@ -143,6 +143,18 @@ class DialogueSkills(unittest.TestCase):
         self.ask("冬の好きな色は？")
         self.assertIn("前回はオラマから", self.ask(query))
 
+    def test_target_bpm_inverts_duration_for_mixed_meters(self):
+        for phrase, wanted in [
+            ("四分の三拍子で16小節を24秒で弾くには何BPM？", "120BPM"),
+            ("6/8拍子の十小節を十五秒で演奏するにはテンポいくつ", "120BPM"),
+            ("4拍子で1小節を3.5秒で弾くなら何BPM", "約68.57BPM"),
+            ("3/7拍子で4小節を5秒で弾くには何BPM", "拍子"),
+            ("4拍子で3小節を0秒で弾くには何BPM", "秒数"),
+            ("4拍子で千小節を1秒で弾くには何BPM", "範囲"),
+            ("テンポ120で6/8拍子の10小節は何秒", "15秒"),
+        ]:
+            self.assertIn(wanted, self.ask(phrase))
+
     def test_shadow_passphrase(self):
         learn = "光の合言葉を覚えて"
         test = "光の合言葉は合ってる？"
