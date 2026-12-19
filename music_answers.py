@@ -106,11 +106,34 @@ _NOTE_VALUE = (r"(付点)?(全|[0-9]{1,2}分)音符"
                r"((?:の)?3連符(?:の)?(?:1音|1つ|ひとつ|一つ)(?:分)?)?")
 
 
+def _tempo_target(key):
+    match = re.fullmatch(
+        rf"{_METER}(?:で|の)?([0-9]{{1,4}})小節を([0-9]{{1,5}}(?:\.[0-9]{{1,3}})?)秒で"
+        r"(?:弾く|演奏する|歌う|終える)(?:には|なら)(?:何BPM|テンポは?(?:いくつ|どれくらい))"
+        r"(?:かな|ですか)?", key, re.I)
+    if not match:
+        return None
+    bottom, top, beats, unit, bars, seconds = match.groups()
+    quarters = _quarter_count(int(bars), bottom, top, beats, unit)
+    length = Fraction(seconds)
+    if not quarters or not length:
+        return "拍子と小節数、秒数をもう一度確かめてね！"
+    bpm = 60 * quarters / length
+    if not 1 <= bpm <= 999:
+        return "テンポが1から999の範囲を外れるのだ。秒数を変えてみてね！"
+    value = f"{float(bpm):.2f}".rstrip("0").rstrip(".")
+    approx = "" if (bpm * 100).denominator == 1 else "約"
+    return f"四分音符を一拍とすると、{approx}{value}BPMなのだ！"
+
+
 def duration_turn(key, pending=None):
     """Return the spoken answer and, only if needed, the tempo and bar count."""
     # Always count BPM in quarter notes. Japanese says 4分の3 where a
     # score shows 3/4. Cancelling fractions keeps exact answers exact.
     key = spoken_numbers(key)
+    target = _tempo_target(key)
+    if target:
+        return target, None
     followup = pending and re.fullmatch(
         rf"(?:拍子は)?{_METER}(?:で|だよ|です|だね|でお願い)?", key)
     if followup:
@@ -147,11 +170,18 @@ def duration_reply(key):
     return duration_turn(key)[0]
 
 
-def _duration(bpm, measures, bottom, top, beats, unit):
+def _quarter_count(measures, bottom, top, beats, unit):
     count, denominator = int(top or beats or 1), int(bottom or unit or 4)
     if not 1 <= count <= 32 or denominator not in (1, 2, 4, 8, 16, 32) or not measures:
+        return None
+    return Fraction(4 * count * measures, denominator)
+
+
+def _duration(bpm, measures, bottom, top, beats, unit):
+    quarters = _quarter_count(measures, bottom, top, beats, unit)
+    if not quarters:
         return "拍子と小節数をもう一度確かめてね！"
-    return _seconds_reply(Fraction(60 * 4 * count * measures, bpm * denominator))
+    return _seconds_reply(60 * quarters / bpm)
 
 
 def _seconds_reply(seconds):
