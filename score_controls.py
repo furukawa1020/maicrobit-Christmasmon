@@ -69,7 +69,8 @@ class ArrangementMenu(tk.Menubutton):
             self.chord_menu.add_radiobutton(label=f"{beats}拍ずつ", value=beats,
                                             variable=self.chord_beats, command=self.set_chord_span)
         self.menu.add_cascade(label="コードを替える拍数を選んでオン", menu=self.chord_menu)
-        self.arpeggio = self.option("伴奏を分散和音にする", self.enable_chords)
+        self.arpeggio = self.option("伴奏を分散和音にする", self.toggle_arpeggio)
+        self.waltz = self.option("ワルツ伴奏（低音・和音・和音）", self.toggle_waltz)
         self.smooth = self.option("転回形で伴奏を滑らかにつなぐ", self.enable_chords)
         self.menu.add_separator()
         self.loop = self.option("繰り返し試聴")
@@ -79,12 +80,27 @@ class ArrangementMenu(tk.Menubutton):
         self.refresh()
 
     def set_chord_span(self):
+        if self.chord_beats.get() != 3:
+            self.waltz.set(False)
         self.chords.set(True)
+        self.update_summary()
+
+    def toggle_arpeggio(self):
+        if self.arpeggio.get():
+            self.waltz.set(False)
+        self.enable_chords()
+
+    def toggle_waltz(self):
+        if self.waltz.get():
+            self.chord_beats.set(3)
+            self.arpeggio.set(False)
+            self.chords.set(True)
         self.update_summary()
 
     def toggle_chords(self):
         if not self.chords.get():
             self.arpeggio.set(False)
+            self.waltz.set(False)
             self.smooth.set(False)
         self.update_summary()
 
@@ -172,7 +188,7 @@ class ArrangementMenu(tk.Menubutton):
             if self.canon_interval.get():
                 settings.append(CANON_INTERVALS[self.canon_interval.get()])
         if self.chords.get():
-            style = "分散和音" if self.arpeggio.get() else "伴奏"
+            style = self.style()
             settings.append(f"{style}（{self.chord_beats.get()}拍ずつ）")
             if self.smooth.get():
                 settings.append("転回形")
@@ -181,6 +197,11 @@ class ArrangementMenu(tk.Menubutton):
         if self.click.get():
             settings.append("拍")
         self.summary.set("  ".join(settings))
+
+    def style(self, sustained="伴奏"):
+        if self.waltz.get():
+            return "ワルツ"
+        return "分散和音" if self.arpeggio.get() else sustained
 
     def update_summary(self):
         self.taps.clear()

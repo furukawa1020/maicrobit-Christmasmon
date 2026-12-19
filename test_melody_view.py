@@ -283,6 +283,36 @@ class ViewerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 score_project.decode(score_project.encode(song, {"chord_beats": bad}))
 
+    def test_waltz_alternates_bass_and_upper_voices_and_clips_last_bar(self):
+        import score_project
+        song = [(0, 75, 60), (75, 10, 62)]
+        self.finish_song(song)
+        v = self.view
+        a = v.arrange
+        waltz = "ワルツ伴奏（低音・和音・和音）"
+        a.menu.invoke("伴奏を分散和音にする")
+        a.menu.invoke(waltz)
+        self.assertFalse(a.arpeggio.get())
+        self.assertIn("ワルツ（3拍ずつ）", v.heading())
+        backing = [n for n in v.arrangement() if n.channel == 2]
+        self.assertEqual([n.key for n in backing], [36, 52, 55, 52, 55, 38])
+        self.assertEqual([n.start for n in backing], [0, 500, 500, 1000, 1000, 1500])
+        self.assertEqual(backing[-1].end, 1700)
+        from score import accompaniment, original
+        late, _ = accompaniment(original([(72, 2, 60)]), waltz=True)
+        self.assertEqual([(n.start, n.end) for n in late], [(1440, 1480)] * 2)
+        settings = a.settings()
+        a.menu.invoke("伴奏を分散和音にする")
+        self.assertFalse(a.waltz.get())
+        a.load(score_project.decode(score_project.encode(song, settings))[1])
+        a.menu.invoke("転回形で伴奏を滑らかにつなぐ")
+        self.assertTrue(a.waltz.get())
+        a.chord_menu.invoke("2拍ずつ")
+        self.assertFalse(a.waltz.get())
+        for change in (dict(arpeggio=True), dict(chord_beats=2), dict(chords=False)):
+            with self.assertRaises(ValueError):
+                score_project.decode(score_project.encode(song, settings | change))
+
     def test_inspect_original_note(self):
         data = self.finish_song([(0, 25, 60), (27, 1, 61)])
         view = self.view
