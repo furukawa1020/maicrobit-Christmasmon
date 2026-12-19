@@ -46,6 +46,18 @@ class Repertoire:
         return f"♪ {song.title}\n{song.lyrics}"
 
     def describe(self, text):
+        fragment = re.fullmatch(r"(.+?)(?:って(?:どの曲|何の歌|どの歌)|が入ってる曲は|が出てくる歌は)"
+                                r"(?:かな|ですか)?", self.key(text))
+        if fragment:
+            phrase = fragment[1]
+            if len(phrase) < 3:
+                return "もう少し長く歌詞を教えてね！"
+            found = [song for song in (SPARK, BELLS) if phrase in self.key(song.lyrics)]
+            if len(found) == 1:
+                return f"その歌詞は『{found[0].title}』なのだ！"
+            if found:
+                return "両方に出てくるよ。続きの歌詞も教えてね！"
+            return "ぼくの持ち歌にはその歌詞が見つからなかったのだ。"
         key = unicodedata.normalize("NFKC", text)
         key = re.sub(r"[\s、。!?！.,♪]", "", key)
         key = re.sub(r"^(?:ねえ)?(?:サンタもん|さんたもん)?", "", key)
