@@ -1,6 +1,8 @@
 """Portable working scores. A project contains only PC notes and arrangement settings."""
 
 import json
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from score import CANON_INTERVALS, PPQ
 from score_editor import FRAMES
@@ -59,3 +61,18 @@ def decode(data):
 def read(path):
     with path.open("rb") as source:
         return decode(source.read(LIMIT+1))
+
+
+def write(path, data):
+    """Publish a complete file only after writing and closing it successfully."""
+    path = Path(path)
+    pending = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            pending = Path(stream.name)
+            if stream.write(data) != len(data):
+                raise OSError("ファイルを最後まで書き込めませんでした。")
+        pending.replace(path)
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)

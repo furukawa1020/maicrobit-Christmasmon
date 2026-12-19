@@ -1,12 +1,45 @@
 """Test working score files in memory."""
 
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from score_project import DEFAULTS, LIMIT, decode, encode
 
 
 class ProjectTests(unittest.TestCase):
+    def test_publish_only_after_write_and_close(self):
+        from score_project import write
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "譜面.json"
+            path.write_bytes(b"original")
+            with patch.object(Path, "replace", side_effect=OSError("busy")):
+                with self.assertRaises(OSError):
+                    write(path, b"new")
+            self.assertEqual(path.read_bytes(), b"original")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+            write(path, b"new")
+            self.assertEqual(path.read_bytes(), b"new")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_short_write_preserves_original_and_removes_partial_file(self):
+        from score_project import write
+        from tempfile import NamedTemporaryFile
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "full.wav"
+            path.write_bytes(b"original")
+            stream = NamedTemporaryFile(dir=folder, delete=False)
+            original = stream.write
+            stream.write = lambda data: original(data[:2])
+            with patch("score_project.NamedTemporaryFile", return_value=stream):
+                with self.assertRaises(OSError):
+                    write(path, b"new audio")
+            self.assertEqual(path.read_bytes(), b"original")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
     def test_dense_score_and_arrangement_round_trip(self):
         score = tuple((i, 1, 60) for i in range(250))
         settings = DEFAULTS | dict(key=-4, canon=True, grid=125, click=True)
