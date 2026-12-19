@@ -54,6 +54,9 @@ def stream_quality(port):
     print("会話用の通信を約3秒間確認します。マイクがオンなら音声も届きますが保存しません。", flush=True)
     target = 150
     received = missed = longest = 0
+    stalls = 0
+    longest_interval = 0.0
+    last_arrival = None
     previous = None
     with closing(Board(port)) as board:
         deadline = time.monotonic() + 5
@@ -61,6 +64,7 @@ def stream_quality(port):
             frame = board.read()
             if frame is None:
                 continue
+            arrival = time.perf_counter()
             if previous is not None:
                 delta = (frame.seq - previous) & 0xffff
                 # At 50 frames per second, a larger jump than this entire
@@ -69,14 +73,23 @@ def stream_quality(port):
                     return False, "連番が重複または不連続です。本体の再起動やUSB接続を確認してください。"
                 missed += delta - 1
                 longest = max(longest, delta - 1)
+                # Chat stops starting auto clips and sampling games once
+                # its latest frame is 150 ms old, even if no data is lost.
+                elapsed = arrival - last_arrival
+                longest_interval = max(longest_interval, elapsed)
+                stalls += elapsed >= .15
+            last_arrival = arrival
             previous = frame.seq
             received += 1
     summary = (f"受信 {received}/{target} フレーム、連番の欠落 {missed}、"
-               f"最長の連続欠落 {longest} フレーム（約 {20 * longest} ミリ秒）。")
+               f"最長の連続欠落 {longest} フレーム（約 {20 * longest} ミリ秒）。"
+               f"受信間隔の最大 {longest_interval * 1000:.0f} ミリ秒、150ミリ秒以上 {stalls} 回。")
     if received < target:
         return False, summary + "時間切れです。接続を確認して再測定してください。"
     if missed:
         return False, summary + "本体の送信やUSB通信が途切れています。"
+    if stalls:
+        return False, summary + "連番は届いていますが受信が遅れています。PCの負荷を下げて再測定してください。"
     return True, summary
 
 
