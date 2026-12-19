@@ -5,7 +5,7 @@ from pickle import UnpicklingError
 import re
 
 import numpy as np
-from scipy.signal import resample_poly
+from scipy.signal import butter, resample_poly, sosfiltfilt
 
 from spoken_input import tidy_call
 
@@ -140,6 +140,18 @@ def _remove_hum(x):
             x[count * 800:] -= cycle[:len(x) % 800]
 
 
+def _reduce_rumble(x):
+    """Only filter when most AC energy is below 35 Hz, well below vocal pitch."""
+    # Exclude DC, otherwise a steady microphone offset can trip this gate.
+    bins = np.abs(np.fft.rfft(x)[1:]) ** 2
+    end = len(x) * 35 // 8000
+    if bins[:end].sum() > .7 * bins.sum():
+        # Keep timing intact for the short-call detector. Extend by 40 ms
+        # at each edge to avoid manufacturing a voice onset at a cut.
+        sos = butter(4, 60, btype="highpass", fs=8000, output="sos")
+        x[:] = sosfiltfilt(sos, x, padlen=320)
+
+
 def _prepare(audio):
     # One 8 kHz mono utterance, capped at 10 seconds. The caller handles VAD.
     if len(audio) < 1280:
@@ -148,6 +160,7 @@ def _prepare(audio):
     frames = x[:len(x) // 160 * 160].reshape(-1, 160)
     # A bump may pull the global mean far away from the mic's DC offset.
     _remove_hum(x)
+    _reduce_rumble(x)
     x -= np.median(frames.mean(axis=1))
     rms = np.sqrt(np.mean(frames * frames, axis=1))
     # A 300 ms call occupies less than 5% of an 8 s manual capture.

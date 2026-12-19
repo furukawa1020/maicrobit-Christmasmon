@@ -240,6 +240,22 @@ class HearingTests(unittest.TestCase):
             tap[500:550] = 31000
             self.assertIsNone(_prepare(encode(tap)))
 
+    def test_dominant_subsonic_rumble_does_not_hide_the_call(self):
+        from hearing import _reduce_rumble
+        t = np.arange(12000) / 8000
+        for hz in (12, 24, 32):
+            rumble = 1300 * np.sin(2 * np.pi * hz * t + .5)
+            self.assertIsNone(_prepare(encode(rumble)))
+            voice = np.zeros_like(t)
+            voice[4800:7200] = 250 * np.sin(2 * np.pi * 200 * t[4800:7200])
+            clean = _prepare(encode(voice))
+            mixed = _prepare(encode(voice + rumble))
+            self.assertGreater(np.corrcoef(clean, mixed)[0, 1], .95)
+        bass = 4200 + 240 * np.sin(2 * np.pi * 85 * t)
+        original = bass.copy()
+        _reduce_rumble(bass)
+        np.testing.assert_array_equal(original, bass)
+
     def test_stable_mains_hum_does_not_hide_a_softer_call(self):
         t = np.arange(10640) / 8000
         voice = np.zeros_like(t)
