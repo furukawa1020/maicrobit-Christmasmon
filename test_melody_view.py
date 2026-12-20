@@ -205,6 +205,30 @@ class ViewerTests(unittest.TestCase):
         v.save_practice()
         dialog.assert_called_once()
 
+    @patch("melody_view.messagebox.showerror")
+    @patch("melody_view.filedialog.askopenfilename", return_value="replay.csv")
+    def test_open_usb_csv_preserves_rests_and_rejects_invalid_rows(self, dialog, error):
+        from io import BytesIO
+        from score import csv_file, original
+        self.finish_song([(0, 10, 65)])
+        v = self.view
+        score = ((2, 10, 60), (14, 10, 62))
+        raw = csv_file(original(score))
+        with patch("pathlib.Path.open", return_value=BytesIO(raw)):
+            v.files.invoke("原譜CSVを開く…")
+        error.assert_not_called()
+        self.assertTrue(v.loaded)
+        self.assertEqual(v.editor.notes, score)
+        for old, new in [("ド4", "レ4"), ("主旋律", "伴奏"), ("280.000", "220.000"),
+                         ("280.000", "280.001"), ("280.000", "301"), ("280.000", "4980")]:
+            with self.subTest(value=new):
+                broken = raw.replace(old.encode(), new.encode())
+                with patch("pathlib.Path.open", return_value=BytesIO(broken)):
+                    v.files.invoke("原譜CSVを開く…")
+                error.assert_called_once()
+                error.reset_mock()
+                self.assertEqual(v.editor.notes, score)
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)
