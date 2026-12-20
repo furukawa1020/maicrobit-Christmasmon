@@ -7,6 +7,19 @@ import wave
 from play_requests import request_key
 
 
+def bell_notes_request(text):
+    match = re.fullmatch(r"ベルで([ドレミファソラシどれみふぁそらし・]+)を?"
+                         r"(?:演奏して|弾いて|鳴らして)(?:ね|ください)?", request_key(text))
+    if not match:
+        return None
+    syllables = match[1].translate(str.maketrans("どれみふぁそらし", "ドレミファソラシ")).replace("・", "")
+    pitches = {"ド": 72, "レ": 74, "ミ": 76, "ファ": 77, "ソ": 79, "ラ": 81, "シ": 83}
+    names = re.findall(r"ファ|[ドレミソラシ]", syllables)
+    if len(names) != 4 or "".join(names) != syllables:
+        return ()
+    return tuple(pitches[n] for n in names)
+
+
 def ensemble_request(text):
     return bool(re.fullmatch(r"(?:ベルと(?:光の)?ドラム|(?:光の)?ドラムとベル)(?:を|で)?"
                              r"(?:合奏して|一緒に鳴らして|一緒に演奏して)(?:ね|ください)?", request_key(text)))
@@ -32,6 +45,7 @@ class Performance:
     notes: tuple[int, ...]
     canon: bool = False
     hits: tuple[float, ...] = ()
+    remember: bool = False
 
     def _drums(self, rate):
         import numpy as np

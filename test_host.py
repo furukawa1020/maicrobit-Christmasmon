@@ -321,6 +321,22 @@ class HostTests(unittest.TestCase):
         self.assertTrue(convert_voice(Performance("slow", c.bell_notes, hits=(0, 3, 6, 9)).render()))
         self.assertFalse(ensemble_request("ベルとドラムを合奏しないで"))
 
+    def test_four_spoken_notes_become_the_current_melody(self):
+        from concert import bell_notes_request
+        c = self.chat
+        self.assertIsNone(bell_notes_request("ベルで作曲"))
+        self.assertIsNone(bell_notes_request("ベルでドレミファを演奏しないで"))
+        self.assertEqual(bell_notes_request("ベルでれ・ふぁ・ら・しを鳴らして"), (74, 77, 81, 83))
+        self.assertEqual(bell_notes_request("ベルでドミソフラを弾いて"), ())
+        song = self.process(b"notes", "ベルでド、ミ、ソ、ラを演奏して！")[0]
+        self.assertTrue(song.remember)
+        self.assertFalse(c.bell_notes)
+        c.speak(song.render(), b"pcm", song)
+        self.assertEqual(c.bell_notes, (72, 76, 79, 81))
+        c.resume()
+        self.assertIsNone(self.process("ベルでレミソを弾いて")[0])
+        self.assertEqual(self.process("ベルを輪唱して")[0].notes, song.notes)
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
