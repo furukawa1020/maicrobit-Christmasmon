@@ -191,6 +191,8 @@ class _Panel:
         self.entry.bind("<KP_Enter>", self.send)
         root.bind("<Control-k>", self.captions.toggle_timer)
         self.entry.bind("<Control-k>", self.captions.toggle_timer)
+        self.entry.bind("<Control-h>", self.listening_help)
+        root.bind("<Control-h>", self.listening_help)
         self.entry.bind("<Control-Up>", lambda _: self.recall(-1))
         self.entry.bind("<Control-Down>", lambda _: self.recall(1))
         self.last_key = 0
@@ -302,6 +304,11 @@ class _Panel:
             self.entry_label.configure(text=f"{TEXT_LIMIT}文字以内にしてね（現在{size}文字）", fg=RED)
         else:
             self.entry_label.configure(text=ENTRY_HINT, fg=DIM)
+
+    def listening_help(self, event=None):
+        # Stop Tk's Control-H (backspace) binding from changing a draft.
+        self.commands.put(("listening_report", None))
+        return "break"
 
     def edit_transcript(self, event=None):
         if not self.last_transcript:
