@@ -298,6 +298,29 @@ class HostTests(unittest.TestCase):
         self.do("clear")
         self.assertFalse(c.drum_hits)
 
+    def test_ensemble_follows_measured_beats_and_keeps_each_part(self):
+        from concert import Performance, ensemble_request
+        from board import convert_voice
+        from scipy.io import wavfile
+        import io
+        import numpy as np
+        c = self.chat
+        c.bell_notes = (72, 76, 79, 81)
+        self.assertIsNone(self.process("ベルとドラムを合奏して")[0])
+        self.assertIn(("info", "まず「光のドラム」を完成させてね。"), c.events.queue)
+        c.drum_hits = (0, .4, 1.25, 2.6)
+        song, _, _ = self.process(b"perform", "ベルとドラムを合奏して")
+        self.assertEqual(song.notes, c.bell_notes)
+        self.assertEqual(song.hits, c.drum_hits)
+        rate, data = wavfile.read(io.BytesIO(song.render()))
+        self.assertEqual(len(data), round(3.6 * rate))
+        for t in c.drum_hits:
+            at = round(rate*t)
+            self.assertGreater(abs(data[at:at+500]).max(), 10000)
+        self.assertLessEqual(abs(data).max(), 27000)
+        self.assertTrue(convert_voice(Performance("slow", c.bell_notes, hits=(0, 3, 6, 9)).render()))
+        self.assertFalse(ensemble_request("ベルとドラムを合奏しないで"))
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
