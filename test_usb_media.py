@@ -82,6 +82,19 @@ class MediaTests(unittest.TestCase):
             usb_probe.main(["--expect", "サンタもん"])
         self.device.assert_not_called()
 
+    def test_mic_level_percentiles_and_db_difference_ignore_dc_and_constant_blocks(self):
+        tone = np.sin(2*np.pi*200*np.arange(4000)/8000)
+        wavfile.write(self.file, 8000, (1500 + np.r_[tone*500, tone*5000]).astype(np.int16))
+        _, detail = usb_media.check_microphone_wav(self.file)
+        self.assertIn("dBFS", detail)
+        self.assertAlmostEqual(float(detail.split("差 ")[1].split("dB")[0]), 20, delta=.3)
+        wavfile.write(self.file, 8000, np.full(8000, 1200, np.int16))
+        _, detail = usb_media.check_microphone_wav(self.file)
+        self.assertIn("無音または一定値", detail)
+        self.assertNotIn("dB", detail)
+        self.assertIn("40ミリ秒", usb_media._level_report(bytes(300)))
+        self.assertIn("下位10%点 無音", usb_media._level_report(bytes(320) + b"\x40\x80"*800))
+
     def test_exported_stereo_wav_plays_once(self):
         voice = (np.sin(2 * np.pi * 440 * np.arange(44100) / 44100) * 30000).astype(np.int16)
         wavfile.write(self.file, 44100, np.column_stack((voice, voice)))
