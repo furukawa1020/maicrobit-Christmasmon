@@ -229,6 +229,22 @@ class ViewerTests(unittest.TestCase):
                 error.reset_mock()
                 self.assertEqual(v.editor.notes, score)
 
+    @patch("score_player.MidiPort")
+    def test_waltz_counts_in_and_accents_every_three_beats(self, port):
+        self.finish_song([(0, 100, 60)])
+        v = self.view
+        v.arrange.menu.invoke("ワルツ伴奏（低音・和音・和音）")
+        v.arrange.menu.invoke("試聴に3拍の合図とメトロノーム")
+        v.preview.invoke()
+        events = [e for e in v.player.sequence if e.on]
+        self.assertEqual([e.key for e in events if e.channel == 9], [76, 77, 77, 76, 77, 77, 76])
+        self.assertEqual([e.tick for e in events if e.channel == 0], [1500])
+        v.preview.invoke()
+        v.arrange.menu.invoke("コード伴奏")
+        self.assertIn("4拍の合図", v.arrange.summary.get())
+        v.preview.invoke()
+        self.assertEqual([e.tick for e in v.player.sequence if e.on and e.channel == 0], [2000])
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)
