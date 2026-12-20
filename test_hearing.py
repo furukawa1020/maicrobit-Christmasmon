@@ -18,6 +18,25 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
+        from hearing import _reduce_whistle
+        t = np.arange(12003) / 8000
+        voice = np.zeros_like(t)
+        voice[4800:7200] = 400 * np.sin(2*np.pi*220*t[4800:7200])
+        for hz in (1920, 2173.6):
+            tone = 1200 * np.sin(2*np.pi*hz*t)
+            self.assertIsNone(_prepare(encode(tone)))
+            mixed = _prepare(encode(tone + voice))
+            self.assertGreater(np.corrcoef(_prepare(encode(voice)), mixed)[0, 1], .97)
+            tone[:4000] = 0
+            original = tone.copy()
+            _reduce_whistle(tone)
+            np.testing.assert_array_equal(tone, original)
+        for moving in (250*np.sin(2*np.pi*(2100+t*15)*t), 500*np.sin(2*np.pi*300*t)):
+            clean = moving.copy()
+            _reduce_whistle(moving)
+            np.testing.assert_array_equal(moving, clean)
+
     def test_switched_dc_plateaus_do_not_trigger_or_mask_a_word(self):
         signal = np.zeros(16037)
         # Several short, uneven plateaus which survive a simple high pass.
