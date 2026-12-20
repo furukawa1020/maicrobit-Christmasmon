@@ -44,6 +44,20 @@ class ShowcaseTests(unittest.TestCase):
         self.assertFalse(view.show_timer)
         self.assertEqual(view.body["text"], "")
 
+    def test_import_button_does_not_discard_draft_or_send_text(self):
+        p = self.p
+        self.assertTrue(p.entry.bind("<Control-o>"))
+        with patch("panel.filedialog.askopenfilename", side_effect=["", "demo.wav"]) as choose:
+            p.draft.set("編集している途中")
+            p.open_recording()
+            choose.assert_not_called()
+            p.draft.set("")
+            p.open_recording()
+            self.assertTrue(p.commands.empty())
+            p.open_recording()
+            self.assertEqual(p.commands.get_nowait(), ("voice_file", "demo.wav"))
+            self.assertTrue(p.commands.empty())
+
     def test_projection_only_shows_santa_and_clears_with_history(self):
         p = self.p
         self.assertTrue(self.root.bind("<F2>"))

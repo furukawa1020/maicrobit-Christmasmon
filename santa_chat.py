@@ -379,7 +379,8 @@ class Chat:
                 if turn != self.turn:
                     continue
                 handled_elsewhere = False
-                awaiting_input = isinstance(source, bytes)
+                from_file = isinstance(source, Path)
+                awaiting_input = isinstance(source, bytes) or from_file
                 wav = pcm = song = None
                 started = time.perf_counter()
                 recognized = replied = None
@@ -389,9 +390,16 @@ class Chat:
                         pcm = convert_voice(sound)
                         wav, song = sound, source
                         continue
-                    if isinstance(source, bytes):
+                    if awaiting_input:
                         counts = self.voice_counts
                         try:
+                            if from_file:
+                                from usb_media import microphone_input
+                                source, warning = microphone_input(source)
+                                if turn != self.turn:
+                                    continue
+                                if warning:
+                                    self.emit("info", warning)
                             text = hearing.transcribe(source) if self.can_hear else ""
                         finally:
                             if self.recognizing_turn == turn:
@@ -400,6 +408,9 @@ class Chat:
                             continue
                         if not text:
                             counts.empty += 1
+                            if from_file:
+                                self.emit("info", hearing.last_hint or "WAVから声を聞き取れませんでした。")
+                                continue
                             self.retry_hint = hearing.last_hint if self.can_hear else ""
                             self.retry_until = time.monotonic() + 4
                             continue
@@ -412,7 +423,7 @@ class Chat:
                                 continue
                         recognized = time.perf_counter()
                         self.emit("transcript", text)
-                        if self.review_audio:
+                        if self.review_audio or from_file:
                             self.review_pending = True
                             self.emit("review", text)
                             continue
@@ -595,13 +606,13 @@ class Chat:
         self.busy = True
         self.phrases.reset()
         self.turn += 1
-        self.recognizing_turn = self.turn if isinstance(source, bytes) else None
+        self.recognizing_turn = self.turn if isinstance(source, (bytes, Path)) else None
         if self.recognizing_turn is not None:
             self.voice_counts.submitted += 1
         context = self.frame.context() if self.frame else "本体は未接続。"
         self.jobs.put((self.turn, source, context, self.last_auto))
         self.last_auto = None
-        self.emit("status", "聞き取っているのだ…" if isinstance(source, bytes) else "考えているのだ…")
+        self.emit("status", "聞き取っているのだ…" if self.recognizing_turn is not None else "考えているのだ…")
 
     def resume(self):
         self.busy = self.live = self.pc_talking = False
@@ -983,6 +994,15 @@ class Chat:
                     self.make_room(1.1)
             if key == "listen":
                 self.start_listen()
+            if key == "voice_file":
+                if not self.ready.is_set() or not self.can_hear:
+                    self.emit("info", "音声認識の準備が必要です。準備に失敗したらF9で再試行してね。")
+                elif (self.busy or self.pending or self.sensor_game or self.tune_pending or self.review_pending
+                      or self.manual_audio is not None or self.waiting_audio is not None or self.phrases.active
+                      or (self.frame and (self.frame.playing or self.frame.tune))):
+                    self.emit("info", "再生や入力が終わってからCtrl＋Oを押してね。")
+                elif value:
+                    self.request(Path(value))
             if key == "sensitivity":
                 self.phrases.sensitivity = (self.phrases.sensitivity + 1) % 3
                 name = ("標準", "小声向け", "騒音向け")[self.phrases.sensitivity]

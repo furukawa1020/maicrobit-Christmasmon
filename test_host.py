@@ -249,6 +249,35 @@ class HostTests(unittest.TestCase):
         self.assertIsNone(c.last_quip)
         self.assertFalse(repeat_quip("独り言を繰り返さないで"))
 
+    def test_wav_draft_never_executes_without_enter(self):
+        from pathlib import Path
+        from test_live import LiveTests
+        c = self.chat
+        c.disconnect()
+        self.do("voice_file", "hello.wav")
+        self.assertEqual(c.jobs.queue[0][1], Path("hello.wav"))
+        self.assertEqual(c.recognizing_turn, c.turn)
+        with patch("usb_media.microphone_input", create=True, return_value=(b"mic", "")) as load:
+            reply, synth, brain = LiveTests.process(self, lambda _: "歌って")
+        load.assert_called_once_with(Path("hello.wav"))
+        self.assertIn(("review", "歌って"), c.events.queue)
+        self.assertIsNone(reply[-1])
+        self.assertTrue(c.review_pending)
+        self.assertFalse(c.review_audio)
+        synth.assert_not_called()
+        brain.reply.assert_not_called()
+        self.assertIsNone(c.recognizing_turn)
+        self.do("voice_file", "next.wav")
+        self.assertTrue(c.jobs.empty())
+
+    def test_bad_voice_file_releases_the_turn(self):
+        from pathlib import Path
+        with patch("usb_media.microphone_input", create=True, side_effect=ValueError("10秒以内")):
+            self.process(Path("long.wav"))
+        self.assertTrue(any("10秒以内" in s for k, s in self.chat.events.queue if k == "info"))
+        self.assertFalse(self.chat.review_pending)
+        self.assertIsNone(self.chat.recognizing_turn)
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
