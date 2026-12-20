@@ -18,6 +18,20 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_fairy_homophone_is_limited_to_the_onboard_intro(self):
+        result = Mock(no_speech_prob=.01, avg_logprob=-.3, compression_ratio=1.0)
+        for raw in ("メリークリスマス!僕は陽性、サンタモンなのだ!",
+                    "メリークリスマス！ ぼくは陽性 サンタもんなのだ。"):
+            result.text = raw
+            self.assertEqual(_clean(result), raw.replace("陽性", "妖精"))
+        for phrase in ("陽性だったの？", "僕は陽性、サンタモンなのだ！",
+                       "メリークリスマス！僕は陽性、サンタもんは？"):
+            result.text = phrase
+            self.assertEqual(_clean(result), phrase)
+        result.text = "メリークリスマス!僕は陽性、サンタモンなのだ!"
+        result.no_speech_prob = .9
+        self.assertEqual(_clean(result), "")
+
     def test_vad_reports_invalid_scores_to_the_level_fallback(self):
         detector = SpeechDetector.__new__(SpeechDetector)
         detector.model = Mock()
