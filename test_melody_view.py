@@ -187,6 +187,24 @@ class ViewerTests(unittest.TestCase):
         v.training.invoke("ベストとの聴き比べを停止")
         self.assertFalse(v.player.playing)
 
+    @patch("melody_view.score_project.write")
+    @patch("melody_view.filedialog.asksaveasfilename", return_value="practice.csv")
+    def test_practice_csv_uses_projected_pitch_and_times(self, dialog, write):
+        data = self.finish_song([(0, 10, 60), (10, 8, 62), (20, 10, 64)])
+        v = self.view
+        v.practice.toggle.invoke()
+        self.sing_take(data, [(5, 18, 65), (27, 12, 66), (45, 20, 69)])
+        v.training.invoke("音程とタイミングのずれをCSVで保存…")
+        path, content = write.call_args.args
+        self.assertEqual(path, "practice.csv")
+        self.assertTrue(content.startswith(b"\xef\xbb\xbf"))
+        rows = content.decode("utf-8-sig").splitlines()
+        self.assertEqual(rows[1:], ["1,65,65,0,0,-40", "2,67,66,-1,40,-40", "3,69,69,0,0,0"])
+        self.sing_take(data, [(0, 10, 65), (10, 10, 67)])
+        self.assertEqual(v.training.entrycget(10, "state"), "disabled")
+        v.save_practice()
+        dialog.assert_called_once()
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)
