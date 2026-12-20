@@ -190,6 +190,35 @@ _NOTE_VALUE = (r"(付点)?(全|[0-9]{1,2}分)音符"
                r"((?:の)?3連符(?:の)?(?:1音|1つ|ひとつ|一つ)(?:分)?)?")
 
 
+def _note_quarters(dotted, value, triplet):
+    divisor = 1 if value == "全" else int(value[:-1])
+    if divisor not in (1, 2, 4, 8, 16, 32, 64):
+        return None
+    quarters = Fraction(4, divisor)
+    if dotted:
+        quarters *= Fraction(3, 2)
+    if triplet:
+        quarters *= Fraction(2, 3)
+    return quarters
+
+
+def _notes_per_bar(key):
+    match = re.fullmatch(
+        rf"{_METER}(?:の|で)?1小節(?:には?|は){_NOTE_VALUE}(?:は|が)?"
+        r"(?:何個|いくつ|何つ)(?:入る|並ぶ|入りますか|ですか|かな)?", key)
+    if not match:
+        return None
+    bar = _quarter_count(1, *match.group(1, 2, 3, 4))
+    note = _note_quarters(*match.group(5, 6, 7))
+    if not bar or not note:
+        return "拍子と音符の長さを確かめてね！"
+    count, left = divmod(bar, note)
+    if not left:
+        return f"1小節に{count}個ぴったり入るのだ！"
+    rest = str(left.numerator) if left.denominator == 1 else f"{left.denominator}分の{left.numerator}"
+    return f"{count}個入って、四分音符{rest}個分が残るのだ。"
+
+
 def _tempo_target(key):
     match = re.fullmatch(
         rf"{_METER}(?:で|の)?([0-9]{{1,4}})小節を([0-9]{{1,5}}(?:\.[0-9]{{1,3}})?)秒で"
@@ -215,7 +244,7 @@ def duration_turn(key, pending=None):
     # Always count BPM in quarter notes. Japanese says 4分の3 where a
     # score shows 3/4. Cancelling fractions keeps exact answers exact.
     key = spoken_numbers(key)
-    target = _tempo_target(key)
+    target = _tempo_target(key) or _notes_per_bar(key)
     if target:
         return target, None
     followup = pending and re.fullmatch(
@@ -235,15 +264,10 @@ def duration_turn(key, pending=None):
     if not 1 <= bpm <= 999:
         return "テンポは1から999の間で教えてね！", None
     if value:
-        divisor = 1 if value == "全" else int(value[:-1])
-        if divisor not in (1, 2, 4, 8, 16, 32, 64):
+        quarters = _note_quarters(dotted, value, triplet)
+        if not quarters:
             return "音符の長さを確かめてね。八分音符みたいに聞いてね！", None
-        seconds = Fraction(60 * 4, bpm * divisor)
-        if dotted:
-            seconds *= Fraction(3, 2)
-        if triplet:
-            seconds *= Fraction(2, 3)
-        return _seconds_reply(seconds), None
+        return _seconds_reply(60 * quarters / bpm), None
     if bars and measures and not (beats or top):
         return "何拍子かな？「4拍子」みたいに教えてね！", (bpm, measures)
     return _duration(bpm, measures, bottom, top, beats, unit), None
