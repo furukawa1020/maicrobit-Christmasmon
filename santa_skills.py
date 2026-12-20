@@ -49,17 +49,40 @@ class WishList:
     def __init__(self):
         self.items = []
         self.previous = None
+        self.shake_start = None
 
-    def reply(self, key):
+    def reply(self, key, context=""):
+        if key in ("プレゼントを振って選ぶ", "振ってプレゼントを選ぶ", "プレゼントを振って選びたい"):
+            if len(self.items) < 2:
+                return "欲しいものリストに二つ以上入れてね！"
+            self.shake_start = shake_count(context)
+            if self.shake_start is None:
+                return "振った回数がわからないのだ。本体をつないでね！"
+            return f"1回で{self.items[0]}、2回で{self.items[1]}。順に回るよ。振って「プレゼントを決めて」と言ってね！"
+        if key in ("プレゼントを決めて", "プレゼントをきめて"):
+            current = shake_count(context)
+            if self.shake_start is None:
+                return "先に「プレゼントを振って選ぶ」と言ってね！"
+            if current is None or current < self.shake_start:
+                self.shake_start = None
+                return "回数がわからなくなったのだ。もう一度選び直してね！"
+            count = current - self.shake_start
+            if not count:
+                return "まだ振ってないよ。1回以上振ってね！"
+            self.shake_start = None
+            index = (count - 1) % len(self.items)
+            return f"{count}回振ったから、{index+1}番の{self.items[index]}に決定なのだ！"
         if re.fullmatch(rf"{_LIST}の(?:最後の|直前の)?変更を?(?:取り消して|元に戻して)(?:ね|ください)?", key):
             if self.previous is None:
                 return "取り消せる変更はまだないのだ。"
             self.items, self.previous = self.previous, None
+            self.shake_start = None
             return "一つ戻したよ！" + wish_reply("欲しいものリスト", self.items)
         before = self.items.copy()
         result = wish_reply(key, self.items)
         if before != self.items:
             self.previous = before
+            self.shake_start = None
         return result
 
 
