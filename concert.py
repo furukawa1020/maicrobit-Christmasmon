@@ -7,6 +7,12 @@ import wave
 from play_requests import request_key
 
 
+def drum_replay(text):
+    return bool(re.fullmatch(r"(?:さっきの|今の)?(?:光の)?ドラム(?:のリズム)?を?"
+                             r"(?:もう(?:一|1)(?:度|回)(?:鳴らして|聴かせて)?|再生して)(?:ね|ください)?",
+                             request_key(text)))
+
+
 def bell_replay(text):
     match = re.fullmatch(r"(?:さっきの|作った)?ベル(?:の曲|の演奏)?を?"
                          r"(輪唱して|もう(?:一|1)度|もう(?:一|1)回|再生して)(?:鳴らして|聴かせて|ね)?",

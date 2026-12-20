@@ -278,6 +278,26 @@ class HostTests(unittest.TestCase):
         self.assertFalse(self.chat.review_pending)
         self.assertIsNone(self.chat.recognizing_turn)
 
+    def test_drum_replay_retains_only_completed_beats(self):
+        from concert import drum_replay
+        from host_games import LightDrums
+        c = self.chat
+        self.assertIsNone(self.process("ドラムをもう一度")[0])
+        c.sensor_game = LightDrums(100)
+        c.sensor_game.hits = [1., 1.5, 2.25, 2.75]
+        c.sensor_game.success = "完成"
+        c.play_sensor_game(100)
+        original = c.jobs.get_nowait()[1]
+        c.sensor_game = LightDrums(100)
+        c.sensor_game.hits = [5.]
+        self.do("cancel_listen")
+        replay = self.process(b"again", "光のドラムをもう一度")[0]
+        self.assertEqual(replay.hits, (0., .5, 1.25, 1.75))
+        self.assertEqual(replay.render(), original.render())
+        self.assertFalse(drum_replay("光のドラムを再生しないで"))
+        self.do("clear")
+        self.assertFalse(c.drum_hits)
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):

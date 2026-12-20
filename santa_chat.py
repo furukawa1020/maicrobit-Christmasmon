@@ -15,7 +15,7 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
-from concert import Performance, bell_replay
+from concert import Performance, bell_replay, drum_replay
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
 from chatter import call_response, recording, repeat_quip
 from make_voice import engine, synthesize
@@ -202,6 +202,7 @@ class Chat:
         self.game_record = {}
         self.last_game = None
         self.bell_notes = ()
+        self.drum_hits = ()
         self.reaction_score = (0, 0.0, None)
         self._game_hint = ""
         self.rotation = Rotation()
@@ -453,13 +454,20 @@ class Chat:
                         if turn == self.turn:
                             self.emit("santa", caption)
                         continue
-                    canon = bell_replay(text)
-                    if canon is not None:
+                    performance = None
+                    if drum_replay(text):
+                        hits = self.drum_hits
+                        if not hits:
+                            self.emit("info", "まず「光のドラム」で4回リズムを刻んでね。")
+                            continue
+                        performance = Performance("光のドラム", (), hits=hits)
+                    elif (canon := bell_replay(text)) is not None:
                         notes = self.bell_notes
                         if not notes:
                             self.emit("info", "まず「ベル作曲」で4音選んでね。")
                             continue
                         performance = Performance("ベルの輪唱" if canon else "手作りベル", notes, canon)
+                    if performance is not None:
                         sound = performance.render()
                         pcm = convert_voice(sound)
                         wav, song = sound, performance
@@ -975,6 +983,7 @@ class Chat:
                 self.game_record.clear()
                 self.last_game = None
                 self.bell_notes = ()
+                self.drum_hits = ()
                 self.last_timing = None
                 self.voice_counts = VoiceCounts()
                 self.emit("pending", 0)
@@ -1239,6 +1248,7 @@ class Chat:
                 return
             self.score_game(True)
             if isinstance(game, LightDrums):
+                self.drum_hits = game.offsets
                 self.finish_game(game.success)
                 self.emit("santa", game.success)
                 self.request(Performance(game.title, (), hits=game.offsets))
