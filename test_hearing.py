@@ -18,6 +18,19 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_switched_dc_plateaus_do_not_trigger_or_mask_a_word(self):
+        signal = np.zeros(16037)
+        # Several short, uneven plateaus which survive a simple high pass.
+        signal[3200:4800] = signal[8000:9600] = 150
+        signal[12800:15200] = -170
+        self.assertIsNone(_prepare(encode(signal)))
+        voice = np.zeros_like(signal)
+        voice[6500:8900] = 320 * np.sin(2 * np.pi * 200 * np.arange(2400) / 8000)
+        mixed = _prepare(encode(signal + voice))
+        clean = _prepare(encode(voice))
+        self.assertIsNotNone(mixed)
+        self.assertGreater(np.corrcoef(clean, mixed)[0, 1], .98)
+
     def test_multiple_sound_labels_inside_the_same_caption(self):
         result = Mock(no_speech_prob=.01, avg_logprob=-.2, compression_ratio=1.1)
         for sounds in ("【音楽と拍手】", "[BGM / applause]", "(noise and MUSIC)",
