@@ -99,6 +99,45 @@ class HostGameTests(unittest.TestCase):
         self.assertFalse(g.hits)
         self.assertFalse(g.success)
 
+    def test_slalom_braking_and_four_gates(self):
+        factory, match = SENSOR_GAMES["slalom"]
+        self.assertTrue(match("スラロームゲームを始めて！"))
+        self.assertFalse(match("スラロームゲームしないで"))
+        flat = sample(radius=0, z=1000)
+        for period in (.02, .05, .1):
+            g = factory(0)
+            tick = 0
+            g.sample(0, flat)
+            for i, duration in enumerate((-.6, 1., -.8, 1.)):
+                for _ in range(round(abs(duration) / period)):
+                    tick += 1
+                    self.assertFalse(g.sample(tick * period, sample(180 if duration < 0 else 0)))
+                for _ in range(round(1 / period)):
+                    tick += 1
+                    done = g.sample(tick * period, flat)
+                self.assertEqual(g.passed, i+1)
+                self.assertEqual(done, i == 3)
+            self.assertTrue(g.sample(20, flat))
+
+    def test_slalom_overshoot_gap_and_shake(self):
+        factory, _ = SENSOR_GAMES["slalom"]
+        g = factory(0)
+        for i in range(60):
+            g.sample(i * .02, sample(180))
+        self.assertEqual(g.passed, 0)
+        self.assertIn("右へ", g.hint)
+        self.assertEqual(g.position, -1)
+        flat = sample(radius=0, z=1000)
+        g.sample(2, flat)
+        self.assertEqual(g.speed, 0)
+        g.position = g.gates[0]
+        for t in (2.1, 2.1, 2.3, 3, 3.2, 3.3):
+            self.assertFalse(g.sample(t, flat))
+        self.assertFalse(g.sample(3.4, sample(radius=1700)))
+        self.assertFalse(g.sample(3.6, flat))
+        self.assertEqual(g.passed, 0)
+        self.assertIn("●", g.hint)
+
     def test_complete_turn(self):
         factory, match = SENSOR_GAMES["wreath"]
         self.assertTrue(match("サンタもん、リースゲームを始めて"))
