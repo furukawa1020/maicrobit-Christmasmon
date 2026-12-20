@@ -172,6 +172,21 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    @patch("score_player.MidiPort")
+    def test_best_comparison_skips_duplicates_and_keeps_one_beat_between_takes(self, port):
+        data = self.finish_song([(0, 10, 60), (10, 10, 62)])
+        v = self.view
+        v.practice.toggle.invoke()
+        self.sing_take(data, [(2, 8, 64), (10, 10, 66)])
+        self.assertEqual(v.training.entrycget("ベストと今回を聴き比べる", "state"), "disabled")
+        self.sing_take(data, [(1, 12, 63), (14, 10, 67)])
+        v.training.invoke("ベストと今回を聴き比べる")
+        self.assertIn("ベスト", v.heading())
+        self.assertEqual([e.key for e in v.player.sequence if e.on], [64, 66, 63, 67])
+        self.assertEqual(v.player.sequence[4].tick - v.player.sequence[3].tick, 500)
+        v.training.invoke("ベストとの聴き比べを停止")
+        self.assertFalse(v.player.playing)
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)

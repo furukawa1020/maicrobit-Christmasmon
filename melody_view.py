@@ -133,6 +133,8 @@ class MelodyView:
         self.training.add_command(label="お手本と今回を重ねて聴く",
                                   command=lambda: self.toggle_comparison("duet"), state="disabled")
         self.training.add_command(label="音程ベストを譜面で保存…", command=self.save_best, state="disabled")
+        self.training.add_command(label="ベストと今回を聴き比べる",
+                                  command=lambda: self.toggle_comparison("best"), state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -260,9 +262,10 @@ class MelodyView:
             return "♪　お手本と今回の鼻歌を重ねて再生中　　　Space  停止"
         if self.comparing:
             active = self.player.active
+            first = "ベスト" if self.comparing == "best" else "お手本"
             if not active:
-                return "♪　聴き比べ　お手本 → 今回の鼻歌"
-            part = "お手本" if min(active) < 0 else "今回の鼻歌"
+                return f"♪　聴き比べ　{first} → 今回の鼻歌"
+            part = first if min(active) < 0 else "今回の鼻歌"
             return f"♪　聴き比べ　{part}を再生中　　　Space  停止"
         if self.editable() and self.arrange.chords.get():
             _, names = self.parts()
@@ -310,6 +313,13 @@ class MelodyView:
         self.training.entryconfigure(7, label=label, state="normal" if available else "disabled")
         self.training.entryconfigure(8, state="normal" if self.practice.idle and history.best_take else "disabled")
 
+        label = "ベストとの聴き比べを停止" if self.comparing == "best" else "ベストと今回を聴き比べる"
+        self.training.entryconfigure(9, label=label, state="normal" if self.can_compare_best() else "disabled")
+
+    def can_compare_best(self):
+        history = self.practice.history
+        return self.can_compare() and bool(history.best_take) and history.best_take != history.latest
+
     def can_compare(self):
         return (self.practice.idle and bool(self.practice.history.latest)
                 and self.practice.history.latest == self.practice.score)
@@ -319,7 +329,11 @@ class MelodyView:
             self.player.stop()
         elif self.can_compare():
             reference, score = self.practice.reference, self.practice.score
-            if mode == "matched":
+            if mode == "best":
+                if not self.can_compare_best():
+                    return
+                reference = self.practice.history.best_take
+            elif mode == "matched":
                 reference = matched_reference(reference, score)
             looping = mode in ("drill", "rhythm")
             if looping:
