@@ -363,6 +363,8 @@ def main(argv=None):
     modes.add_argument("--play", metavar="WAV", help="短いWAVを本体で1回再生します。会話画面は閉じてください。")
     modes.add_argument("--replay-midi", metavar="FILE.mid",
                        help="本体の鼻歌をスピーカーで再演し、原譜を新しいMIDIファイルに保存します。")
+    modes.add_argument("--replay-wav", metavar="FILE.wav",
+                       help="本体の鼻歌をスピーカーで再演し、原譜から合成した音を新しいWAVに保存します。")
     modes.add_argument("--replay-csv", metavar="FILE.csv",
                        help="本体の鼻歌をスピーカーで再演し、原譜の音名と時刻を新しいCSVに保存します。")
     modes.add_argument("--list", action="store_true", dest="list_boards",
@@ -432,6 +434,9 @@ def main(argv=None):
         elif args.replay_midi is not None:
             from usb_media import replay_midi
             ok, detail = replay_midi(port, args.replay_midi)
+        elif args.replay_wav is not None:
+            from usb_media import replay_wav
+            ok, detail = replay_wav(port, args.replay_wav)
         elif args.replay_csv is not None:
             from usb_media import replay_csv
             ok, detail = replay_csv(port, args.replay_csv)

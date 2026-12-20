@@ -264,6 +264,15 @@ def replay_midi(port, path):
     return _save_replay(port, target, midi_file)
 
 
+def replay_wav(port, path):
+    from score_wav import render_wav
+
+    target = Path(path)
+    if target.suffix.lower() != ".wav":
+        raise ValueError("鼻歌の保存先を .wav で指定してください。")
+    return _save_replay(port, target, render_wav)
+
+
 def replay_csv(port, path):
     from score import csv_file
 
