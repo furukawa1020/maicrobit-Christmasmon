@@ -243,11 +243,14 @@ def tempo(speed):
     return round(TEMPO * 100 / speed)
 
 
+CSV_HEADER = ("声部", "音名", "MIDI番号", "開始時刻（ms）", "長さ（ms）")
+
+
 def csv_file(notes, speed=100, *, harmony=False):
     """A spreadsheet row per sounding note, including simultaneous voices."""
     output = StringIO(newline="")
     rows = csv.writer(output)
-    rows.writerow(("声部", "音名", "MIDI番号", "開始時刻（ms）", "長さ（ms）"))
+    rows.writerow(CSV_HEADER)
     voices = ("主旋律", "ハモリ" if harmony else "輪唱", "伴奏")
     micros = tempo(speed) / PPQ
     for n in sorted(notes, key=lambda note: (note.start, note.channel, note.key)):

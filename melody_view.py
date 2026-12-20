@@ -108,6 +108,7 @@ class MelodyView:
         self.files.add_command(label="練習用WAVを保存（左に主旋律・右に輪唱と伴奏）…",
                                command=lambda: self.save_score("練習用WAV"))
         self.files.add_command(label="主旋律の音名をSRT字幕で保存…", command=lambda: self.save_score("SRT字幕"))
+        self.files.add_command(label="原譜CSVを開く…", command=lambda: self.open_project(csv_mode=True))
         self.files.add_command(label="前の聞き取り開始直前の譜面に戻す", command=self.restore_previous,
                                state="disabled")
         self.menubar.add_cascade(label="ファイル", menu=self.files)
@@ -422,16 +423,18 @@ class MelodyView:
             except OSError as exc:
                 messagebox.showerror("譜面の保存", str(exc), parent=self.window)
 
-    def open_project(self):
+    def open_project(self, *, csv_mode=False):
         if self.phase or not self.panel.board.get("mimic"):
             return
         previous = self.editor.notes
-        path = filedialog.askopenfilename(parent=self.window, title="作業用の譜面を開く",
-                                          filetypes=[("作業用の譜面", "*.json")])
+        kind, pattern, reader = (("原譜CSV", "*.csv", score_project.read_csv) if csv_mode else
+                                 ("作業用の譜面", "*.json", score_project.read))
+        path = filedialog.askopenfilename(parent=self.window, title=kind+"を開く",
+                                          filetypes=[(kind, pattern)])
         if not path:
             return
         try:
-            notes, settings = score_project.read(Path(path))
+            notes, settings = reader(Path(path))
         except (ValueError, OSError) as exc:
             messagebox.showerror("譜面を開く", str(exc), parent=self.window)
             return
@@ -593,9 +596,10 @@ class MelodyView:
         self.controls = controls
         if not self.editable():
             self.arrange.clear_taps()
-        self.files.entryconfigure(0, state="normal" if ready and not self.phase else "disabled")
-        for index in range(1, self.files.index("end")):
-            self.files.entryconfigure(index, state="normal" if self.editable() else "disabled")
+        for index in range(self.files.index("end")):
+            opening = index == 0 or self.files.entrycget(index, "label") == "原譜CSVを開く…"
+            enabled = (ready and not self.phase) if opening else self.editable()
+            self.files.entryconfigure(index, state="normal" if enabled else "disabled")
         can_restore = ready and not self.phase and self.previous_score
         self.files.entryconfigure("end", state="normal" if can_restore else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
