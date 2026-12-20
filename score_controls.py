@@ -75,6 +75,7 @@ class ArrangementMenu(tk.Menubutton):
         self.menu.add_separator()
         self.loop = self.option("繰り返し試聴")
         self.click = self.option("試聴に4拍の合図とメトロノーム")
+        self.click_index = self.menu.index("end")
         self.menu.add_separator()
         self.menu.add_command(label="元の演奏に戻す", command=self.reset)
         self.refresh()
@@ -169,6 +170,9 @@ class ArrangementMenu(tk.Menubutton):
                          canon_beats=self.canon_beats.get(), canon_interval=self.canon_interval.get())
         return thirds(melody, self.harmony.get())
 
+    def meter(self):
+        return 3 if self.waltz.get() else 4
+
     def refresh(self):
         settings = [f"{self.speed.get()}% ({1.2*self.speed.get():g} BPM)"]
         if self.key.get():
@@ -194,8 +198,9 @@ class ArrangementMenu(tk.Menubutton):
                 settings.append("転回形")
         if self.loop.get():
             settings.append("反復")
+        self.menu.entryconfigure(self.click_index, label=f"試聴に{self.meter()}拍の合図とメトロノーム")
         if self.click.get():
-            settings.append("拍")
+            settings.append(f"{self.meter()}拍の合図")
         self.summary.set("  ".join(settings))
 
     def style(self, sustained="伴奏"):

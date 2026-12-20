@@ -8,11 +8,11 @@ from time import monotonic
 from score import Event, Note, PPQ, events, tempo
 
 
-def with_click(notes):
-    """Prepend four beats per practice pass. GM channel ten carries wood blocks."""
+def with_click(notes, beats=4):
+    """Prepend one bar per practice pass. GM channel ten carries wood blocks."""
     if not notes:
         return []
-    lead = 4 * PPQ
+    lead = beats * PPQ
     result = [n._replace(start=n.start+lead, end=n.end+lead) for n in notes]
     end = max(n.end for n in result)
     for tick in range(0, end, PPQ):
@@ -58,7 +58,7 @@ class Preview:
     def playing(self):
         return self.port is not None
 
-    def play(self, notes, speed=100, *, loop=False, click=False):
+    def play(self, notes, speed=100, *, loop=False, click=False, beats=4):
         self.stop()
         try:
             self.port = MidiPort()
@@ -66,7 +66,7 @@ class Preview:
             self.failed()
             return
         self.ms_per_tick = tempo(speed) / (PPQ * 1000)
-        self.sequence = events(with_click(notes) if click else notes)
+        self.sequence = events(with_click(notes, beats) if click else notes)
         self.pending = deque(self.sequence)
         self.offset = 0
         self.period = self.sequence[-1].tick if loop and self.sequence else 0
