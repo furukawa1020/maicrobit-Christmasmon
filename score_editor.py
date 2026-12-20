@@ -192,6 +192,20 @@ def return_trip(notes, first, last):
     return notes[:last+1] + back + tail, (first, last+len(back))
 
 
+def fit_register(notes, first, last):
+    """Minimize squared leaps across the phrase, then distance from the original."""
+    part = notes[first:last+1]
+    paths = [(0, 0, ())]
+    for _, _, key in part:
+        choices = range(60 + key % 12, 80, 12)
+        paths = [min((cost + ((k-path[-1])**2 if path else 0), moved + abs(k-key), path + (k,))
+                     for cost, moved, path in paths) for k in choices]
+    pitches = min(paths)[2]
+    folded = tuple((a, d, k) for (a, d, _), k in zip(part, pitches))
+    if folded != part:
+        return notes[:first] + folded + notes[last+1:], (first, last)
+
+
 def invert(notes, first, last):
     axis = notes[first][2]
     selected = notes[first:last+1]
@@ -409,6 +423,7 @@ class EditMenu(tk.Menubutton):
             ("半速（区間を長く）", "", half_speed),
             ("音の長さを均等にする", "", even_spacing),
             ("60ms以内で切れた同音をつなぐ", "", connect_repeats),
+            ("ド4〜ソ5に収めて跳躍を減らす", "", fit_register),
             ("最後の音で折り返す", "", return_trip),
             ("先頭の高さを末尾に送る", "", rotate_pitches),
         )

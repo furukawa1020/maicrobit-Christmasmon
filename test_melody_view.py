@@ -138,6 +138,27 @@ class ViewerTests(unittest.TestCase):
         from score_editor import return_trip
         self.assertIsNone(return_trip(((0, 3, 45), (230, 2, 62)), 0, 1))
 
+    def test_fit_register(self):
+        from itertools import product
+        keys = [47, 60, 89, 58]
+        notes = [(0, 2, 41)] + [(3*i, 2, key) for i, key in enumerate(keys, 1)]
+        self.finish_song(notes)
+        v = self.view
+        v.select(1)
+        v.select(4, True)
+        v.edit_menu.phrase.invoke("ド4〜ソ5に収めて跳躍を減らす")
+        folded = tuple(k for _, _, k in v.editor.notes[1:])
+        self.assertEqual(v.editor.notes[0], notes[0])
+        self.assertEqual([n[:2] for n in v.editor.notes], [n[:2] for n in notes])
+
+        def cost(path):
+            return sum((a-b)**2 for a, b in zip(path, path[1:])), sum(abs(a-b) for a, b in zip(path, keys))
+
+        choices = product(*[[k for k in range(60, 80) if (key-k) % 12 == 0] for key in keys])
+        self.assertEqual(folded, min(choices, key=cost))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)
