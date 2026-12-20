@@ -261,6 +261,23 @@ class ViewerTests(unittest.TestCase):
         v.files.invoke(label)
         write.assert_called_once_with("backing.wav", backing_wav(v.arrangement()))
 
+    @patch("melody_view.score_project.write")
+    def test_counted_wav_freezes_tempo_and_waltz_before_the_dialog(self, write):
+        from score_wav import counted_wav
+        self.finish_song([(0, 25, 62)])
+        v = self.view
+        v.arrange.menu.invoke("ワルツ伴奏（低音・和音・和音）")
+        v.arrange.speed_menu.invoke(0)
+        expected = counted_wav(v.arrangement(), 50, beats=3)
+
+        def choose(**options):
+            v.arrange.reset()
+            return "count.wav"
+
+        with patch("melody_view.filedialog.asksaveasfilename", side_effect=choose):
+            v.files.invoke("カウント付きWAVを保存…")
+        write.assert_called_once_with("count.wav", expected)
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)

@@ -31,6 +31,23 @@ class WavTests(unittest.TestCase):
         np.testing.assert_array_equal(actual[:len(expected)], expected)
         self.assertFalse(actual[len(expected):].any())
 
+    def test_count_in_uses_one_bar_then_identical_pcm_at_each_speed(self):
+        from score import tempo
+        from score_wav import counted_wav
+        song = original([(2, 10, 60), (12, 10, 65)])
+        for beats, speed in [(4, 100), (3, 133), (4, 50)]:
+            with self.subTest(beats=beats, speed=speed):
+                with wave.open(BytesIO(counted_wav(song, speed, beats=beats))) as stream:
+                    samples = np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
+                step = RATE * tempo(speed) / 1_000_000
+                for i in range(beats):
+                    start = round(i*step)
+                    click = samples[start:start+RATE//20]
+                    self.assertGreater(abs(click).max(), 20000 if i == 0 else 14000)
+                    self.assertLess(abs(click).max(), 22000 if i == 0 else 15000)
+                    self.assertFalse(samples[start+len(click):round((i+1)*step)].any())
+                np.testing.assert_array_equal(samples[round(beats*step):], self.samples(song, speed))
+
     def test_pitch_and_duration_follow_transposition_and_speed(self):
         song = arrange(original([(0, 25, 57)]), semitones=12)
         samples = self.samples(song, speed=50)
