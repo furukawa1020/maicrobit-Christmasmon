@@ -15,7 +15,7 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
-from concert import Performance, bell_replay, drum_replay, ensemble_request
+from concert import Performance, bell_notes_request, bell_replay, drum_replay, ensemble_request
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
 from chatter import call_response, recording, repeat_quip
 from make_voice import engine, synthesize
@@ -455,7 +455,13 @@ class Chat:
                             self.emit("santa", caption)
                         continue
                     performance = None
-                    if ensemble_request(text):
+                    melody = bell_notes_request(text)
+                    if melody is not None:
+                        if not melody:
+                            self.emit("info", "ドからシまでの音名を4つ選んでね。例「ベルでドミソラを演奏して」")
+                            continue
+                        performance = Performance("手作りベル", melody, remember=True)
+                    elif ensemble_request(text):
                         notes, hits = self.bell_notes, self.drum_hits
                         if not notes or not hits:
                             needed = "と".join(name for name, part in (("ベル作曲", notes), ("光のドラム", hits))
@@ -825,6 +831,8 @@ class Chat:
             return
         if not song:
             self.last_spoken = (wav, pcm)
+        if isinstance(song, Performance) and song.remember:
+            self.bell_notes = song.notes
         if isinstance(song, RepeatedQuip):
             self.repeated_clip = song.clip
         self.emit("status", "♪ 歌っているのだ" if song else "おしゃべり中")
