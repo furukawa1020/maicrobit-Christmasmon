@@ -116,6 +116,15 @@ class ConversationSkills(unittest.TestCase):
         self.assertIn("0より大きい", self.ask("0ヘルツと440Hzのうなりは"))
         self.assertIn("0.0001秒", self.ask("10001Hzと1Hzのうなりは"))
 
+    def test_scale_uses_score_names_and_stays_within_supported_octaves(self):
+        self.assertIn("ド4、レ4、ミ4、ファ4、ソ4、ラ4、シ4、ド5", self.ask("ド4からの長音階を教えて"))
+        self.assertIn("ラ3、シ3、ド4、レ4、ミ4、ファ4、ソ4、ラ4", self.ask("ラ三からの自然短音階は？"))
+        self.assertIn("ソ4、ラ4、シ4、ド5、レ5、ミ5、ファ♯5、ソ5", self.ask("Ｇ４のメジャースケールを読んで"))
+        self.assertIn("ラ♯3、ド4", self.ask("シフラット3の長音階は"))
+        self.assertIn("シ8なのだ", self.ask("シ7の長音階"))
+        for question in ("ド8の長音階", "シ♯7の自然短音階", "ド♭0の長音階"):
+            self.assertIn("ド0からシ7", self.ask(question))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))
