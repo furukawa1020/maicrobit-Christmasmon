@@ -34,6 +34,36 @@ class MediaTests(unittest.TestCase):
         with patch("usb_probe.selected_port", return_value="COM8"), redirect_stdout(io.StringIO()):
             return usb_probe.main(list(args))
 
+    @patch("usb_probe.selected_port")
+    @patch("hearing.Hearing")
+    def test_transcribe_is_local_explicit_and_receives_selected_mic_bytes(self, hearing, port):
+        data = np.zeros((16000, 2), np.int16)
+        data[4500:7000, 1] = 600*np.sin(2*np.pi*240*np.arange(2500)/16000)
+        wavfile.write(self.file, 16000, data)
+        wire, warning = usb_media.microphone_input(self.file, .25, .5, "right")
+        self.assertIsInstance(wire, bytes)
+        self.assertEqual((len(wire), warning), (4000, ""))
+        args = ["--check-mic-wav", str(self.file), "--transcribe", "--start", ".25", "--duration", ".5"]
+        recognizer = hearing.return_value
+        recognizer.model_name = "small"
+        recognizer.transcribe.return_value = "サンタもんなのだ"
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(usb_probe.main(args + ["--channel", "left"]), 1)
+            hearing.assert_not_called()
+            self.assertEqual(usb_probe.main(args + ["--channel", "right"]), 0)
+            recognizer.transcribe.assert_called_once_with(wire)
+            self.assertIn("認識結果（small）「サンタもんなのだ」", output.getvalue())
+            recognizer.transcribe.return_value = ""
+            recognizer.last_hint = "声を聞き取れません"
+            self.assertEqual(usb_probe.main(args), 1)
+            self.assertIn(recognizer.last_hint, output.getvalue())
+            hearing.side_effect = RuntimeError("model missing")
+            self.assertEqual(usb_probe.main(args), 1)
+            self.assertIn("model missing", output.getvalue())
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            usb_probe.main(["--transcribe"])
+        port.assert_not_called()
+
     def test_exported_stereo_wav_plays_once(self):
         voice = (np.sin(2 * np.pi * 440 * np.arange(44100) / 44100) * 30000).astype(np.int16)
         wavfile.write(self.file, 44100, np.column_stack((voice, voice)))
