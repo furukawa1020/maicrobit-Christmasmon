@@ -158,6 +158,15 @@ def _prepare(audio):
         return None
     x = _ULAW[np.frombuffer(audio[:80000], dtype=np.uint8)]
     frames = x[:len(x) // 160 * 160].reshape(-1, 160)
+    # Device restarts can leave different constant plateaus in one capture.
+    # Centre each frame only when the silent frames disagree about the bias.
+    # A single median would otherwise count an entire plateau as speech.
+    flat = frames[np.ptp(frames, axis=1) == 0, 0]
+    if len(flat) >= 4 and np.ptp(flat) >= 40:
+        frames -= frames.mean(axis=1, keepdims=True)
+        tail = x[len(frames)*160:]
+        if len(tail):
+            tail -= tail.mean()
     # A bump may pull the global mean far away from the mic's DC offset.
     _remove_hum(x)
     _reduce_rumble(x)
