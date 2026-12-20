@@ -227,6 +227,28 @@ class HostTests(unittest.TestCase):
         c.disconnect()
         self.assertIn("USB", c.listening_report())
 
+    def test_repeated_prompt_still_accepts_an_answer_and_never_counts_as_auto(self):
+        from chatter import FIRST_QUIP, LINES, repeat_quip
+        from santa_chat import RepeatedQuip
+        c = self.chat
+        clip = FIRST_QUIP + tuple(LINES).index("echo")
+        c.update(replace(self.frame, flags=133, clip=clip, level=0))
+        c.update(replace(self.frame, done=self.frame.done+1))
+        c.auto_remaining = 3
+        song, _, _ = self.process("さっきの独り言をもう一度")
+        self.assertEqual(song, RepeatedQuip(clip))
+        c.speak(b"wav", b"pcm", song)
+        c.board.send_voice.assert_called_once()
+        c.update(replace(self.frame, flags=5))
+        c.update(self.frame)
+        self.assertEqual(c.last_auto, clip)
+        self.assertEqual(c.auto_remaining, 3)
+        _, synth, _ = self.process("クリスマス！")
+        self.assertIn("そろった", synth.call_args.args[2])
+        self.do("clear")
+        self.assertIsNone(c.last_quip)
+        self.assertFalse(repeat_quip("独り言を繰り返さないで"))
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
