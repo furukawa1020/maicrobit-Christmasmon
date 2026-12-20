@@ -229,7 +229,8 @@ def _sustained_clipping(audio):
 # Whisper sometimes transcribes background sounds as closed captions.
 # Restrict removal to named sounds so parentheses in real requests survive.
 _SOUND = r"(?:音楽|拍手|笑い声|歓声|雑音|無音|BGM|music|applause|laughter|cheering|noise|silence)"
-_SOUND_CAPTION = re.compile(rf"[（(［【\[]\s*{_SOUND}\s*[）)］】\]]", re.I)
+_SOUND_CAPTION = re.compile(
+    rf"[（(［【\[]\s*{_SOUND}(?:\s*(?:と|[、,，・/&／＆]|and)\s*{_SOUND})*\s*[）)］】\]]", re.I)
 
 
 # A short request is sometimes followed by a stock video outro. Require
