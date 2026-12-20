@@ -5,6 +5,15 @@ import re
 import wave
 
 from play_requests import request_key
+from spoken_input import spoken_numbers
+
+
+def bell_tempo(text):
+    match = re.fullmatch(r"ベルを?(?:テンポ|bpm)([0-9]{1,5})で(?:演奏して|鳴らして|弾いて)(?:ね|ください)?",
+                         spoken_numbers(request_key(text)).lower())
+    if match:
+        tempo = int(match[1])
+        return tempo if 40 <= tempo <= 200 else 0
 
 
 def bell_notes_request(text):
@@ -46,6 +55,7 @@ class Performance:
     canon: bool = False
     hits: tuple[float, ...] = ()
     remember: bool = False
+    bpm: int = 120
 
     def _drums(self, rate):
         import numpy as np
@@ -62,7 +72,7 @@ class Performance:
 
     def _bells(self, rate):
         import numpy as np
-        times = self.hits or tuple(i * .5 for i in range(len(self.notes)))
+        times = self.hits or tuple(i * 60 / self.bpm for i in range(len(self.notes)))
         starts = [round(t * rate) for t in times]
         mix = np.zeros(starts[-1] + rate)
         t = np.arange(rate) / rate
@@ -74,7 +84,8 @@ class Performance:
             mix[at:at+rate] += bell * envelope
         if self.canon:
             # Second player enters two beats after the original line.
-            mix = np.pad(mix, (0, rate)) + .72*np.pad(mix, (rate, 0))
+            delay = round(rate * 120 / self.bpm)
+            mix = np.pad(mix, (0, delay)) + .72*np.pad(mix, (delay, 0))
         return mix
 
     def render(self):

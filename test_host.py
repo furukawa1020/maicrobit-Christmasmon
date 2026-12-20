@@ -337,6 +337,27 @@ class HostTests(unittest.TestCase):
         self.assertIsNone(self.process("ベルでレミソを弾いて")[0])
         self.assertEqual(self.process("ベルを輪唱して")[0].notes, song.notes)
 
+    def test_bell_tempo_changes_onsets_only_for_this_performance(self):
+        from concert import bell_tempo
+        import io
+        import numpy as np
+        from scipy.io import wavfile
+        c = self.chat
+        c.bell_notes = (72, 77, 79, 81)
+        c.drum_hits = (0, .4, .7, 1.25)
+        song = self.process("ベルをテンポ九十で演奏して")[0]
+        rate, audio = wavfile.read(io.BytesIO(song.render()))
+        self.assertEqual(len(audio), 3*rate)
+        for i, key in enumerate(c.bell_notes):
+            start = round(i*rate*60/90)
+            hz = np.argmax(abs(np.fft.rfft(audio[start:start+rate//2]))) * 2
+            self.assertAlmostEqual(hz, 440 * 2**((key-69)/12), delta=2)
+        self.assertEqual(self.process("ベルをもう一度")[0].bpm, 120)
+        self.assertEqual(c.drum_hits, (0, .4, .7, 1.25))
+        for tempo in (39, 40, 200, 201):
+            self.assertEqual(bell_tempo(f"ベルをBPM{tempo}で弾いて"), tempo if 40 <= tempo <= 200 else 0)
+        self.assertIsNone(self.process("ベルをテンポ201で演奏して")[0])
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
