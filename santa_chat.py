@@ -240,6 +240,37 @@ class Chat:
             report += f"質問したら{self.answer_wait}秒待つ設定だよ。"
         return report
 
+    def listening_report(self):
+        f = self.frame
+        if not self.board or not f:
+            return "声を拾うにはmicro:bitのUSB接続が必要です。PCのマイクは使いません。"
+        if not f.mic:
+            return "マイクがOFFです。マイクをONにしてね。"
+        if self.manual_audio is not None:
+            return "録音中です。F8を離すと送信します。" if self.holding else "録音中です。F8で送信します。"
+        if self.waiting_audio is not None or not self.ready.is_set():
+            return "音声認識の準備中です。F8で録った声は準備後に認識します。"
+        if not self.can_hear:
+            return "音声認識を開始できませんでした。F9でもう一度準備できます。"
+        if self.review_pending:
+            return "送信前の確認中です。Enterで送信、Escで聞き取りに戻ります。"
+        if self.busy or self.tune_pending or f.tune or f.flags & 8:
+            return "認識や再生が終わってから話しかけてね。"
+        if self.manual_only:
+            return "手動のみです。F8で録音、Ctrl＋Lで自動の聞き取りに切り替えます。"
+        if f.playing:
+            return "自動再生はF8で止めて話せます。" if f.automatic else "本体の音が止まるまで待ってね。"
+        if isinstance(self.sensor_game, ClapGame):
+            return "手拍子を測っています。Escで終了して質問できます。"
+        if self.phrases.words:
+            return "自動で声を検出中です。話し終わったらひと呼吸おいてね。"
+        if time.monotonic() < max(self.resume_at, self.auto_listen_after):
+            return "直前の音を拾わないよう少し待っています。F8なら今すぐ話せます。"
+        name = "「サンタもん」と呼んでから質問してね。" if self.require_name else "そのまま話しかけてね。"
+        level = ("標準", "小声向け", "騒音向け")[self.phrases.sensitivity]
+        detector = "声の検出モデル" if self.phrases.detector is not None else "音量"
+        return f"{name}{detector}で検出中、感度は{level}です。F6で変更できます。"
+
     def auto_blocker(self, now):
         """Return the current reason the board must wait, without advancing rotation."""
         f = self.frame
@@ -942,6 +973,8 @@ class Chat:
                 self.emit("info", self.last_timing or "返事の処理時間はまだありません。")
             if key == "voice_counts":
                 self.emit("info", self.voice_counts.report())
+            if key == "listening_report":
+                self.emit("info", self.listening_report())
             if key == "game_record":
                 self.emit("info", self.game_report())
             if key == "retry_game":

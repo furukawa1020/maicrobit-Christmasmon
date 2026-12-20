@@ -205,6 +205,28 @@ class HostTests(unittest.TestCase):
             c.update(replace(self.frame, flags=mic, done=self.frame.done + 1))
             self.assertLess(c.auto_at, 102)
 
+    def test_listening_help_does_not_change_capture_or_share_content(self):
+        c = self.chat
+        c.require_name = True
+        c.phrases.sensitivity = 1
+        self.do("listening_report")
+        self.assertIn("小声向け", c.events.queue[-1][1])
+        self.assertIn("サンタもん", c.events.queue[-1][1])
+        self.do("toggle_manual")
+        self.assertIn("Ctrl＋L", c.listening_report())
+        self.do("listen")
+        c.manual_audio.extend(b"private")
+        self.assertIn("録音中", c.listening_report())
+        self.assertNotIn("private", c.listening_report())
+        self.assertTrue(c.manual_audio.endswith(b"private"))
+        self.do("cancel_listen")
+        c.can_hear = False
+        self.assertIn("F9", c.listening_report())
+        c.frame = replace(self.frame, flags=0)
+        self.assertIn("OFF", c.listening_report())
+        c.disconnect()
+        self.assertIn("USB", c.listening_report())
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):
