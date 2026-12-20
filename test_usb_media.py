@@ -64,6 +64,24 @@ class MediaTests(unittest.TestCase):
             usb_probe.main(["--transcribe"])
         port.assert_not_called()
 
+    @patch("hearing.Hearing")
+    def test_expect_accepts_kana_and_width_but_keeps_different_words_and_numbers(self, hearing):
+        data = np.zeros(8000, np.int16)
+        data[3000:5000] = 600*np.sin(2*np.pi*240*np.arange(2000)/8000)
+        wavfile.write(self.file, 8000, data)
+        args = ["--check-mic-wav", str(self.file), "--expect"]
+        self.assertEqual(self.command(*args, "　？！"), 1)
+        hearing.assert_not_called()
+        recognizer = hearing.return_value
+        recognizer.transcribe.return_value = "妖精、サンタモン! ３．５秒。"
+        self.assertEqual(self.command(*args, "妖精 さんたもん、3.5秒"), 0)
+        self.assertEqual(self.command(*args, "陽性 ｻﾝﾀﾓﾝ 3.5秒"), 1)
+        self.assertEqual(self.command(*args, "妖精 さんたもん 35秒"), 1)
+        self.assertEqual(self.command(*args, "妖精 さんたもん -3.5秒"), 1)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            usb_probe.main(["--expect", "サンタもん"])
+        self.device.assert_not_called()
+
     def test_exported_stereo_wav_plays_once(self):
         voice = (np.sin(2 * np.pi * 440 * np.arange(44100) / 44100) * 30000).astype(np.int16)
         wavfile.write(self.file, 44100, np.column_stack((voice, voice)))
