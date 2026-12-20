@@ -14,7 +14,12 @@ def rehearsal_wav(notes, speed=100):
     return render_wav(notes, speed, split=True)
 
 
-def render_wav(notes, speed=100, *, split=False):
+def backing_wav(notes, speed=100):
+    """Mute the lead while keeping the timing and full duration of the song."""
+    return render_wav(notes, speed, backing=True)
+
+
+def render_wav(notes, speed=100, *, split=False, backing=False):
     import numpy as np
 
     samples_per_tick = RATE * tempo(speed) / (PPQ * 1_000_000)
@@ -22,6 +27,8 @@ def render_wav(notes, speed=100, *, split=False):
     channels = 2 if split else 1
     mix = np.zeros((length, channels), dtype=np.float32)
     for n in notes:
+        if backing and n.channel == 0:
+            continue
         start = round(n.start * samples_per_tick)
         end = round(n.end * samples_per_tick)
         count = end-start

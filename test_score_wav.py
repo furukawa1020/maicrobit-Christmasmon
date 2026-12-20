@@ -18,6 +18,19 @@ class WavTests(unittest.TestCase):
             self.assertEqual(stream.getframerate(), RATE)
             return np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
 
+    def test_backing_preserves_the_leading_and_trailing_silence_without_lead(self):
+        from score_wav import backing_wav
+        lead, second, third = original([(0, 50, 60), (10, 10, 64), (30, 10, 67)])
+        voices = [second._replace(channel=1), third._replace(channel=2)]
+        expected = self.samples(voices, speed=50)
+        with wave.open(BytesIO(backing_wav([lead, *voices], speed=50))) as stream:
+            self.assertEqual(stream.getnchannels(), 1)
+            self.assertEqual(stream.getnframes(), RATE*2)
+            actual = np.frombuffer(stream.readframes(RATE*2), dtype="<i2")
+        self.assertTrue(expected.any())
+        np.testing.assert_array_equal(actual[:len(expected)], expected)
+        self.assertFalse(actual[len(expected):].any())
+
     def test_pitch_and_duration_follow_transposition_and_speed(self):
         song = arrange(original([(0, 25, 57)]), semitones=12)
         samples = self.samples(song, speed=50)

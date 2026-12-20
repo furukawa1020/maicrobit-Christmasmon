@@ -245,6 +245,22 @@ class ViewerTests(unittest.TestCase):
         v.preview.invoke()
         self.assertEqual([e.tick for e in v.player.sequence if e.on and e.channel == 0], [2000])
 
+    @patch("melody_view.score_project.write")
+    @patch("melody_view.filedialog.asksaveasfilename", return_value="backing.wav")
+    @patch("melody_view.messagebox.showinfo")
+    def test_backing_export_requires_another_voice(self, info, dialog, write):
+        from score_wav import backing_wav
+        self.finish_song([(0, 25, 62), (25, 25, 60)])
+        v = self.view
+        label = "カラオケWAVを保存（主旋律なし）…"
+        v.files.invoke(label)
+        info.assert_called_once()
+        dialog.assert_not_called()
+        write.assert_not_called()
+        v.arrange.menu.invoke("コード伴奏")
+        v.files.invoke(label)
+        write.assert_called_once_with("backing.wav", backing_wav(v.arrangement()))
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)
