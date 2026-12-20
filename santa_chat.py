@@ -868,6 +868,8 @@ class Chat:
                 finally:
                     self.answers.put((turn, None, None, None))
             Thread(target=play, daemon=True).start()
+        if isinstance(song, Performance):
+            self.emit("performance_wav", wav)
 
     def make_room(self, seconds):
         if self.board and self.board.chatter:
