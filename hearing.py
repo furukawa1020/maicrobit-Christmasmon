@@ -152,6 +152,29 @@ def _reduce_rumble(x):
         x[:] = sosfiltfilt(sos, x, padlen=320)
 
 
+def _reduce_whistle(x):
+    """Remove only a persistent, dominant high tone, not a band of speech."""
+    if len(x) < 4800:
+        return
+    power = np.abs(np.fft.rfft(x)) ** 2
+    index = 1 + power[1:].argmax()
+    if not 1600 <= index * 8000 / len(x) <= 3600 or power[index] < .3 * power[1:].sum():
+        return
+    # For off-bin tones refine frequency from the phase drift between halves.
+    phase = -2j * np.pi * np.arange(len(x)) / len(x)
+    projected = x * np.exp(phase * index)
+    n = len(x) // 2
+    drift = np.angle(projected[-n:].sum() * projected[:n].sum().conjugate())
+    frequency = index + drift * len(x) / (2 * np.pi * (len(x)-n))
+    basis = np.exp(phase * frequency)
+    blocks = (basis * x)[:8*(len(x)//8)].reshape(8, -1).mean(axis=1)
+    tone = blocks.mean()
+    if (abs(tone) < 40 or 2*abs(tone)**2 < .7 * np.var(x)
+            or np.any(np.abs(blocks - tone) > .15*abs(tone))):
+        return
+    x -= 2 * (tone * basis.conjugate()).real
+
+
 def _prepare(audio):
     # One 8 kHz mono utterance, capped at 10 seconds. The caller handles VAD.
     if len(audio) < 1280:
@@ -170,6 +193,7 @@ def _prepare(audio):
     # A bump may pull the global mean far away from the mic's DC offset.
     _remove_hum(x)
     _reduce_rumble(x)
+    _reduce_whistle(x)
     x -= np.median(frames.mean(axis=1))
     # A switch click can dominate a complete 20 ms frame while affecting
     # fewer than 0.6 ms of samples. Cap only those extreme impulses using
