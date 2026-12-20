@@ -78,6 +78,45 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(self.probe("--stream")[0], 1)
         self.assertEqual(board.close.call_count, 4)
 
+    @patch("usb_probe.Board")
+    def test_mic_stream_distinguishes_frozen_samples_from_live_input(self, factory):
+        board = factory.return_value
+        def packet(i, audio, **mode):
+            return SimpleNamespace(seq=i, audio=audio, **dict(
+                dict(mic=True, playing=False, flags=1, tune=None), **mode))
+
+        moving = [bytes([i, 255])*80 for i in range(150)]
+        for signal, mode, hint in [
+                (moving, dict(mic=False), "OFF"),
+                (moving, dict(playing=True), "再生中"),
+                (moving, dict(tune={"phase": 2}), "マイク有効 0"),
+                (moving, dict(flags=9), "マイク有効 0"),
+                ([b"\x7f\xff"*80]*150, {}, "固定値"),
+                ([b"\x81"*160]*150, {}, "固定値"),
+                ([moving[0]]*150, {}, "同じ波形"),
+                ([moving[0]]*149 + [moving[1]], {}, "少なすぎ")]:
+            board.read.side_effect = [packet(i, x, **mode) for i, x in enumerate(signal)]
+            code, text = self.probe("--mic-stream")
+            self.assertEqual(code, 1)
+            self.assertIn(hint, text)
+        board.read.side_effect = [None] + [packet(i, x, playing=i < 50) for i, x in enumerate(moving)]
+        code, text = self.probe("--mic-stream")
+        self.assertEqual(code, 0)
+        self.assertIn("マイク有効 100", text)
+        self.assertIn("波形の変化 98 回", text)
+        self.assertEqual(board.close.call_count, 9)
+        self.serial.assert_not_called()
+
+    @patch("usb_probe.time.monotonic", side_effect=[0, 1, 6])
+    @patch("usb_probe.Board")
+    def test_mic_stream_does_not_call_timeout_silence(self, factory, clock):
+        factory.return_value.read.return_value = None
+        code, text = self.probe("--mic-stream")
+        self.assertEqual(code, 1)
+        self.assertIn("時間切れ", text)
+        self.assertNotIn("固定値", text)
+        factory.return_value.close.assert_called_once()
+
     def test_features_use_only_a_report_request(self):
         self.stream.read_until.return_value = b"SANTAMON4 auto_mute=1 tune=1 id=51\r\n"
         code, text = self.probe()
