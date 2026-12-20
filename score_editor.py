@@ -172,6 +172,13 @@ def passing_tones(notes, first, last):
         return notes[:first] + tuple(filled) + notes[last+1:], (first, first+len(filled)-1)
 
 
+def rotate_pitches(notes, first, last):
+    part = notes[first:last+1]
+    rotated = tuple((a, d, other[2]) for (a, d, _), other in zip(part, part[1:]+part[:1]))
+    if rotated != part:
+        return notes[:first] + rotated + notes[last+1:], (first, last)
+
+
 def invert(notes, first, last):
     axis = notes[first][2]
     selected = notes[first:last+1]
@@ -389,6 +396,7 @@ class EditMenu(tk.Menubutton):
             ("半速（区間を長く）", "", half_speed),
             ("音の長さを均等にする", "", even_spacing),
             ("60ms以内で切れた同音をつなぐ", "", connect_repeats),
+            ("先頭の高さを末尾に送る", "", rotate_pitches),
         )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
         for menu, actions in self.groups:
