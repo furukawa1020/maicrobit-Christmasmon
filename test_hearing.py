@@ -18,6 +18,18 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_multiple_sound_labels_inside_the_same_caption(self):
+        result = Mock(no_speech_prob=.01, avg_logprob=-.2, compression_ratio=1.1)
+        for sounds in ("【音楽と拍手】", "[BGM / applause]", "(noise and MUSIC)",
+                       "（雑音、歓声・笑い声）"):
+            result.text = sounds
+            self.assertEqual(_clean(result), "")
+            result.text = sounds + " サンタもん、何度？ " + sounds
+            self.assertEqual(_clean(result), "サンタもん、何度？")
+        for words in ("好きなもの（音楽と絵）", "（拍手と音楽が好き）", "音楽と拍手はどう？"):
+            result.text = words
+            self.assertEqual(_clean(result), words)
+
     def test_fairy_homophone_is_limited_to_the_onboard_intro(self):
         result = Mock(no_speech_prob=.01, avg_logprob=-.3, compression_ratio=1.0)
         for raw in ("メリークリスマス!僕は陽性、サンタモンなのだ!",
