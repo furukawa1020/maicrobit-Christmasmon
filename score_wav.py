@@ -19,7 +19,26 @@ def backing_wav(notes, speed=100):
     return render_wav(notes, speed, backing=True)
 
 
-def render_wav(notes, speed=100, *, split=False, backing=False):
+def counted_wav(notes, speed=100, *, beats=4):
+    """Add a one-bar count-in without normalizing or resampling the song again."""
+    return render_wav(notes, speed, count_in=beats)
+
+
+def count_in_samples(beats, speed):
+    import numpy as np
+
+    beat_samples = RATE * tempo(speed) / 1_000_000
+    lead = np.zeros(round(beats * beat_samples), dtype="<i2")
+    t = np.arange(RATE // 20) / RATE
+    envelope = np.hanning(len(t))
+    for beat in range(beats):
+        start = round(beat * beat_samples)
+        hz, gain = (1320, 21000) if beat == 0 else (880, 14500)
+        lead[start:start+len(t)] = np.rint(gain * envelope * np.sin(2 * np.pi * hz * t))
+    return lead
+
+
+def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0):
     import numpy as np
 
     samples_per_tick = RATE * tempo(speed) / (PPQ * 1_000_000)
@@ -57,6 +76,9 @@ def render_wav(notes, speed=100, *, split=False, backing=False):
     if peak:
         mix *= 30000 / peak
     pcm = np.rint(mix).astype("<i2")
+    if count_in:
+        lead = count_in_samples(count_in, speed)
+        pcm = np.concatenate((np.repeat(lead[:, None], channels, axis=1), pcm))
     buffer = BytesIO()
     with wave.open(buffer, "wb") as output:
         output.setnchannels(channels)
