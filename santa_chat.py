@@ -26,6 +26,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from host_games import Slalom, slalom_request
 from host_games import LightDrums, light_drums_request
 from host_games import BellComposer, composer_request
 from host_games import Wreath, wreath_request
@@ -47,6 +48,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    "slalom": (Slalom, slalom_request),
     "light_drums": (LightDrums, light_drums_request),
     "composer": (BellComposer, composer_request),
     "wreath": (Wreath, wreath_request),

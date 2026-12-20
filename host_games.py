@@ -120,6 +120,65 @@ class LightDrums:
     def offsets(self):
         return tuple(t-self.hits[0] for t in self.hits)
 
+def slalom_request(text):
+    return bool(re.fullmatch(r"(?:雪上)?スラロームゲーム(?:を?(?:始めて|やろう|開始))?", request_key(text)))
+
+
+class Slalom:
+    title = "スラロームゲーム"
+    intro = "左右に傾けて、旗の間で水平に！"
+    success = "4つの旗をクリア！"
+    gates = (-.6, .4, -.4, .6)
+
+    def __init__(self, now):
+        self.deadline = now + 35
+        self.hint = self.intro
+        self.position = self.speed = 0.
+        self.last = self.inside = None
+        self.passed = 0
+
+    def sample(self, now, f):
+        if self.passed == len(self.gates):
+            return True
+        if self.last is not None and now <= self.last:
+            return False
+        dt = 0 if self.last is None else now - self.last
+        self.last = now
+        if dt > .35 or not 800 <= hypot(f.x, f.y, f.z) <= 1200:
+            self.speed = 0.
+            self.inside = self.last = None
+            self.hint = "水平に戻してもう一度"
+            return False
+
+        # Small steps keep drag stable even at low frame rates.
+        target = max(-1., min(1., f.x / 600)) if abs(f.x) > 80 else 0.
+        while dt > 0:
+            step = min(dt, .04)
+            self.speed += (target - self.speed) * 6 * step
+            self.position = min(1., max(-1., self.position + self.speed * step))
+            dt -= step
+
+        goal = self.gates[self.passed]
+        if abs(goal - self.position) > .15 or abs(self.speed) > .25:
+            self.inside = None
+        elif self.inside is None:
+            self.inside = now
+        elif now - self.inside >= .3:
+            self.passed += 1
+            self.inside = None
+            if self.passed == len(self.gates):
+                self.hint = self.success
+                return True
+            goal = self.gates[self.passed]
+
+        track = ["・"] * 21
+        center = round(10 + goal * 10)
+        track[center-2], track[center+2] = "【", "】"
+        track[round(10 + self.position * 10)] = "●"
+        action = "水平に！" if abs(self.position - goal) <= .15 else "← 左へ" if goal < self.position else "右へ →"
+        self.hint = f"{self.passed+1}/4　{action}\n{''.join(track)}"
+        return False
+
 class Wreath:
     title = "リースゲーム"
     intro = "本体を傾け、低い側がぐるっと一周するように動かそう！"
