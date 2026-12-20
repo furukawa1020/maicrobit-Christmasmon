@@ -1,6 +1,7 @@
 """Tk frontend for the two queues shared with the local conversation worker."""
 
 from collections import deque
+from pathlib import Path
 from queue import Empty
 import tkinter as tk
 from tkinter import filedialog, font
@@ -142,6 +143,7 @@ class _Panel:
         root.bind("<Control-b>", lambda _: self.commands.put(("rehearsal", None)))
         root.bind("<Control-j>", lambda _: self.commands.put(("toggle_name", None)))
         self.last_transcript = ""
+        self.last_performance = None
         root.bind("<Control-r>", self.edit_transcript)
         self.button(line, "遊び方  F1", self.guide.show).pack(side="left")
         self.button(line, "会話をクリア", self.clear, WHITE, DIM).pack(side="right")
@@ -195,6 +197,8 @@ class _Panel:
         root.bind("<Control-h>", self.listening_help)
         root.bind("<Control-o>", self.open_recording)
         self.entry.bind("<Control-o>", self.open_recording)
+        root.bind("<Control-s>", self.save_performance)
+        self.entry.bind("<Control-s>", self.save_performance)
         self.entry.bind("<Control-Up>", lambda _: self.recall(-1))
         self.entry.bind("<Control-Down>", lambda _: self.recall(1))
         self.last_key = 0
@@ -317,6 +321,31 @@ class _Panel:
             self.commands.put(("voice_file", path))
         return "break"
 
+    def save_performance(self, event=None):
+        wav = self.last_performance
+        if not wav:
+            self.entry_label.configure(text="ベルや光のドラムを演奏してから保存してね。")
+            return "break"
+        path = filedialog.asksaveasfilename(parent=self.root, title="作った演奏を新しいWAVに保存",
+                                           defaultextension=".wav", filetypes=[("WAV", "*.wav")],
+                                           confirmoverwrite=False)
+        if not path or self.last_performance is not wav:
+            return "break"
+        target = Path(path)
+        if target.suffix.lower() != ".wav":
+            self.entry_label.configure(text="拡張子は .wav にしてね。")
+            return "break"
+        try:
+            with target.open("xb") as stream:
+                stream.write(wav)
+        except FileExistsError:
+            self.entry_label.configure(text="同じ名前のファイルがあります。別の名前で保存してね。")
+        except OSError:
+            self.entry_label.configure(text="保存できませんでした。空き容量や保存先を確認してね。")
+        else:
+            self.message("info", "演奏をWAVに保存したのだ！")
+        return "break"
+
     def listening_help(self, event=None):
         # Stop Tk's Control-H (backspace) binding from changing a draft.
         self.commands.put(("listening_report", None))
@@ -370,6 +399,7 @@ class _Panel:
         self.captions.timer("")
         self.captions.show_timer = False
         self.last_transcript = ""
+        self.last_performance = None
         self.guide.clear_plan()
         self.captions.game("")
         self.captions.update("")
@@ -524,6 +554,9 @@ class _Panel:
                                       fg=WHITE if self.capturing else PINE, bg=RED if self.capturing else GOLD)
             elif key == "cleared":
                 self.clear_requests = max(0, self.clear_requests - 1)
+            elif key == "performance_wav":
+                if not self.clear_requests:
+                    self.last_performance = value
             elif key == "transcript":
                 if not self.clear_requests:
                     self.last_transcript = value

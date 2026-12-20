@@ -358,6 +358,19 @@ class HostTests(unittest.TestCase):
             self.assertEqual(bell_tempo(f"ベルをBPM{tempo}で弾いて"), tempo if 40 <= tempo <= 200 else 0)
         self.assertIsNone(self.process("ベルをテンポ201で演奏して")[0])
 
+    def test_only_generated_performances_reach_export(self):
+        from concert import Performance
+        c = self.chat
+        c.speaker = "board"
+        song = Performance("演奏", (72, 76, 79, 81))
+        wav = song.render()
+        c.speak(b"conversation", b"pcm")
+        c.resume()
+        c.speak(b"carol", b"pcm", Mock(title="クリスマス", command=b"S"))
+        c.resume()
+        c.speak(wav, b"pcm", song)
+        self.assertEqual([value for key, value in c.events.queue if key == "performance_wav"], [wav])
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):

@@ -44,6 +44,32 @@ class ShowcaseTests(unittest.TestCase):
         self.assertFalse(view.show_timer)
         self.assertEqual(view.body["text"], "")
 
+    def test_export_performance_never_overwrites_or_survives_clear(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        p = self.p
+        self.assertTrue(p.entry.bind("<Control-s>"))
+        with TemporaryDirectory() as folder, patch("panel.filedialog.asksaveasfilename") as choose:
+            target = Path(folder) / "bell.wav"
+            p.save_performance()
+            choose.assert_not_called()
+            p.events.put(("performance_wav", b"music"))
+            p.poll()
+            choose.return_value = ""
+            self.assertEqual(p.save_performance(), "break")
+            self.assertEqual(list(target.parent.iterdir()), [])
+            choose.return_value = str(target)
+            p.save_performance()
+            p.events.put(("performance_wav", b"later"))
+            p.poll()
+            p.save_performance()
+            self.assertEqual(target.read_bytes(), b"music")
+            p.clear()
+            p.events.put(("performance_wav", b"old"))
+            p.poll()
+            p.save_performance()
+            self.assertEqual(choose.call_count, 3)
+
     def test_import_button_does_not_discard_draft_or_send_text(self):
         p = self.p
         self.assertTrue(p.entry.bind("<Control-o>"))
