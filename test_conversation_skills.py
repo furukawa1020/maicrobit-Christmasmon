@@ -107,6 +107,15 @@ class ConversationSkills(unittest.TestCase):
         self.assertIn("同じ単位", self.ask("チョコ20個を一人3枚ずつ何人に配れる？"))
         self.assertIn("1以上", self.ask("飴3個を一人0個ずつ何人に配れる？"))
 
+    def test_beat_rate_and_period(self):
+        query = "440ヘルツと442ヘルツのうなりは？"
+        self.assertIn("毎秒2回、周期は0.5秒", self.ask(query))
+        self.assertIn("周期は約0.333秒", self.ask("443Hzと440Hzのうなりの周期は何秒？"))
+        self.assertIn("毎秒0.5回、周期は2秒", self.ask("四百四十点五ヘルツと四百四十ヘルツのうなりを教えて"))
+        self.assertIn("うなりはない", self.ask("440.1Hzと440.100Hzのうなりは"))
+        self.assertIn("0より大きい", self.ask("0ヘルツと440Hzのうなりは"))
+        self.assertIn("0.0001秒", self.ask("10001Hzと1Hzのうなりは"))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))

@@ -72,10 +72,31 @@ def _triad(key):
     return "その組み合わせは長三和音にも短三和音にもならないのだ。"
 
 
+def _beat_frequency(key):
+    frequency = r"([0-9]{1,6}(?:\.[0-9]{1,3})?)(?:Hz|ヘルツ)"
+    pair = re.fullmatch(
+        rf"{frequency}と{frequency}(?:の|を重ねた時の)(?:うなり|唸り)(?:の周期)?"
+        r"(?:は|は何秒|を教えて|は毎秒何回|は何ヘルツ)?(?:ですか|かな)?", key, re.I)
+    if not pair:
+        return None
+    a, b = map(Fraction, pair.groups())
+    if not a or not b:
+        return "二つとも0より大きい周波数で教えてね！"
+    difference = abs(a-b)
+    if not difference:
+        return "同じ周波数なので、うなりはないのだ。"
+    rate = f"{float(difference):.3f}".rstrip("0").rstrip(".")
+    period = 1 / difference
+    digits = 6 if period < Fraction(1, 100) else 3
+    seconds = f"{float(period):.{digits}f}".rstrip("0").rstrip(".")
+    approx = "約" if (period * 10**digits).denominator != 1 else ""
+    return f"うなりは毎秒{rate}回、周期は{approx}{seconds}秒なのだ！"
+
+
 def pitch_reply(key):
     """The board uses A4 = 440 Hz. Show the nearest note and signed detuning."""
     normalized = spoken_numbers(key)
-    identified = _note_number(normalized) or _triad(normalized)
+    identified = _note_number(normalized) or _triad(normalized) or _beat_frequency(normalized)
     if identified:
         return identified
     tuning = re.fullmatch(
