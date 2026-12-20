@@ -276,6 +276,21 @@ class Share(NamedTuple):
 
 
 def enough_presents(key):
+    portions = re.fullmatch(
+        rf"(?:{_PRESENT}[はが]?)?({_NUMBER})(個|枚|本|袋|箱|つ)(?:の{_PRESENT})?(?:で|を|なら)?"
+        rf"(?:1人|一人|ひとり)(?:に|あたり)?({_NUMBER})(個|枚|本|袋|箱|つ)ずつ"
+        r"(?:配ると|なら|で)?(?:何人に配れる|何人分|何人まで配れる)(?:の|かな|ですか)?", key)
+    if portions:
+        stock, unit, amount, portion_unit = portions.groups()
+        unit = "個" if unit == "つ" else unit
+        if unit != ("個" if portion_unit == "つ" else portion_unit):
+            return "手持ちと一人分は同じ単位で教えてね！"
+        size = _count(amount)
+        if not size:
+            return "一人分は1以上で教えてね！"
+        people, extra = divmod(_count(stock), size)
+        result = f"{extra}{unit}余るのだ。" if extra else "ぴったりなのだ！"
+        return f"一人{size}{unit}ずつなら{people}人分だよ。{result}"
     packs = re.fullmatch(
         rf"(?:{_PRESENT}は?)?(?:1|一)袋(?:に)?({_NUMBER})(個|枚|本)(?:入り)?(?:で|なら)?"
         rf"({_NUMBER})人に(?:一人|1人|ひとり)?({_NUMBER})(個|枚|本)ずつ"
