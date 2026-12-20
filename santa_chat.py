@@ -15,7 +15,7 @@ import winsound
 from board import Board, convert_voice
 from brain import Brain
 from carols import Repertoire
-from concert import Performance, bell_notes_request, bell_replay, drum_replay, ensemble_request
+from concert import Performance, bell_notes_request, bell_replay, bell_tempo, drum_replay, ensemble_request
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
 from chatter import call_response, recording, repeat_quip
 from make_voice import engine, synthesize
@@ -456,6 +456,7 @@ class Chat:
                         continue
                     performance = None
                     melody = bell_notes_request(text)
+                    tempo = bell_tempo(text)
                     if melody is not None:
                         if not melody:
                             self.emit("info", "ドからシまでの音名を4つ選んでね。例「ベルでドミソラを演奏して」")
@@ -475,12 +476,16 @@ class Chat:
                             self.emit("info", "まず「光のドラム」で4回リズムを刻んでね。")
                             continue
                         performance = Performance("光のドラム", (), hits=hits)
-                    elif (canon := bell_replay(text)) is not None:
+                    elif (canon := bell_replay(text)) is not None or tempo is not None:
+                        if tempo == 0:
+                            self.emit("info", "ベルはテンポ40〜200で指定してね。")
+                            continue
                         notes = self.bell_notes
                         if not notes:
                             self.emit("info", "まず「ベル作曲」で4音選んでね。")
                             continue
-                        performance = Performance("ベルの輪唱" if canon else "手作りベル", notes, canon)
+                        title = f"ベル　{tempo} BPM" if tempo else "ベルの輪唱" if canon else "手作りベル"
+                        performance = Performance(title, notes, bool(canon), bpm=tempo or 120)
                     if performance is not None:
                         sound = performance.render()
                         pcm = convert_voice(sound)
