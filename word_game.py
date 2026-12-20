@@ -56,11 +56,13 @@ class WordChain:
         self.used = set()
         self.expected = ""
         self.rounds = []
+        self.three_only = False
 
     def _finish(self):
         self.used.clear()
         self.rounds.clear()
         self.expected = ""
+        self.three_only = False
 
     def reply(self, key):
         word = key.translate(_KANA)
@@ -72,14 +74,18 @@ class WordChain:
             letter = _next_letter(first)
             if letter == "ん":
                 return "最後に「ん」がつかない言葉から始めよう！"
-            self.rounds.clear()
+            self._finish()
             self.used = {first}
             self.expected = letter
             return f"しりとり！最初は「{first}」、次は「{letter}」からだよ！"
-        if re.fullmatch(r"しりとり(?:を?(?:しよう|やろう|始めて|はじめて|開始))?", word):
-            self.rounds.clear()
+        start = re.fullmatch(r"((?:三|3|さん)文字(?:の)?)?しりとり(?:を?(?:しよう|やろう|始めて|はじめて|開始))?", word)
+        if start:
+            self._finish()
             self.used = {"さんた"}
             self.expected = "た"
+            self.three_only = bool(start[1])
+            if self.three_only:
+                return "三文字しりとり！「サンタ」の「た」から、かな3文字でどうぞ！"
             return "しりとり！ぼくは「サンタ」、次は「た」からだよ！"
         if not self.expected:
             return None
@@ -99,6 +105,8 @@ class WordChain:
             example = self._pick()
             return f"たとえば「{example}」はどう？" if example else f"「{self.expected}」からだよ！"
         word = _READINGS.get(word, word)
+        if self.three_only and re.fullmatch(r"[ぁ-ゔー]+", word) and len(word) != 3:
+            return f"「{self.expected}」からかな3文字だよ！小さい文字も伸ばす音も1文字なのだ。"
         if re.fullmatch(r"[ぁ-ゔー]", word):
             return f"「{self.expected}」から始まる2文字以上の言葉をもう一度お願いね！"
         if not re.fullmatch(r"[ぁ-ゔ][ぁ-ゔー]{1,15}", word):
@@ -122,4 +130,5 @@ class WordChain:
         return f"ぼくは「{answer}」！次は「{self.expected}」からなのだ！"
 
     def _pick(self):
-        return next((w for w in _WORDS if w.startswith(self.expected) and w not in self.used), None)
+        return next((w for w in _WORDS if w.startswith(self.expected) and w not in self.used
+                     and (not self.three_only or len(w) == 3)), None)
