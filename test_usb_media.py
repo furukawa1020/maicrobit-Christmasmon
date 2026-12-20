@@ -248,6 +248,20 @@ class MediaTests(unittest.TestCase):
         selected.assert_not_called()
         self.device.assert_not_called()
 
+    def test_check_wav_warns_at_the_selected_boundaries_only(self):
+        data = np.zeros((16000, 2), np.int16)
+        data[4000:8000, 0] = 12000*np.cos(2*np.pi*220*np.arange(4000)/8000)
+        data[:, 1] = np.roll(data[:, 0], 800)
+        wavfile.write(self.file, 8000, data)
+        original = self.file.read_bytes()
+        for start, duration, expected in [(0, 1, "終端"), (.5, 1, "始端"), (.5, .5, "始端と終端")]:
+            detail = usb_media.check_wav(self.file, start=start, duration=duration, channel="left")
+            self.assertIn(expected + "に大きな段差", detail)
+        self.assertNotIn("段差", usb_media.check_wav(self.file, start=.5, duration=1, channel="right"))
+        self.assertNotIn("段差", usb_media.check_wav(self.file))
+        self.assertEqual(original, self.file.read_bytes())
+        self.device.assert_not_called()
+
     def test_midi_uses_original_pitch_and_rests_from_a_replay(self):
         from score import midi_file, original
         target = self.file.with_suffix(".mid")

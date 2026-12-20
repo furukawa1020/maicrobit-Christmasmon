@@ -168,6 +168,13 @@ def _convert_wav(path, start, duration, channel):
     if np.ptp(mono) == 0:
         raise ValueError("モノラルにすると無音または一定値です。" +
                          (warning or "別の区間かチャンネルを選んでください。"))
+    # Compare the selected channel's original boundaries to silence. A
+    # later resample/volume ramp can hide a cut in the middle of a word.
+    edges = [side for side, value in (("始端", mono[0]), ("終端", mono[-1]))
+             if abs(float(value)) >= 8192]
+    if edges:
+        warning += ("選択区間の" + "と".join(edges) +
+                    "に大きな段差があります。--start や --duration で静かな位置に調整できます。")
     divisor = gcd(rate, 24000)
     converted = resample_poly(mono, 24000 // divisor, rate // divisor)
     if not np.any(np.abs(converted) >= 1):
