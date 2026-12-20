@@ -1,6 +1,7 @@
 """クリスマスの短いやりとり。状態は会話ごとにメモリだけで保持する。"""
 
 from datetime import datetime
+import random
 import re
 from typing import NamedTuple
 
@@ -12,6 +13,36 @@ _ADD = r"(?:追加して|入れて|書いて)"
 _REMOVE = r"(?:消して|外して|削除して)"
 _SLOT = r"([0-9]{1,2}|[一二三四五六七八九])番(?:目)?"
 _WISH_NAME = re.compile(r"[ぁ-んァ-ヶー一-龥々A-Za-z0-9・]{1,8}")
+
+
+class GiftBox:
+    """Use the board's own shake counter to unlock a surprise."""
+
+    def __init__(self):
+        self.start = None
+
+    def reply(self, key, context):
+        if key in ("プレゼントの箱を開けたい", "プレゼントの箱をあけたい", "プレゼントの箱ゲーム"):
+            self.start = shake_count(context)
+            if self.start is None:
+                return "本体をつないでから「プレゼントの箱を開けたい」と言ってね！"
+            self.target = random.randint(1, 3)
+            return f"本体をちょうど{self.target}回振って、「箱を開けて」と言ってね！"
+        if key in ("箱を開けて", "箱をあけて", "プレゼントの箱を開けて"):
+            if self.start is None:
+                return "先に「プレゼントの箱を開けたい」と言ってね！"
+            current = shake_count(context)
+            if current is None or current < self.start:
+                self.start = None
+                return "回数がわからなくなったのだ。最初から挑戦してね！"
+            left = self.target - (current - self.start)
+            if left > 0:
+                return f"あと{left}回振って「箱を開けて」と言ってね！"
+            self.start = None
+            if left < 0:
+                return f"{-left}回多かったのだ！また箱に挑戦してね。"
+            gift = random.choice(("そりの形のクッキー", "星のかけら", "光るトナカイの角"))
+            return f"ぴったり！箱の中身は{gift}なのだ！"
 
 
 class WishList:

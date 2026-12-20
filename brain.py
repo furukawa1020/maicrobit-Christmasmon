@@ -12,7 +12,7 @@ from time import monotonic
 from music_answers import duration_turn, pitch_reply
 from spoken_input import tidy_call
 from word_game import WordChain
-from santa_skills import (ChristmasStory, enough_presents, minutes_until, nickname_reply, quip_reply,
+from santa_skills import (ChristmasStory, GiftBox, enough_presents, minutes_until, nickname_reply, quip_reply,
                           sharing, time_after, WishList)
 from sensor_talk import (ShadeRange, ShadowWord, capabilities_reply, change_reply, light_percent_reply, pair_reply,
                          compare_average, range_reply, sample_reply, sensor_numbers, target_reply, threshold_reply)
@@ -383,6 +383,7 @@ class Brain:
         self._samples = {}
         self._nickname = None
         self._wishes = WishList()
+        self._gift_box = GiftBox()
         self._story = ChristmasStory()
         self._word_chain = WordChain()
         self.last_error = ""
@@ -561,6 +562,7 @@ class Brain:
                   or self._shade.reply(key, context)
                   or self._story.reply(key, context)
                   or quip_reply(key, context)
+                  or self._gift_box.reply(key, context)
                   or self._wishes.reply(key)
                   or pitch_reply(key)
                   or duration

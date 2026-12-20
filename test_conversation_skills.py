@@ -39,6 +39,26 @@ class ConversationSkills(unittest.TestCase):
             self.ask("温度をメモして", f"チップ温度は{n}度。")
         self.assertIn("約0.5度上", self.ask("温度はメモの平均との差は？", "チップ温度は0度。"))
 
+    @patch("santa_skills.random.randint", return_value=2)
+    def test_gift_box_shakes_are_relative_and_single_use(self, target):
+        start = "プレゼントの箱を開けたい"
+        check = "箱を開けて"
+        count = "振られた回数は8回。"
+        self.assertIn("つないで", self.ask(start))
+        self.assertIn("2回", self.ask(start, count))
+        self.assertIn("あと1回", self.ask(check, "振られた回数は9回。"))
+        self.assertIn("箱の中身", self.ask(check, "振られた回数は10回。"))
+        self.assertIn("先に", self.ask(check, "振られた回数は10回。"))
+        for context, result in [("振られた回数は11回。", "1回多かった"),
+                                ("振られた回数は0回。", "最初から"), ("未接続", "最初から")]:
+            self.ask(start, count)
+            self.assertIn(result, self.ask(check, context))
+            self.assertIn("先に", self.ask(check, count))
+        self.ask(start, count)
+        self.bot.clear()
+        self.assertIn("先に", self.ask(check, count))
+        target.assert_called_with(1, 3)
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))
