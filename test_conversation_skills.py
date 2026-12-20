@@ -59,6 +59,21 @@ class ConversationSkills(unittest.TestCase):
         self.assertIn("先に", self.ask(check, count))
         target.assert_called_with(1, 3)
 
+    def test_three_character_chain_restricts_both_sides_and_hints(self):
+        self.assertIn("3文字", self.ask("三文字しりとりを始めて"))
+        self.assertIn("3文字", self.ask("竹"))
+        self.assertIn("ごりら", self.ask("卵"))
+        self.assertIn("らっぱ", self.ask("ヒント"))
+        self.ask("しりとりを一手戻して")
+        self.assertIn("3文字", self.ask("タコ"))
+        self.assertIn("ごりら", self.ask("たまご"))
+        self.assertIn("ぱんだ", self.ask("らっぱ"))
+        self.ask("しりとり")
+        self.assertIn("けいと", self.ask("竹"))
+        self.ask("3文字のしりとり")
+        self.ask("しりとりをりんごから始めて")
+        self.assertNotIn("3文字", self.ask("ごま"))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))
