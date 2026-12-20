@@ -74,6 +74,30 @@ class ConversationSkills(unittest.TestCase):
         self.ask("しりとりをりんごから始めて")
         self.assertNotIn("3文字", self.ask("ごま"))
 
+    def test_shake_to_select_a_wish_cancels_on_edit_or_missing_counter(self):
+        prepare, choose = "プレゼントを振って選ぶ", "プレゼントを決めて"
+        start = "振られた回数は10回。"
+        self.assertIn("二つ以上", self.ask(prepare, start))
+        for item in ("絵本", "そり", "鈴"):
+            self.ask(f"欲しいものリストに{item}を追加して")
+        self.assertIn("本体", self.ask(prepare))
+        self.ask(prepare, start)
+        self.assertIn("まだ", self.ask(choose, start))
+        self.ask("欲しいものリストは？")
+        self.assertIn("2番のそり", self.ask(choose, "振られた回数は15回。"))
+        self.assertIn("先に", self.ask(choose, start))
+        self.ask(prepare, start)
+        self.ask("欲しいものリストの変更を取り消して")
+        self.assertIn("先に", self.ask(choose, start))
+        self.assertEqual(self.bot._wishes.items, ["絵本", "そり"])
+        for lost in ("未接続", "振られた回数は9回。"):
+            self.ask(prepare, start)
+            self.assertIn("選び直して", self.ask(choose, lost))
+            self.assertIn("先に", self.ask(choose, start))
+        self.ask(prepare, start)
+        self.ask("欲しいものリストを消して")
+        self.assertIn("先に", self.ask(choose, start))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))

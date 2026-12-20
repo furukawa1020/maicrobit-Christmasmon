@@ -563,7 +563,7 @@ class Brain:
                   or self._story.reply(key, context)
                   or quip_reply(key, context)
                   or self._gift_box.reply(key, context)
-                  or self._wishes.reply(key)
+                  or self._wishes.reply(key, context)
                   or pitch_reply(key)
                   or duration
                   or time_after(key)
