@@ -3,7 +3,7 @@
 from collections import deque
 from queue import Empty
 import tkinter as tk
-from tkinter import font
+from tkinter import filedialog, font
 from time import monotonic
 
 from melody_view import MelodyView
@@ -193,6 +193,8 @@ class _Panel:
         self.entry.bind("<Control-k>", self.captions.toggle_timer)
         self.entry.bind("<Control-h>", self.listening_help)
         root.bind("<Control-h>", self.listening_help)
+        root.bind("<Control-o>", self.open_recording)
+        self.entry.bind("<Control-o>", self.open_recording)
         self.entry.bind("<Control-Up>", lambda _: self.recall(-1))
         self.entry.bind("<Control-Down>", lambda _: self.recall(1))
         self.last_key = 0
@@ -304,6 +306,16 @@ class _Panel:
             self.entry_label.configure(text=f"{TEXT_LIMIT}文字以内にしてね（現在{size}文字）", fg=RED)
         else:
             self.entry_label.configure(text=ENTRY_HINT, fg=DIM)
+
+    def open_recording(self, event=None):
+        if self.draft.get():
+            self.entry_label.configure(text="下書きを送るか消してからCtrl＋Oで開いてね。")
+            return "break"
+        path = filedialog.askopenfilename(parent=self.root, title="10秒以内の声を下書きにする",
+                                          filetypes=[("音声ファイル", "*.wav")])
+        if path:
+            self.commands.put(("voice_file", path))
+        return "break"
 
     def listening_help(self, event=None):
         # Stop Tk's Control-H (backspace) binding from changing a draft.
