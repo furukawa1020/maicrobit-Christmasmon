@@ -159,6 +159,19 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_dotted_pairs(self):
+        notes = [(0, 3, 55), (4, 4, 60), (10, 4, 62), (15, 1, 64), (16, 1, 65), (17, 3, 67)]
+        self.finish_song(notes)
+        v = self.view
+        v.select(1)
+        v.select(5, True)
+        label = "二音ごとに付点リズムを付ける"
+        v.edit_menu.phrase.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], (4, 6, 60), (12, 2, 62), *notes[3:]))
+        self.assertEqual(v.edit_menu.phrase.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)
