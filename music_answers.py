@@ -93,10 +93,26 @@ def _beat_frequency(key):
     return f"うなりは毎秒{rate}回、周期は{approx}{seconds}秒なのだ！"
 
 
+def _scale(key):
+    match = re.fullmatch(
+        rf"{_NOTE}(?:からの?|の)(長音階|自然短音階|メジャースケール|ナチュラルマイナースケール)"
+        r"(?:は|を?(?:教えて|読んで|聞かせて)|は何)?(?:ください|ですか|かな)?", key, re.I)
+    if not match:
+        return None
+    root = _midi(*match.group(1, 2, 3))
+    if not 12 <= root <= 119 - 12:
+        return "1オクターブ上まで入るよう、ド0からシ7の音で始めてね！"
+    major = match[4] in ("長音階", "メジャースケール")
+    steps = (0, 2, 4, 5, 7, 9, 11, 12) if major else (0, 2, 3, 5, 7, 8, 10, 12)
+    names = "、".join(_name(root + step) for step in steps)
+    return f"譜面の音名なら、{names}なのだ！"
+
+
 def pitch_reply(key):
     """The board uses A4 = 440 Hz. Show the nearest note and signed detuning."""
     normalized = spoken_numbers(key)
-    identified = _note_number(normalized) or _triad(normalized) or _beat_frequency(normalized)
+    identified = (_note_number(normalized) or _triad(normalized)
+                  or _beat_frequency(normalized) or _scale(normalized))
     if identified:
         return identified
     tuning = re.fullmatch(
