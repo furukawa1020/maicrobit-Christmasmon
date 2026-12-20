@@ -49,6 +49,46 @@ def latency(stream):
     return True, summary
 
 
+def microphone_stream(port):
+    """Check for moving samples even when packet sequence numbers progress."""
+    print("本体に向かって約3秒話してください。音声は保存しません。", flush=True)
+    received = usable = varying = changes = 0
+    last_signal = None
+    with closing(Board(port)) as board:
+        deadline = time.monotonic() + 5
+        while received < 150 and time.monotonic() < deadline:
+            frame = board.read()
+            if frame is None:
+                continue
+            received += 1
+            if not frame.mic:
+                return False, "マイクがOFFです。マイクをONにして再測定してください。"
+            # link.h replaces the audio with silence or a score in these modes.
+            if frame.playing or frame.tune or frame.flags & 8:
+                continue
+            usable += 1
+            # Both signs of zero in mu-law represent the same silence.
+            samples = frame.audio.replace(b"\x7f", b"\xff")
+            if min(samples) == max(samples):
+                continue
+            varying += 1
+            if last_signal is not None and samples != last_signal:
+                changes += 1
+            last_signal = samples
+    summary = f"受信 {received}、マイク有効 {usable}、波形あり {varying} フレーム、波形の変化 {changes} 回。"
+    if received < 150:
+        return False, summary + "時間切れです。--stream でUSB通信を確認してください。"
+    if usable < 25:
+        return False, summary + "再生中や応答中の時間が長いため、終了後に再測定してください。"
+    if not varying:
+        return False, summary + "無音または固定値です。本体の近くで声を出して再測定してください。"
+    if varying >= 3 and not changes:
+        return False, summary + "同じ波形の繰り返しです。本体を接続し直して再測定してください。"
+    if changes < 2:
+        return False, summary + "波形の変化が少なすぎます。少し長く話して再測定してください。"
+    return True, summary + "マイクの入力が変化しています。声の大きさは --mic で確認できます。"
+
+
 def stream_quality(port):
     """Count gaps in the chat protocol. Do not retain audio or inspect samples."""
     print("会話用の通信を約3秒間確認します。マイクがオンなら音声も届きますが保存しません。", flush=True)
@@ -371,6 +411,8 @@ def main(argv=None):
                        help="V2候補のポート名と SANTA_SERIAL 用の識別番号を表示します。")
     modes.add_argument("--latency", action="store_const", const=latency, dest="probe",
                        help="USBの状態照会を10回試して応答の欠落と待ち時間を調べます。")
+    modes.add_argument("--mic-stream", action="store_true",
+                       help="会話用USBのマイク音声が変化するか確認します。音声は保存しません。")
     modes.add_argument("--stream", action="store_true",
                        help="会話用に150フレームを受信し連番の欠落を調べます。マイク音声は保存しません。")
     modes.add_argument("--light", action="store_const", const=light, dest="probe",
@@ -426,7 +468,9 @@ def main(argv=None):
                 print("micro:bit V2 が見つかりません。USB接続を確認してください。")
             return 0 if devices else 1
         port = selected_port()
-        if args.stream:
+        if args.mic_stream:
+            ok, detail = microphone_stream(port)
+        elif args.stream:
             ok, detail = stream_quality(port)
         elif args.play is not None:
             from usb_media import play_file
