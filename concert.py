@@ -7,6 +7,11 @@ import wave
 from play_requests import request_key
 
 
+def ensemble_request(text):
+    return bool(re.fullmatch(r"(?:ベルと(?:光の)?ドラム|(?:光の)?ドラムとベル)(?:を|で)?"
+                             r"(?:合奏して|一緒に鳴らして|一緒に演奏して)(?:ね|ください)?", request_key(text)))
+
+
 def drum_replay(text):
     return bool(re.fullmatch(r"(?:さっきの|今の)?(?:光の)?ドラム(?:のリズム)?を?"
                              r"(?:もう(?:一|1)(?:度|回)(?:鳴らして|聴かせて)?|再生して)(?:ね|ください)?",
@@ -43,13 +48,15 @@ class Performance:
 
     def _bells(self, rate):
         import numpy as np
-        mix = np.zeros((len(self.notes) + 1) * rate // 2)
+        times = self.hits or tuple(i * .5 for i in range(len(self.notes)))
+        starts = [round(t * rate) for t in times]
+        mix = np.zeros(starts[-1] + rate)
         t = np.arange(rate) / rate
         envelope = np.minimum(t / .005, 1) * np.exp(-6*t)
         for i, key in enumerate(self.notes):
             phase = 2 * np.pi * 440 * 2**((key-69)/12) * t
             bell = np.sin(phase) + .3*np.sin(2.01*phase) + .12*np.sin(3.92*phase)
-            at = i * rate // 2
+            at = starts[i]
             mix[at:at+rate] += bell * envelope
         if self.canon:
             # Second player enters two beats after the original line.
@@ -59,7 +66,13 @@ class Performance:
     def render(self):
         import numpy as np
         rate = 24000
-        mix = self._drums(rate) if self.hits else self._bells(rate)
+        if self.notes:
+            mix = self._bells(rate)
+            if self.hits:
+                drums = self._drums(rate)
+                mix[:len(drums)] += .85 * drums
+        else:
+            mix = self._drums(rate)
         pcm = (mix * (27000 / max(1, abs(mix).max()))).astype("<i2")
         data = BytesIO()
         with wave.open(data, "wb") as output:
