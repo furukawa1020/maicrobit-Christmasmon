@@ -268,6 +268,10 @@ def _clean(result, *, min_logprob=-1.12):
         return ""
     if re.search(r"(.{2,12})\1{3,}", key):
         return ""
+    # The onboard greeting names a fairy. Keep this homophone correction
+    # scoped to the complete introduction, including the Christmas greeting.
+    if re.fullmatch(r"メリークリスマス(?:僕|ぼく)は陽性サンタ(?:もん|モン)なのだ", key):
+        text = text.replace("陽性", "妖精")
     # Correct clipped calls only before a direct request, not e.g. サンタも来る.
     text = re.sub(r"^(?:(?:ねえ|ねぇ|え)[、,?？\s]*)?(?:サンタ|さんた)[もモ][、,\s]*"
                   r"(?=自己紹介|何回|お名前|歌って|ジングルベル)",
