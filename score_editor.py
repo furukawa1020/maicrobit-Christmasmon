@@ -206,6 +206,18 @@ def fit_register(notes, first, last):
         return notes[:first] + folded + notes[last+1:], (first, last)
 
 
+def dotted_pairs(notes, first, last):
+    updated = list(notes)
+    for i in range(first, last, 2):
+        (a, left, key), (b, right, other) = notes[i:i+2]
+        total = left + right
+        head = min(total-1, (3*total+2)//4)
+        updated[i] = (a, head, key)
+        updated[i+1] = (b+head-left, total-head, other)
+    if tuple(updated) != notes:
+        return tuple(updated), (first, last)
+
+
 def invert(notes, first, last):
     axis = notes[first][2]
     selected = notes[first:last+1]
@@ -423,6 +435,7 @@ class EditMenu(tk.Menubutton):
             ("半速（区間を長く）", "", half_speed),
             ("音の長さを均等にする", "", even_spacing),
             ("60ms以内で切れた同音をつなぐ", "", connect_repeats),
+            ("二音ごとに付点リズムを付ける", "", dotted_pairs),
             ("ド4〜ソ5に収めて跳躍を減らす", "", fit_register),
             ("最後の音で折り返す", "", return_trip),
             ("先頭の高さを末尾に送る", "", rotate_pitches),
