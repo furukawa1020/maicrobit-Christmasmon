@@ -17,7 +17,7 @@ from brain import Brain
 from carols import Repertoire
 from concert import Performance, bell_replay
 from chatter import PROMPTS, QUIPS, SONGS, Rotation, mode_request, tune_request
-from chatter import call_response, recording
+from chatter import call_response, recording, repeat_quip
 from make_voice import engine, synthesize
 from live_games import MagneticGame, ReactionGame
 from show_games import SignalGame, SnowMaze, signal_request, snow_request
@@ -68,6 +68,12 @@ SENSOR_GAMES = {
 
 
 RELOAD_HEARING = object()
+
+
+@dataclass(frozen=True)
+class RepeatedQuip:
+    clip: int
+    title: str = "直前の独り言"
 
 
 @dataclass(frozen=True)
@@ -203,6 +209,7 @@ class Chat:
         self.auto_at = self.listen_until = 0
         self.guarded_auto_at = None
         self.last_auto = None
+        self.last_quip = self.repeated_clip = None
         self.tune_pending = 0
         self.interrupt_sent = False
         self.retry_until = 0
@@ -423,6 +430,18 @@ class Chat:
                     if control:
                         song = control
                         continue
+                    if repeat_quip(text):
+                        clip = self.last_quip
+                        if clip is None:
+                            self.emit("info", "まだ独り言を話していません。")
+                            continue
+                        path, caption = recording(clip)
+                        sound = path.read_bytes()
+                        pcm = convert_voice(sound)
+                        wav, song = sound, RepeatedQuip(clip)
+                        if turn == self.turn:
+                            self.emit("santa", caption)
+                        continue
                     canon = bell_replay(text)
                     if canon is not None:
                         notes = self.bell_notes
@@ -586,6 +605,11 @@ class Chat:
 
     def resume(self):
         self.busy = self.live = self.pc_talking = False
+        if self.repeated_clip is not None:
+            self.last_auto, self.repeated_clip = self.repeated_clip, None
+            if self.last_auto in PROMPTS:
+                self.listen_until = time.monotonic() + self.answer_wait
+                self.auto_at = max(self.auto_at, self.listen_until)
         self.resume_at = time.monotonic() + .48
         self.auto_at = max(self.auto_at, time.monotonic() + 5)
         self.phrases.reset()
@@ -649,6 +673,8 @@ class Chat:
             else:
                 self.count_auto()
                 self.last_auto = song.clip
+                if song.clip in QUIPS:
+                    self.last_quip = song.clip
                 pause = self.answer_wait if song.clip in PROMPTS else 1.5
                 self.auto_at = time.monotonic() + max(self.chatter_gap, pause)
             return
@@ -772,13 +798,15 @@ class Chat:
             return
         if not song:
             self.last_spoken = (wav, pcm)
+        if isinstance(song, RepeatedQuip):
+            self.repeated_clip = song.clip
         self.emit("status", "♪ 歌っているのだ" if song else "おしゃべり中")
         if self.board and self.speaker in ("board", "captions") and pcm and len(pcm) <= 98304:
             if self.frame and self.frame.playing:
                 self.answers.put((self.turn, wav, pcm, song))
                 return
             self.emit("detail", f"micro:bit で「{song.title}」を歌います。" if song else "micro:bit から返事が流れます。")
-            if song and self.board.songs and not isinstance(song, Performance):
+            if song and self.board.songs and not isinstance(song, (Performance, RepeatedQuip)):
                 # Both scores are already stored on this board. Only send
                 # the selection, leaving the serial link open for controls.
                 self.board.io.write(song.command)
@@ -941,6 +969,7 @@ class Chat:
                 self.emit("pending", 0)
                 self.jobs.put((self.turn, None, "", None))
                 self.last_auto = None
+                self.last_quip = self.repeated_clip = None
                 self.emit("cleared", None)
                 self.make_room(5)
                 self.resume()
@@ -1096,6 +1125,7 @@ class Chat:
                 if song:
                     self.emit("santa", f"♪ {song.title}\n{song.lyrics}")
                 elif frame.clip in QUIPS:
+                    self.last_quip = frame.clip
                     self.emit("santa", QUIPS[frame.clip])
             # There is no voice PCM during playback. The board reports a
             # residual level in the speaker gaps, held for 12 USB frames.
@@ -1361,6 +1391,7 @@ class Chat:
 
     def disconnect(self):
         self.finish_game()
+        self.repeated_clip = None
         self.end_listen()
         self.waiting_audio = None
         if self.board:

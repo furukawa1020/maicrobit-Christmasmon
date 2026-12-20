@@ -14,6 +14,13 @@ QUIPS = dict(enumerate(LINES.values(), FIRST_QUIP))
 PROMPTS = tuple(n for n, text in QUIPS.items() if "？" in text or "言ってね" in text)
 
 
+def repeat_quip(text):
+    from play_requests import request_key
+    return bool(re.fullmatch(r"(?:さっきの|今の|直前の)?(?:独り言|ひとりごと)を?"
+                             r"(?:もう(?:一|1)(?:回|度)(?:聞かせて|言って)?|繰り返して|再生して)(?:ね|ください)?",
+                             request_key(text)))
+
+
 def call_response(clip, text):
     if clip not in QUIPS:
         return None
