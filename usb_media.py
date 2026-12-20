@@ -79,16 +79,24 @@ def _read_mono(path, start, duration, channel, *, microphone=False):
     return rate, mono, warning
 
 
-def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview=None):
-    """Simulate the microphone link without loading a speech model."""
+def microphone_input(path, start=0, duration=None, channel="mix"):
+    """Return the selected WAV interval as 8 kHz µ-law bytes and a mix warning."""
     import numpy as np
     from scipy.signal import resample_poly
     from audio_check import _compress
-    from hearing import _prepare, _sustained_clipping
 
     rate, mono, warning = _read_mono(path, start, duration, channel, microphone=True)
     signal = resample_poly(mono, 8000, rate)
     wire = bytes(_compress(int(s)) for s in np.clip(np.rint(signal), -32768, 32767))
+    return wire, warning
+
+
+def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview=None,
+                         transcribe=False):
+    """Simulate the microphone link. Load Whisper only for explicit requests."""
+    from hearing import _prepare, _sustained_clipping
+
+    wire, warning = microphone_input(path, start, duration, channel)
     pcm = _prepare(wire)
     clipped = _sustained_clipping(wire)
     summary = (f"マイクの転送を模擬しました。入力 {len(wire) / 8000:.2f} 秒、"
@@ -100,6 +108,16 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview
         target = Path(preview)
         _write_preview(target, 16000, pcm * 32768)
         summary += f"認識直前の音声を {target.name} に保存しました。"
+    if transcribe and pcm is not None:
+        from hearing import Hearing
+        try:
+            recognizer = Hearing()
+            text = recognizer.transcribe(wire)
+        except (OSError, RuntimeError) as exc:
+            return False, summary + warning + f"ローカルの音声認識を確認できません。{exc}"
+        if not text:
+            return False, summary + warning + recognizer.last_hint
+        summary += f"認識結果（{recognizer.model_name}）「{text}」"
     return pcm is not None and not clipped, summary + warning
 
 
