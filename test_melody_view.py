@@ -124,6 +124,20 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(v.editor.notes, tuple(notes))
         self.assertEqual(v.selection(), (1, 3))
 
+    def test_return_trip(self):
+        notes = [(0, 2, 56), (3, 3, 60), (8, 2, 62), (11, 7, 65), (21, 5, 69)]
+        self.finish_song(notes)
+        v = self.view
+        v.select(1)
+        v.select(3, True)
+        v.edit_menu.phrase.invoke("最後の音で折り返す")
+        self.assertEqual(v.editor.notes, (*notes[:4], (19, 2, 62), (23, 3, 60), (29, 5, 69)))
+        self.assertEqual(v.selection(), (1, 5))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+        from score_editor import return_trip
+        self.assertIsNone(return_trip(((0, 3, 45), (230, 2, 62)), 0, 1))
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)

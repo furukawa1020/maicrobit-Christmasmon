@@ -179,6 +179,19 @@ def rotate_pitches(notes, first, last):
         return notes[:first] + rotated + notes[last+1:], (first, last)
 
 
+def return_trip(notes, first, last):
+    # Mirror around the middle of the turning note so it sounds only once.
+    if first == last:
+        return
+    added = notes[last][0] - notes[first][0]
+    if sum(notes[-1][:2]) + added > FRAMES:
+        return
+    axis = 2*notes[last][0] + notes[last][1]
+    back = tuple((axis-a-d, d, key) for a, d, key in reversed(notes[first:last]))
+    tail = tuple((a+added, d, key) for a, d, key in notes[last+1:])
+    return notes[:last+1] + back + tail, (first, last+len(back))
+
+
 def invert(notes, first, last):
     axis = notes[first][2]
     selected = notes[first:last+1]
@@ -396,6 +409,7 @@ class EditMenu(tk.Menubutton):
             ("半速（区間を長く）", "", half_speed),
             ("音の長さを均等にする", "", even_spacing),
             ("60ms以内で切れた同音をつなぐ", "", connect_repeats),
+            ("最後の音で折り返す", "", return_trip),
             ("先頭の高さを末尾に送る", "", rotate_pitches),
         )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
