@@ -1,5 +1,7 @@
 """Compare successive hummed phrases without saving recordings or using a model."""
 
+import csv
+from io import StringIO
 import tkinter as tk
 
 from score import FPS, PPQ, original
@@ -72,6 +74,20 @@ def matched_reference(reference, attempt):
     if all(0 <= n.key <= 127 and n.start < n.end for n in adjusted):
         return adjusted
     return ()
+
+
+def practice_csv(reference, attempt):
+    """Report signed differences from the same guide used for matched playback."""
+    guide = matched_reference(reference, attempt)
+    if not guide:
+        return b""
+    output = StringIO(newline="")
+    rows = csv.writer(output)
+    rows.writerow(("音番号", "調整後のお手本MIDI", "今回MIDI", "音程差（半音）", "入りのずれ（ms）", "終わりのずれ（ms）"))
+    for i, (target, sung) in enumerate(zip(guide, attempt), 1):
+        rows.writerow((i, target.key, sung.key, sung.key-target.key,
+                       sung.start-target.start, sung.end-target.end))
+    return output.getvalue().encode("utf-8-sig")
 
 
 def duet(reference, attempt):

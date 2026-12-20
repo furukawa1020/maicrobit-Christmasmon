@@ -11,7 +11,7 @@ from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
                           make_rest, raise_note, shorten)
 from score_player import Preview
-from score_practice import Practice, comparison, drill, duet, matched_reference, overlay, pitch_miss
+from score_practice import Practice, comparison, drill, duet, matched_reference, overlay, pitch_miss, practice_csv
 from score_wav import rehearsal_wav, render_wav
 
 
@@ -135,6 +135,8 @@ class MelodyView:
         self.training.add_command(label="音程ベストを譜面で保存…", command=self.save_best, state="disabled")
         self.training.add_command(label="ベストと今回を聴き比べる",
                                   command=lambda: self.toggle_comparison("best"), state="disabled")
+        self.training.add_command(label="音程とタイミングのずれをCSVで保存…",
+                                  command=self.save_practice, state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
@@ -316,6 +318,8 @@ class MelodyView:
         label = "ベストとの聴き比べを停止" if self.comparing == "best" else "ベストと今回を聴き比べる"
         self.training.entryconfigure(9, label=label, state="normal" if self.can_compare_best() else "disabled")
 
+        self.training.entryconfigure(10, state="normal" if available else "disabled")
+
     def can_compare_best(self):
         history = self.practice.history
         return self.can_compare() and bool(history.best_take) and history.best_take != history.latest
@@ -384,6 +388,21 @@ class MelodyView:
         if not self.editable():
             return
         self.write_project(self.displayed_notes(), self.arrange.settings(), "譜面全体と設定を保存", "サンタもんの譜面")
+
+    def save_practice(self):
+        if not self.can_compare():
+            return
+        data = practice_csv(self.practice.reference, self.practice.score)
+        if not data:
+            return
+        path = filedialog.asksaveasfilename(parent=self.window, title="練習のずれを保存",
+                                           filetypes=[("CSV", "*.csv")], defaultextension=".csv",
+                                           initialfile="サンタもんの練習結果.csv")
+        if path:
+            try:
+                score_project.write(path, data)
+            except OSError as exc:
+                messagebox.showerror("練習結果の保存", str(exc), parent=self.window)
 
     def save_best(self):
         best = self.practice.history.best_take
