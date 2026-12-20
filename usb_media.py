@@ -91,6 +91,28 @@ def microphone_input(path, start=0, duration=None, channel="mix"):
     return wire, warning
 
 
+def _level_report(wire):
+    """Compare quiet and loud 20 ms blocks after simulated microphone transfer."""
+    import numpy as np
+    from hearing import _ULAW
+
+    n = len(wire) // 160
+    if n < 2:
+        return "音量の比較には40ミリ秒以上の入力が必要です。"
+    pcm = _ULAW[np.frombuffer(wire, np.uint8, count=n*160)].reshape(n, 160)
+    levels = np.std(pcm, axis=1)
+    if not levels.max():
+        return "各区間は無音または一定値です。"
+    low, high = np.percentile(levels, [10, 98], method="nearest")
+
+    def label(level):
+        return f"{20*np.log10(level/32768):.1f}dBFS" if level else "無音"
+
+    difference = f"、差 {20*np.log10(high/low):.1f}dB" if low else ""
+    return (f"20ミリ秒単位の実効値は下位10%点 {label(low)}、"
+            f"上位2%点 {label(high)}{difference}。")
+
+
 def _transcript_key(text):
     import re
     import unicodedata
@@ -113,6 +135,7 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview
     summary = (f"マイクの転送を模擬しました。入力 {len(wire) / 8000:.2f} 秒、"
                f"認識に渡せる区間 {0 if pcm is None else len(pcm) / 16000:.2f} 秒。"
                f"持続する音割れの兆候{'あり' if clipped else 'なし'}。")
+    summary += _level_report(wire)
     if pcm is None:
         summary += "声の区間を検出できません。声の前後を含めて確認してください。"
     elif preview is not None:
