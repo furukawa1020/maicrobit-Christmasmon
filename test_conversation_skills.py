@@ -98,6 +98,15 @@ class ConversationSkills(unittest.TestCase):
         self.ask("欲しいものリストを消して")
         self.assertIn("先に", self.ask(choose, start))
 
+    def test_distribute_by_portion(self):
+        reply = self.ask("クッキー23枚を一人4枚ずつ何人に配れる？")
+        self.assertIn("5人分", reply)
+        self.assertIn("3枚余る", reply)
+        self.assertIn("ぴったり", self.ask("チョコが十二個でひとり三つずつなら何人分？"))
+        self.assertIn("0人分", self.ask("二袋の飴を一人三袋ずつで何人分？"))
+        self.assertIn("同じ単位", self.ask("チョコ20個を一人3枚ずつ何人に配れる？"))
+        self.assertIn("1以上", self.ask("飴3個を一人0個ずつ何人に配れる？"))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))
