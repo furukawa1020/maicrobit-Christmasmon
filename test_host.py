@@ -188,6 +188,23 @@ class HostTests(unittest.TestCase):
         self.do("clear")
         self.assertFalse(c.bell_notes)
 
+    def test_answer_window_is_also_for_buttons_and_typing(self):
+        from chatter import PROMPTS
+        for mic, manual, ready in [(1, True, True), (0, False, True), (1, False, False)]:
+            c = self.chat
+            c.can_hear, c.manual_only = ready, manual
+            c.answer_wait = 11
+            c.auto_at = c.listen_until = 0
+            c.frame = None
+            c.update(replace(self.frame, flags=mic | 132, clip=PROMPTS[0], level=0))
+            c.update(replace(self.frame, flags=mic, done=self.frame.done + 1))
+            self.assertEqual(c.auto_at, 111)
+            self.assertEqual(c.listen_until, 0)
+            c.auto_at = 0
+            c.update(replace(self.frame, flags=mic | 132, clip=15, level=0))
+            c.update(replace(self.frame, flags=mic, done=self.frame.done + 1))
+            self.assertLess(c.auto_at, 102)
+
     def test_short_manual_answer(self):
         c = self.chat
         for size, mic in ((7, True), (8, False), (8, True)):

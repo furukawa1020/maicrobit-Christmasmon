@@ -1092,7 +1092,8 @@ class Chat:
                     # A reply just after our question can be only a word.
                     self.listen_until = max(self.listen_until, now + pause)
                 else:
-                    pause = 2.4 if question else random.uniform(.85, 1.5)
+                    # Even with the mic off, leave time for a typed reply or F8.
+                    pause = self.answer_wait if question else random.uniform(.85, 1.5)
                 self.auto_at = max(self.auto_at, now + pause)
         if prev and prev.mic != frame.mic:
             self.auto_at = max(self.auto_at, now + 1.5)
