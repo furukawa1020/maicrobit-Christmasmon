@@ -311,6 +311,18 @@ def _append_sample(samples, sensor, value):
 
 
 def sample_reply(key, context, samples):
+    count = re.fullmatch(rf"({_NAME})の(?:測定)?メモ(?:で|のうち)(.+?)は?何回(?:かな|ですか)?",
+                         sensor_numbers(key))
+    if count:
+        condition = _condition(count[1] + count[2])
+        if not condition:
+            return "「温度のメモで20度以上は何回？」のように聞いてね！"
+        sensor, compare, limit = condition
+        values = samples.get(sensor)
+        if not values:
+            return f"{sensor.label}のメモはまだないのだ。"
+        hits = sum(compare(value, limit) for value in values)
+        return f"{sensor.label}のメモ{len(values)}回のうち、当てはまるのは{hits}回だよ！"
     pair = re.fullmatch(rf"(?:(?:今|いま)の)?({_NAME})と({_NAME})を?(?:一緒に|同時に)?"
                         r"メモして(?:ね|ください)?", key)
     if pair:

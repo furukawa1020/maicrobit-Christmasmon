@@ -11,6 +11,20 @@ class ConversationSkills(unittest.TestCase):
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
         self.ask = self.bot.reply
 
+    def test_condition_count_is_scoped_to_retained_measurements(self):
+        query = "明るさのメモで百未満は何回？"
+        self.assertIn("まだない", self.ask(query))
+        for n in (1, 99, 100, 101, 100, 0):
+            self.ask("明るさをメモして", f"明るさは{n}/255。")
+        self.assertIn("5回のうち、当てはまるのは2回", self.ask(query))
+        self.assertIn("のは4回", self.ask("明るさの測定メモのうち100以下は何回？"))
+        self.ask("明るさの最後のメモを消して")
+        self.assertIn("のは1回", self.ask(query))
+        self.ask("温度をメモして", "チップ温度は-5度。")
+        self.assertIn("のは1回", self.ask("温度のメモでマイナス五度以上は何回？"))
+        self.assertIn("のように", self.ask("温度のメモで1回以上は何回？"))
+        self.assertIn("のは0回", self.ask("温度のメモで0度以上は何回？"))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))
