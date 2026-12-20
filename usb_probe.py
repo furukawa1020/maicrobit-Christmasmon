@@ -393,10 +393,12 @@ def main(argv=None):
                         help="--check-wav は本体向けの音、--check-mic-wav は認識前の音を新規WAVに保存します。")
     parser.add_argument("--transcribe", action="store_true",
                         help="--check-mic-wav の入力をこのPCのWhisperで文字にします。")
+    parser.add_argument("--expect", metavar="セリフ",
+                        help="--check-mic-wav の認識結果を指定したセリフと照合します。")
     parser.set_defaults(probe=features)
     args = parser.parse_args(argv)
-    if args.transcribe and args.check_mic_wav is None:
-        parser.error("--transcribe には --check-mic-wav が必要です。")
+    if (args.transcribe or args.expect is not None) and args.check_mic_wav is None:
+        parser.error("--transcribe と --expect には --check-mic-wav が必要です。")
     if args.preview is not None and args.check_wav is None and args.check_mic_wav is None:
         parser.error("--preview は --check-wav または --check-mic-wav と組み合わせてください。")
     if args.play is None and args.check_wav is None and args.check_mic_wav is None and any(
@@ -407,7 +409,7 @@ def main(argv=None):
         if args.check_mic_wav is not None:
             from usb_media import check_microphone_wav
             ok, summary = check_microphone_wav(args.check_mic_wav, preview=args.preview,
-                                               transcribe=args.transcribe, **selection)
+                                               transcribe=args.transcribe, expect=args.expect, **selection)
             print(summary)
             return 0 if ok else 1
         if args.check_wav is not None:

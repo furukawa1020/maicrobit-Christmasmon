@@ -91,11 +91,22 @@ def microphone_input(path, start=0, duration=None, channel="mix"):
     return wire, warning
 
 
+def _transcript_key(text):
+    import re
+    import unicodedata
+    text = unicodedata.normalize("NFKC", text)
+    # Keep a numeric decimal point and signs when judging spoken quantities.
+    text = re.sub(r"[\s、。!?]+|(?<!\d)[.,]|[.,](?!\d)", "", text)
+    return "".join(chr(ord(ch)-96) if "ァ" <= ch <= "ヶ" else ch for ch in text)
+
+
 def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview=None,
-                         transcribe=False):
+                         transcribe=False, expect=None):
     """Simulate the microphone link. Load Whisper only for explicit requests."""
     from hearing import _prepare, _sustained_clipping
 
+    if expect is not None and not _transcript_key(expect):
+        raise ValueError("期待する言葉を --expect で指定してください。")
     wire, warning = microphone_input(path, start, duration, channel)
     pcm = _prepare(wire)
     clipped = _sustained_clipping(wire)
@@ -108,7 +119,7 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview
         target = Path(preview)
         _write_preview(target, 16000, pcm * 32768)
         summary += f"認識直前の音声を {target.name} に保存しました。"
-    if transcribe and pcm is not None:
+    if (transcribe or expect is not None) and pcm is not None:
         from hearing import Hearing
         try:
             recognizer = Hearing()
@@ -118,6 +129,10 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview
         if not text:
             return False, summary + warning + recognizer.last_hint
         summary += f"認識結果（{recognizer.model_name}）「{text}」"
+        if expect is not None:
+            if _transcript_key(expect) != _transcript_key(text):
+                return False, summary + f" 期待した言葉「{expect}」と異なります。" + warning
+            summary += " 期待した言葉と一致しました。"
     return pcm is not None and not clipped, summary + warning
 
 
