@@ -221,6 +221,33 @@ def light_level(context):
     return value if value is not None and 0 <= value <= 255 else None
 
 
+class ShadeRange:
+    """Two fixed references, independent of the shadow password."""
+
+    def __init__(self):
+        self.high = self.low = None
+
+    def reply(self, key, context):
+        remember = re.fullmatch(r"(明るい|暗い)(?:方|ほう)を?覚えて(?:ね|ください)?", key)
+        if not remember and not re.fullmatch(r"影(?:の濃さ)?は?何(?:パーセント|%)(?:かな|ですか)?", key):
+            return None
+        level = light_level(context)
+        if level is None:
+            return "今は明るさが測れないのだ。"
+        if remember:
+            if remember[1] == "明るい":
+                self.high = level
+            else:
+                self.low = level
+            return f"{remember[1]}方は{level}で覚えたのだ。"
+        if self.low is None or self.high is None:
+            return "「明るい方を覚えて」「暗い方を覚えて」で両方の明るさを教えてね！"
+        if self.high - self.low < 20:
+            return "明暗の差を20以上にして、もう一度覚えさせてね！"
+        shade = round((self.high - level) * 100 / (self.high - self.low))
+        return f"覚えた明暗で比べると、影の濃さは約{max(0, min(100, shade))}パーセントなのだ！"
+
+
 class ShadowWord:
     """Remember a hand shadow for a guessing game, separate from measurements."""
     def __init__(self):
