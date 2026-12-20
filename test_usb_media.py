@@ -262,6 +262,28 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(original, self.file.read_bytes())
         self.device.assert_not_called()
 
+    def test_replay_wav_keeps_rests_and_pitch_without_overwriting(self):
+        self.assertEqual(self.command("--replay-wav", str(self.file.with_suffix(".mp3"))), 1)
+        self.device.assert_not_called()
+        tune = dict(phase=2, diagnostic=False, notes=[(4, 10, 69), (20, 5, 72)], shift=-12)
+        self.board.read.side_effect = [
+            frame(has_score=True), frame(tune=dict(tune, diagnostic=True, notes=[(0, 10, 90)])),
+            frame(playing=True, tune=tune)]
+        self.assertEqual(self.command("--replay-wav", str(self.file)), 0)
+        rate, data = wavfile.read(self.file)
+        self.assertEqual((rate, data.shape), (44100, (22050,)))
+        tick = rate // 50
+        self.assertFalse(data[:4*tick].any())
+        self.assertFalse(data[14*tick:20*tick].any())
+        note = data[4*tick:14*tick]
+        self.assertEqual(np.argmax(abs(np.fft.rfft(note))) * rate / len(note), 440)
+        original = self.file.read_bytes()
+        self.assertEqual(self.command("--replay-wav", str(self.file)), 1)
+        self.assertEqual(self.file.read_bytes(), original)
+        self.device.assert_called_once()
+        self.board.replay_score.assert_called_once()
+        self.board.close.assert_called_once()
+
     def test_midi_uses_original_pitch_and_rests_from_a_replay(self):
         from score import midi_file, original
         target = self.file.with_suffix(".mid")
