@@ -15,7 +15,7 @@ from word_game import WordChain
 from santa_skills import (ChristmasStory, enough_presents, minutes_until, nickname_reply, quip_reply,
                           sharing, time_after, WishList)
 from sensor_talk import (ShadeRange, ShadowWord, capabilities_reply, change_reply, light_percent_reply, pair_reply,
-                         range_reply, sample_reply, sensor_numbers, target_reply, threshold_reply)
+                         compare_average, range_reply, sample_reply, sensor_numbers, target_reply, threshold_reply)
 
 
 INTRO = "ぼくはクリスマスの妖精、サンタもんなのだ！スパークガレージに住んでいるのだ。"
@@ -545,7 +545,8 @@ class Brain:
         measurement_key = _sensor_subject(key)
         if self._measurement_key and key in ("今は", "いまは", "今はどう", "いまはどう", "もう一度測って"):
             measurement_key = self._measurement_key
-        reading = _measurement(measurement_key, context)
+        reading = (_measurement(measurement_key, context)
+                   or compare_average(measurement_key, context, self._samples))
         duration, pending_meter = duration_turn(key, self._pending_meter)
         share = sharing(key, self._share)
         self.end_topic()

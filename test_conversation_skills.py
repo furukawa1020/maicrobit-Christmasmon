@@ -25,6 +25,20 @@ class ConversationSkills(unittest.TestCase):
         self.assertIn("のように", self.ask("温度のメモで1回以上は何回？"))
         self.assertIn("のは0回", self.ask("温度のメモで0度以上は何回？"))
 
+    def test_compare_average_on_follow_up_without_recording_new_values(self):
+        query = "今の磁場はメモの平均と比べてどう？"
+        self.assertIn("まだない", self.ask(query))
+        for n in (30, 34, 35):
+            self.ask("磁場をメモして", f"磁場は{n}マイクロテスラ。")
+        self.assertIn("測れない", self.ask(query))
+        self.assertIn("約3マイクロテスラ下", self.ask("今は？", "磁場は30マイクロテスラ。"))
+        self.assertIn("約7マイクロテスラ上", self.ask("今は？", "磁場は40マイクロテスラ。"))
+        self.assertIn("平均と同じ", self.ask("いまは", "磁場は33マイクロテスラ。"))
+        self.assertIn("3回の平均は33", self.ask("磁場の平均"))
+        for n in (-1, 0):
+            self.ask("温度をメモして", f"チップ温度は{n}度。")
+        self.assertIn("約0.5度上", self.ask("温度はメモの平均との差は？", "チップ温度は0度。"))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))

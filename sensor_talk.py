@@ -310,6 +310,25 @@ def _append_sample(samples, sensor, value):
     return len(values)
 
 
+def compare_average(key, context, samples):
+    match = re.fullmatch(rf"({_NAME})は?(?:測定)?メモの平均(?:値)?(?:と比べてどう|との差は?|よりどう)", key)
+    if not match:
+        return None
+    sensor = _BY_NAME[match[1]]
+    values = samples.get(sensor)
+    if not values:
+        return f"{sensor.label}のメモはまだないのだ。"
+    current = sensor.read(context)
+    if current is None:
+        return f"今は{sensor.label}が測れないのだ。"
+    delta = current * len(values) - sum(values)
+    if not delta:
+        return f"{sensor.label}はメモの平均と同じなのだ！"
+    amount = f"{abs(delta)/len(values):.2f}".rstrip("0").rstrip(".")
+    direction = "上" if delta > 0 else "下"
+    return f"{sensor.label}はメモの平均より約{amount}{sensor.unit}{direction}なのだ。"
+
+
 def sample_reply(key, context, samples):
     count = re.fullmatch(rf"({_NAME})の(?:測定)?メモ(?:で|のうち)(.+?)は?何回(?:かな|ですか)?",
                          sensor_numbers(key))
