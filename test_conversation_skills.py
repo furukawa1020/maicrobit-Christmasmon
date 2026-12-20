@@ -125,6 +125,15 @@ class ConversationSkills(unittest.TestCase):
         for question in ("ド8の長音階", "シ♯7の自然短音階", "ド♭0の長音階"):
             self.assertIn("ド0からシ7", self.ask(question))
 
+    def test_notes_per_measure_uses_exact_duration_and_remainder(self):
+        self.assertIn("6個ぴったり", self.ask("四分の三拍子の1小節に八分音符は何個？"))
+        self.assertIn("2個入って、四分音符1個分", self.ask("4/4拍子の1小節に付点四分音符は何個？"))
+        self.assertIn("9個ぴったり", self.ask("八分の六拍子の一小節に八分音符の三連符の一音は何個？"))
+        self.assertIn("5個入って、四分音符4分の1個分", self.ask("4拍子の1小節に付点八分音符は何個？"))
+        self.assertIn("0個入って、四分音符3個分", self.ask("3拍子の1小節には全音符がいくつ入る？"))
+        self.assertIn("確かめて", self.ask("0/4拍子の1小節に八分音符は何個？"))
+        self.assertIn("確かめて", self.ask("3拍子の1小節に三分音符は何個？"))
+
     def test_calibrated_shade(self):
         query = "影は何パーセント？"
         self.assertIn("測れない", self.ask(query))
