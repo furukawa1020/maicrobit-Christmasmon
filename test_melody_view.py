@@ -110,6 +110,20 @@ class ViewerTests(unittest.TestCase):
         v.draw()
         self.assertEqual(menu.entrycget(1, "state"), "disabled")
 
+    def test_rotate_pitches(self):
+        notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
+        self.finish_song(notes)
+        v = self.view
+        v.select(1)
+        label = "先頭の高さを末尾に送る"
+        self.assertEqual(v.edit_menu.phrase.entrycget(label, "state"), "disabled")
+        v.select(3, True)
+        v.edit_menu.phrase.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], (5, 8, 61), (14, 2, 65), (16, 7, 60)))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+        self.assertEqual(v.selection(), (1, 3))
+
     def test_equal_lengths_hold_outer_boundaries(self):
         notes = [(0, 2, 59), (2, 3, 60), (8, 1, 62), (12, 1, 64), (15, 10, 69)]
         self.finish_song(notes)
