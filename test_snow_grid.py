@@ -37,6 +37,11 @@ class SnowTests(TestCase):
             self.assertFalse(self.game.history)
 
     def test_santa_first_keeps_opening_through_undo(self):
+        self.assertIn("負け", self.ask("逆まるばつゲーム"))
+        self.assertIn("きみは雪", self.ask("マルバツゲームを始めて"))
+        self.assertFalse(self.game.reverse)
+        self.assertIn("きみは雪", self.ask("サンモク並べ"))
+        self.assertIsNone(self.game.reply("まるばつゲームは始めないで", ""))
         first = "三目並べはサンタもんが先手"
         self.assertIn("星を5番", self.ask(first))
         self.ask("五番に置く")
@@ -79,6 +84,17 @@ class SnowTests(TestCase):
         self.ask(row, lamp(0))
         self.ask("振ってマスを選ぶ", "振られた回数は1回。")
         self.assertIn("先に", self.ask(col, lamp(0)))
+
+    def test_three_in_a_row_loses_in_reverse(self):
+        self.assertIn("並べた方が負け", self.ask("逆三目並べ"))
+        self.game.board = "雪雪.星星...."
+        self.assertNotIn("3番で", self.ask("逆三目並べのヒント"))
+        self.assertIn("ぼくの勝ち", self.ask("3番に置く"))
+        self.assertIn("ぼくの勝ち", self.ask("盤面を見せて"))
+        self.assertNotEqual(choose("星星.雪雪....", SANTA, True), 2)
+        self.ask("三目並べ")
+        self.game.board = "雪雪.星星...."
+        self.assertIn("きみの勝ち", self.ask("3番に置く"))
 
     def setUp(self):
         self.bot = Brain()

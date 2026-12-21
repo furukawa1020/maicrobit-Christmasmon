@@ -17,10 +17,10 @@ def other(mark):
     return HUMAN if mark == SANTA else SANTA
 
 
-def winner(board):
+def winner(board, reverse=False):
     for i, j, k in LINES:
         if board[i] != "." and board[i] == board[j] == board[k]:
-            return board[i]
+            return other(board[i]) if reverse else board[i]
     return None if "." in board else DRAW
 
 
@@ -32,24 +32,25 @@ def moves(board):
     return (i for i in ORDER if board[i] == ".")
 
 
-@lru_cache(maxsize=12000)
-def score(board, turn):
+@lru_cache(maxsize=24000)
+def score(board, turn, reverse=False):
     """Evaluate from the side to move, preferring an earlier win."""
-    result = winner(board)
+    result = winner(board, reverse)
     if result is not None:
         if result == DRAW:
             return 0
         return (1 + board.count(".")) * (1 if result == turn else -1)
-    return max(-score(place(board, i, turn), other(turn)) for i in moves(board))
+    return max(-score(place(board, i, turn), other(turn), reverse) for i in moves(board))
 
 
-def choose(board, turn):
-    return max(moves(board), key=lambda i: -score(place(board, i, turn), other(turn)))
+def choose(board, turn, reverse=False):
+    return max(moves(board), key=lambda i: -score(place(board, i, turn), other(turn), reverse))
 
 
 class SnowGrid:
     def __init__(self):
         self.board = None
+        self.reverse = False
         self.history = []
         self.clear_selection()
 
@@ -101,10 +102,15 @@ class SnowGrid:
     def hint(self):
         if winner(self.board):
             return "対局は終わったのだ。「三目並べを一手戻して」で試してね！"
-        pos = choose(self.board, HUMAN)
+        pos = choose(self.board, HUMAN, self.reverse)
+        result = score(self.board, HUMAN, self.reverse)
+        if self.reverse:
+            if result < 0:
+                return f"一番粘れるのは{pos+1}番。最善でも負ける局面なのだ。"
+            aim = "勝ち" if result > 0 else "引き分け以上"
+            return f"雪を並べないよう{pos+1}番で{aim}を狙おう！"
         if winner(place(self.board, pos, HUMAN)) == HUMAN:
             return f"{pos+1}番で雪がそろって勝てるよ！"
-        result = score(self.board, HUMAN)
         if result < 0:
             return f"完璧に返されると負けだけど、{pos+1}番が一番粘れるよ。"
         if winner(place(self.board, pos, SANTA)) == SANTA:
@@ -119,26 +125,34 @@ class SnowGrid:
         self.history.append(self.board)
         self.clear_selection()
         self.board = place(self.board, pos, HUMAN)
-        result = winner(self.board)
+        result = winner(self.board, self.reverse)
         reply = f"雪を{number}番。"
         if not result:
-            play = choose(self.board, SANTA)
+            play = choose(self.board, SANTA, self.reverse)
             self.board = place(self.board, play, SANTA)
             reply += f"ぼくの星は{play+1}番。"
-            result = winner(self.board)
+            result = winner(self.board, self.reverse)
         return reply + self.show() + OUTCOME.get(result, "")
 
     def reply(self, key, context):
-        first = re.fullmatch(r"(?:三|3)目並べ(?:は|で)(?:サンタ|さんた)[モも][ンん]が先手", key)
-        if first or re.fullmatch(r"(?:三|3)目並べ(?:を?(?:始めて|やろう|しよう))?", key):
+        # A spoken alternative when 三目 is transcribed as a number.
+        key = re.sub(r"^(逆?)(?:まるばつ|マルバツ|丸ばつ|丸バツ)ゲーム",
+                     r"\1三目並べ", key)
+        key = re.sub(r"^(逆?)(?:サンモク|さんもく)並べ", r"\1三目並べ", key)
+        first = re.fullmatch(r"逆?(?:三|3)目並べ(?:は|で)(?:サンタ|さんた)[モも][ンん]が先手", key)
+        if first or re.fullmatch(r"逆?(?:三|3)目並べ(?:を?(?:始めて|やろう|しよう))?", key):
+            self.reverse = key.startswith("逆")
+            rules = "3つ並べた方が負け！" if self.reverse else ""
             self.board = EMPTY
             self.history.clear()
             self.clear_selection()
             if first:
-                index = choose(EMPTY, SANTA)
+                index = choose(EMPTY, SANTA, self.reverse)
                 self.board = place(EMPTY, index, SANTA)
-                return f"ぼくが先手！星を{index+1}番に置いたよ。きみは雪だよ。" + self.show()
-            return "きみは雪、ぼくは星！左上から横に1から9。「5番に置く」と言ってね。"
+                return rules + f"ぼくが先手！星を{index+1}番に置いたよ。きみは雪だよ。" + self.show()
+            return rules + "きみは雪、ぼくは星！左上から横に1から9。「5番に置く」と言ってね。"
+        if self.reverse:
+            key = key.removeprefix("逆")
         if key in ("三目並べをやめて", "3目並べをやめて"):
             self.board = None
             self.history.clear()
@@ -158,7 +172,7 @@ class SnowGrid:
             self.clear_selection()
             return "きみの手の前に戻したよ。" + self.show()
         if key in ("三目並べの盤面は", "3目並べの盤面は", "盤面を見せて"):
-            return "きみは雪、ぼくは星。" + self.show() + OUTCOME.get(winner(self.board), "")
+            return "きみは雪、ぼくは星。" + self.show() + OUTCOME.get(winner(self.board, self.reverse), "")
         match = re.fullmatch(r"(?:雪を)?([0-9]{1,3})番に(?:置く|置いて)", spoken_numbers(key))
         if match:
             if winner(self.board):
