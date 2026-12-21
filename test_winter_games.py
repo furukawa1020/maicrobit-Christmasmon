@@ -87,6 +87,20 @@ class WinterTests(unittest.TestCase):
         self.assertTrue(g.done)
         self.assertEqual(g.index, 3)
 
+    def test_cup(self):
+        factory, match = SENSOR_GAMES["cup"]
+        self.assertTrue(match("クリスマス大会を始めて"))
+        g = factory(0)
+        self.assertFalse(g.sample(0, frame()))
+        self.assertIn("1/3", g.hint)
+        for i in range(3):
+            g.current.done = True
+            self.assertEqual(g.sample(5*i+1, frame()), i == 2)
+            if i < 2:
+                self.assertFalse(g.sample(5*i+2, frame()))
+                self.assertIsNone(g.current.last)
+        self.assertTrue(g.sample(15, frame()))
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))
