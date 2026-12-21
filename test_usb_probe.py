@@ -40,6 +40,20 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("チェックサムの異常 2 件", text)
         self.assertIn("連番の欠落 0", text)
 
+    @patch("usb_probe.time.perf_counter")
+    @patch("usb_probe.Board")
+    def test_stream_reports_typical_delays_as_well_as_maximum(self, factory, clock):
+        factory.return_value.read.side_effect = [SimpleNamespace(seq=i) for i in range(150)]
+        times = [0]
+        for gap in [20]*130 + [40]*10 + [55]*8 + [120]:
+            times.append(times[-1]+gap/1000)
+        clock.side_effect = times
+        code, text = self.probe("--stream")
+        self.assertEqual(code, 0)
+        self.assertIn("中央値 20.0 ミリ秒", text)
+        self.assertIn("95%点 55.0 ミリ秒", text)
+        self.assertIn("40ミリ秒超 9 回", text)
+
     def probe(self, *args):
         output = io.StringIO()
         with redirect_stdout(output):
