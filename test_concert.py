@@ -82,6 +82,16 @@ class JamTests(unittest.TestCase):
         self.assertFalse(c.kept_bells)
         self.assertIsNone(t.process("預けたベルを鳴らして")[0])
 
+    def test_duet(self):
+        second, first = (72, 74, 76, 77), (79, 81, 83, 79)
+        command = "二人のベルを合奏して"
+        p = arrange(command, second, (), first)
+        self.assertEqual((p.notes, p.harmony), (second, first))
+        self.assertTrue(convert_voice(p.render()))
+        self.assertNotEqual(p.render(), arrange("ベルを1半音上げて", second, ()).render())
+        self.assertIn("一人目", arrange(command, second, ()))
+        self.assertIn("二人目", arrange(command, (), (), first))
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()

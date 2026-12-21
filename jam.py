@@ -80,4 +80,11 @@ def arrange(text, notes, hits, saved=()):
     if key in ("預けたベルを鳴らして", "預けたベルを演奏して"):
         return Performance("預けたベル", saved) if saved else "まず「ベルを預けて」と言ってね。"
 
+    if key in ("2人のベルを合奏して", "ふたりのベルを合奏して"):
+        if not saved:
+            return "一人目は「ベルを預けて」と言ってね。"
+        if not notes:
+            return "二人目のベルを作ってね。"
+        return Performance("二人のベル", notes, harmony=saved)
+
     return None
