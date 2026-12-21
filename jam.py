@@ -65,4 +65,14 @@ def arrange(text, notes, hits):
         times = (0., beat*4/3, beat*2, beat*10/3)
         return Performance("ベルのスイング", notes, bell_times=times)
 
+    if m := re.fullmatch(r"ベルを([0-9]+)半音(上げて|下げて)", key):
+        shift = int(m[1])
+        if not 1 <= shift <= 12:
+            return "1〜12半音の間で選んでね。"
+        if not notes:
+            return "まずベル作曲で4音を選んでね。"
+        if m[2] == "下げて":
+            shift = -shift
+        return Performance(f"ベル {shift:+d}半音", tuple(n+shift for n in notes))
+
     return None
