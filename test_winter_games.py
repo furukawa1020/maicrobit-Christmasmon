@@ -9,6 +9,21 @@ def frame(x=0, y=0, z=1000, light=170):
 
 
 class WinterTests(unittest.TestCase):
+    def test_morse(self):
+        factory, match = SENSOR_GAMES["morse"]
+        self.assertTrue(match("モールスゲーム"))
+        g = factory(0)
+        g.sample(0, frame())
+        tick = 0
+        for width in [7, 2, 2, 2, 7, 7, 7, 2, 2, 2]:
+            for j in range(width+1):
+                tick += 1
+                done = g.sample(tick/10, frame(light=170 if j == width else 20))
+            if tick == 8:
+                self.assertEqual(g.received, "")
+        self.assertTrue(done)
+        self.assertEqual(g.received, "・・・ーーー・・・")
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))

@@ -68,6 +68,42 @@ class Curling(Round):
 
 
 
+class Morse(Round):
+    title = "モールスゲーム"
+    intro = "明るい場所で影を短く3回、長く3回、短く3回！"
+    success = "SOSを受信したよ！"
+    signal = "・・・ーーー・・・"
+
+    def reset(self):
+        self.bright = None
+        self.dark = None
+        self.received = ""
+
+    def step(self, now, dt, f):
+        if self.bright is None:
+            if f.light >= 55:
+                self.bright = f.light
+            else:
+                self.hint = "LEDを明るい方へ向けてね"
+            return
+        if self.dark is None and f.light < .35*self.bright:
+            self.dark = now
+        if self.dark is not None and f.light >= .7*self.bright:
+            width = now - self.dark
+            self.dark = None
+            if .08 <= width <= 2:
+                self.received += "・" if width < .5 else "ー"
+                if not self.signal.startswith(self.received):
+                    self.received = ""
+                    self.hint = "惜しい！ 最初の短い3回から"
+                    return
+            elif width > 2:
+                self.received = ""
+        self.hint = f"{self.received}　次は{self.signal[len(self.received):]}　長音は0.5秒以上"
+        return self.received == self.signal
+
+
 GAMES = {
+    "morse": (Morse, matches(Morse)),
     "curling": (Curling, matches(Curling)),
 }
