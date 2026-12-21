@@ -58,6 +58,13 @@ class JamTests(unittest.TestCase):
         self.assertEqual(arrange("ベルをスイングして", notes, ()).bell_times[2], 1)
         self.assertTrue(convert_voice(arrange("ベルをスイングして", notes, (0, 3, 6, 9)).render()))
 
+    def test_transpose(self):
+        notes = (72, 79, 83, 77)
+        self.assertEqual(arrange("ベルを三半音上げて", notes, ()).notes, (75, 82, 86, 80))
+        self.assertEqual(arrange("ベルを12半音下げて", notes, ()).notes, (60, 67, 71, 65))
+        self.assertIsInstance(arrange("ベルを13半音下げて", notes, ()), str)
+        self.assertIsNone(arrange("ベルを2半音下げないで", notes, ()))
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()
