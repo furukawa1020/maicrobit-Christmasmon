@@ -51,4 +51,11 @@ def arrange(text, notes, hits):
         lower = tuple(degree(MAJOR.index(n)-2) for n in notes)
         return Performance("ベルのハーモニー", notes, harmony=lower)
 
+    if key in ("ベルで返事して", "ベルでお返事して", "ベルでお返事", "ベルの返事を聞かせて"):
+        if not notes:
+            return "まずベル作曲で4音を選んでね。"
+        anchor = MAJOR.index(notes[0])
+        reply = tuple(degree(2*anchor - MAJOR.index(n)) for n in notes[:3]) + (notes[0],)
+        return Performance("ベルの返歌", notes + reply)
+
     return None
