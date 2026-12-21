@@ -103,7 +103,33 @@ class Morse(Round):
         return self.received == self.signal
 
 
+class SnowCatch(Round):
+    title = "雪キャッチゲーム"
+    intro = "左・水平・右に傾けて雪を3個キャッチ！"
+    success = "雪を3個集めたよ！"
+    lanes = (-1, 1, 0, 1, -1, 0)
+
+    def reset(self):
+        self.caught = self.turn = 0
+        self.height = 1.
+
+    def step(self, now, dt, f):
+        lane = 1 if f.x > 310 else -1 if f.x < -310 else 0
+        self.height -= dt / (2.4 - self.caught*.35)
+        if self.height <= 0:
+            if lane == self.lanes[self.turn] and 800 <= hypot(f.x, f.y, f.z) <= 1200:
+                self.caught += 1
+                if self.caught == 3:
+                    return True
+            self.turn = (self.turn+1) % len(self.lanes)
+            self.height += 1
+        place = ("左", "中央", "右")
+        target = place[1+self.lanes[self.turn]]
+        self.hint = f"雪 {target}　高さ {self.height:.0%}　かご {place[lane+1]}　{self.caught}/3"
+
+
 GAMES = {
+    "catch_snow": (SnowCatch, matches(SnowCatch)),
     "morse": (Morse, matches(Morse)),
     "curling": (Curling, matches(Curling)),
 }
