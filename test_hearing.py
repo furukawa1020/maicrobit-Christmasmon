@@ -107,6 +107,22 @@ class HearingTests(unittest.TestCase):
         _remove_hum(music)
         np.testing.assert_array_equal(original, music)
 
+    def test_two_independent_steady_whistles_are_reduced_together(self):
+        from hearing import _reduce_whistle
+        t = np.arange(12003)/8000
+        first = 720*np.cos(2*np.pi*1999.6*t)
+        second = 650*np.sin(2*np.pi*2550.3*t)
+        voice = np.zeros_like(t)
+        voice[4800:7200] = 410*np.sin(2*np.pi*215*t[4800:7200])
+        mixed = _prepare(encode(first + second + voice))
+        self.assertGreater(np.corrcoef(_prepare(encode(voice)), mixed)[0, 1], .96)
+        # Changing phase on a comparable second tone rules out the pair.
+        second[:6000] *= -1
+        changing = first + second
+        original = changing.copy()
+        _reduce_whistle(changing)
+        np.testing.assert_array_equal(original, changing)
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000
