@@ -49,6 +49,16 @@ class HearingTests(unittest.TestCase):
             result.text = request
             self.assertEqual(_clean(result), request)
 
+    def test_clipped_name_before_instrument_request(self):
+        result = Mock(no_speech_prob=.01, avg_logprob=-.4, compression_ratio=1)
+        for request in ("ベルを輪唱して", "ベルをもう一度", "ドラムをもう一度",
+                        "ベルでドレミソを演奏して", "ベルとドラムを合奏して"):
+            result.text = "サンタも、" + request
+            self.assertEqual(_clean(result), "サンタもん、" + request)
+        for statement in ("サンタもベルを輪唱して", "サンタも、ベルを弾くの？", "みんなも、ベルを輪唱して"):
+            result.text = statement
+            self.assertEqual(_clean(result), statement)
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000

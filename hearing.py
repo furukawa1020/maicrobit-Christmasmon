@@ -316,6 +316,14 @@ def _clean(result, *, min_logprob=-1.12):
     text = re.sub(r"^(?:(?:ねえ|ねぇ|え)[、,?？\s]*)?(?:サンタ|さんた)[もモ][、,\s]*"
                   r"(?=自己紹介|何回|お名前|歌って|ジングルベル)",
                   "サンタもん、", text)
+    # For instruments, require a separate vocative and an entire command.
+    call = re.match(r"^(?:(?:ねえ|ねぇ)[、,\s]*)?(?:サンタ|さんた)[もモ][、,\s]+", text)
+    if call:
+        from concert import bell_notes_request, bell_replay, bell_tempo, drum_replay, ensemble_request
+        request = text[call.end():]
+        if (bell_replay(request) is not None or bell_tempo(request) or bell_notes_request(request)
+                or drum_replay(request) or ensemble_request(request)):
+            text = "サンタもん、" + request
     # The 8 kHz link can drop the final ん and confuse 住む with 積む.
     # Restrict the correction to an addressed question about Santa's home.
     if re.fullmatch(r"(?:ねえ|ねぇ|ねー)?(?:サンタ|さんた)[もモ][んン]?(?:どこ|何処)に?[積住す]んで(?:い?る|いますか)(?:の)?", key):
