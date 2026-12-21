@@ -95,6 +95,7 @@ def stream_quality(port):
     target = 150
     received = missed = longest = 0
     stalls = 0
+    intervals_us = []
     longest_interval = 0.0
     last_arrival = None
     previous = None
@@ -119,6 +120,7 @@ def stream_quality(port):
                 # Chat stops starting auto clips and sampling games once
                 # its latest frame is 150 ms old, even if no data is lost.
                 elapsed = arrival - last_arrival
+                intervals_us.append(round(elapsed * 1_000_000))
                 longest_interval = max(longest_interval, elapsed)
                 stalls += elapsed >= .15
             last_arrival = arrival
@@ -128,6 +130,13 @@ def stream_quality(port):
                f"ヘッダーかチェックサムの異常 {board.damaged_frames} 件、"
                f"最長の連続欠落 {longest} フレーム（約 {20 * longest} ミリ秒）。"
                f"受信間隔の最大 {longest_interval * 1000:.0f} ミリ秒、150ミリ秒以上 {stalls} 回。")
+    if intervals_us:
+        intervals_us.sort()
+        # Nearest rank, including when only one interval was observed.
+        p95 = intervals_us[(95 * len(intervals_us) - 1) // 100]
+        slow = sum(t > 40000 for t in intervals_us)
+        summary += (f"受信間隔の中央値 {median(intervals_us) / 1000:.1f} ミリ秒、"
+                    f"95%点 {p95 / 1000:.1f} ミリ秒、40ミリ秒超 {slow} 回。")
     if received < target:
         return False, summary + "時間切れです。接続を確認して再測定してください。"
     if missed:
