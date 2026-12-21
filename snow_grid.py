@@ -49,6 +49,7 @@ def choose(board, turn):
 class SnowGrid:
     def __init__(self):
         self.board = None
+        self.history = []
 
     def show(self):
         # Numbers always refer to the same cell, even after a move.
@@ -59,6 +60,7 @@ class SnowGrid:
         pos = number - 1
         if not 0 <= pos < 9 or self.board[pos] != ".":
             return "1から9の空いたマスを選んでね。" + self.show()
+        self.history.append(self.board)
         self.board = place(self.board, pos, HUMAN)
         result = winner(self.board)
         reply = f"雪を{number}番。"
@@ -72,12 +74,19 @@ class SnowGrid:
     def reply(self, key, context):
         if re.fullmatch(r"(?:三|3)目並べ(?:を?(?:始めて|やろう|しよう))?", key):
             self.board = EMPTY
+            self.history.clear()
             return "きみは雪、ぼくは星！左上から横に1から9。「5番に置く」と言ってね。"
         if key in ("三目並べをやめて", "3目並べをやめて"):
             self.board = None
+            self.history.clear()
             return "三目並べはここまでなのだ。"
         if self.board is None:
             return None
+        if re.fullmatch(r"(?:三|3)目並べを(?:一|1)手戻して", key):
+            if not self.history:
+                return "まだ戻せる手がないのだ。"
+            self.board = self.history.pop()
+            return "きみの手の前に戻したよ。" + self.show()
         if key in ("三目並べの盤面は", "3目並べの盤面は", "盤面を見せて"):
             return "きみは雪、ぼくは星。" + self.show() + OUTCOME.get(winner(self.board), "")
         match = re.fullmatch(r"(?:雪を)?([0-9]{1,3})番に(?:置く|置いて)", spoken_numbers(key))
