@@ -82,6 +82,16 @@ def pentatonic(notes, first, last):
         return notes[:first] + mapped + notes[last+1:], (first, last)
 
 
+def answer_up(notes, first, last):
+    call = notes[first:last+1]
+    offset = sum(call[-1][:2]) - call[0][0] + 5
+    if sum(notes[-1][:2]) + offset > FRAMES or any(k+2 > 115 for _, _, k in call):
+        return
+    response = tuple((a+offset, d, key+2) for a, d, key in call)
+    tail = tuple((a+offset, d, key) for a, d, key in notes[last+1:])
+    return notes[:last+1] + response + tail, (last+1, last+len(call))
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -515,6 +525,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("100ms後に全音上で応答", "", answer_up),
             ("最初の音を主音にした長調の五音音階", "", pentatonic),
             ("最後の音に半音下の前打音", "", grace),
             ("約100msごとに同音を連打", "", roll),
