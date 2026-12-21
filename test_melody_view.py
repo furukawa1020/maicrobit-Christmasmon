@@ -390,6 +390,33 @@ class ViewerTests(unittest.TestCase):
         self.sing_take(data, attempt[:3])
         self.assertEqual(v.training.entrycget(label, "state"), "disabled")
 
+    @patch("score_project.write")
+    @patch("melody_view.filedialog.asksaveasfilename", return_value="pair.wav")
+    def test_duet_wav(self, dialog, write):
+        from io import BytesIO
+        import numpy as np
+        import wave
+        data = self.finish_song([(2, 5, 60), (12, 5, 64)])
+        v = self.view
+        label = "比較WAVを保存（左にお手本・右に今回）…"
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+        v.practice.toggle.invoke()
+        self.sing_take(data, [(1, 20, 62), (25, 6, 66)])
+        v.training.invoke(label)
+        path, audio = write.call_args.args
+        self.assertEqual(path, "pair.wav")
+        with wave.open(BytesIO(audio)) as stream:
+            self.assertEqual(stream.getnchannels(), 2)
+            rate = stream.getframerate()
+            self.assertEqual(stream.getnframes(), rate*3//5)
+            pcm = np.frombuffer(stream.readframes(rate), dtype="<i2").reshape(-1, 2)
+        self.assertFalse(pcm[rate//4:rate//3, 0].any())
+        self.assertTrue(pcm[rate//4:rate//3, 1].any())
+        self.assertTrue(pcm[rate*41//100:rate*47//100, 0].any())
+        self.assertFalse(pcm[rate*41//100:rate*47//100, 1].any())
+        self.sing_take(data, [(1, 6, 60)])
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

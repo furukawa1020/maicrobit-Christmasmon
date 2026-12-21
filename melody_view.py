@@ -148,6 +148,8 @@ class MelodyView:
                                   command=lambda: self.toggle_comparison("steady"), state="disabled")
         self.training.add_command(label="音の長さが違う所を反復",
                                   command=lambda: self.toggle_comparison("duration"), state="disabled")
+        self.training.add_command(label="比較WAVを保存（左にお手本・右に今回）…",
+                                  command=self.save_duet, state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         self.analysis = tk.Menu(self.menubar, tearoff=False)
         for title, report in REPORTS:
@@ -341,6 +343,7 @@ class MelodyView:
         lengths = available and drill(self.practice.reference, self.practice.score, duration=True)
         label = "音の長さの反復を停止" if self.comparing == "duration" else "音の長さが違う所を反復"
         self.training.entryconfigure(13, label=label, state="normal" if lengths else "disabled")
+        self.training.entryconfigure(14, state="normal" if available else "disabled")
 
     def can_compare_best(self):
         history = self.practice.history
@@ -421,6 +424,23 @@ class MelodyView:
         if not self.editable():
             return
         self.write_project(self.displayed_notes(), self.arrange.settings(), "譜面全体と設定を保存", "サンタもんの譜面")
+
+    def save_duet(self):
+        if not self.can_compare():
+            return
+        pair = duet(self.practice.reference, self.practice.score)
+        if not pair:
+            return
+        # The guide uses channel 1 in live playback. Put it in the left ear here.
+        parts = [n._replace(channel=1-n.channel) for n in pair]
+        path = filedialog.asksaveasfilename(parent=self.window, title="左にお手本・右に今回の鼻歌を保存",
+                                           filetypes=[("WAV", "*.wav")], defaultextension=".wav",
+                                           initialfile="サンタもんの聴き比べ.wav")
+        if path:
+            try:
+                score_project.write(path, rehearsal_wav(parts))
+            except (OSError, ImportError) as exc:
+                messagebox.showerror("比較WAVの保存", str(exc), parent=self.window)
 
     def save_practice(self):
         if not self.can_compare():
