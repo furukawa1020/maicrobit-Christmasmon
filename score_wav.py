@@ -24,21 +24,31 @@ def counted_wav(notes, speed=100, *, beats=4):
     return render_wav(notes, speed, count_in=beats)
 
 
+def metronome_wav(notes, speed=100, *, beats=4):
+    return render_wav(notes, speed, click=beats)
+
+
 def count_in_samples(beats, speed):
     import numpy as np
 
     beat_samples = RATE * tempo(speed) / 1_000_000
     lead = np.zeros(round(beats * beat_samples), dtype="<i2")
-    t = np.arange(RATE // 20) / RATE
-    envelope = np.hanning(len(t))
     for beat in range(beats):
         start = round(beat * beat_samples)
-        hz, gain = (1320, 21000) if beat == 0 else (880, 14500)
-        lead[start:start+len(t)] = np.rint(gain * envelope * np.sin(2 * np.pi * hz * t))
+        tone = click_sound(beat == 0)
+        lead[start:start+len(tone)] = np.rint(tone)
     return lead
 
 
-def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0):
+def click_sound(accent):
+    import numpy as np
+
+    t = np.arange(RATE // 20) / RATE
+    hz, gain = (1320, 21000) if accent else (880, 14500)
+    return gain * np.hanning(len(t)) * np.sin(2 * np.pi * hz * t)
+
+
+def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, click=0):
     import numpy as np
 
     samples_per_tick = RATE * tempo(speed) / (PPQ * 1_000_000)
@@ -70,6 +80,14 @@ def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0):
             envelope[-release:] *= np.linspace(1, 0, release)
         channel = 1 if split and n.channel else 0
         mix[start:end, channel] += tone * envelope * (1, .70, .38)[n.channel]
+
+    if click:
+        # Round each onset from tick zero to avoid cumulative drift.
+        sounds = (click_sound(False), click_sound(True))
+        for beat, tick in enumerate(range(0, max((n.end for n in notes), default=0), PPQ)):
+            start = round(tick * samples_per_tick)
+            sound = sounds[beat % click == 0][:length-start]
+            mix[start:start+len(sound)] += sound[:, None] / 30000
 
     # Normalize only once after adding the voices, leaving headroom for playback.
     peak = np.max(np.abs(mix), initial=0)

@@ -417,6 +417,19 @@ class ViewerTests(unittest.TestCase):
         self.sing_take(data, [(1, 6, 60)])
         self.assertEqual(v.training.entrycget(label, "state"), "disabled")
 
+    @patch("score_project.write")
+    @patch("melody_view.filedialog.asksaveasfilename", return_value="click.wav")
+    def test_metronome_wav(self, dialog, write):
+        from score_wav import metronome_wav
+        self.finish_song([(0, 20, 61), (64, 21, 70)])
+        v = self.view
+        v.arrange.waltz.set(True)
+        v.arrange.toggle_waltz()
+        v.arrange.speed.set(77)
+        expected = metronome_wav(v.arrangement(), 77, beats=3)
+        v.files.invoke("メトロノーム付きWAVを保存…")
+        write.assert_called_once_with("click.wav", expected)
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

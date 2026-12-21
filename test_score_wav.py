@@ -48,6 +48,22 @@ class WavTests(unittest.TestCase):
                     self.assertFalse(samples[start+len(click):round((i+1)*step)].any())
                 np.testing.assert_array_equal(samples[round(beats*step):], self.samples(song, speed))
 
+    def test_metronome_wav_has_downbeats_and_no_drift(self):
+        from score import tempo
+        from score_wav import metronome_wav
+        for beats in (3, 4):
+            speed = 137
+            step = RATE*tempo(speed)/1_000_000
+            song = original([(225, 23, 60)])
+            with wave.open(BytesIO(metronome_wav(song, speed, beats=beats))) as stream:
+                self.assertEqual(stream.getnframes(), len(self.samples(song, speed)))
+                pcm = np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
+            for i in range(9):
+                start = round(i*step)
+                click = pcm[start:start+RATE//20]
+                self.assertEqual(np.argmax(abs(np.fft.rfft(click))) * 20, 880 if i % beats else 1320)
+                self.assertFalse(pcm[start+RATE//20:round((i+1)*step)].any())
+
     def test_pitch_and_duration_follow_transposition_and_speed(self):
         song = arrange(original([(0, 25, 57)]), semitones=12)
         samples = self.samples(song, speed=50)
