@@ -36,6 +36,18 @@ class SnowTests(TestCase):
             self.assertEqual(self.game.board, board)
             self.assertFalse(self.game.history)
 
+    def test_santa_first_keeps_opening_through_undo(self):
+        first = "三目並べはサンタもんが先手"
+        self.assertIn("星を5番", self.ask(first))
+        self.ask("五番に置く")
+        self.ask("1番に置く")
+        self.ask("三目並べを1手戻して")
+        self.assertEqual(self.game.board, "....星....")
+        self.ask("三目並べを一手戻して")
+        self.assertEqual(self.game.board, "....星....")
+        self.ask("三目並べを始めて")
+        self.assertEqual(self.game.board, EMPTY)
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
