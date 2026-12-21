@@ -1,4 +1,5 @@
 """Exact small delivery tours for an imaginary grid around Spark Garage."""
+from collections import deque
 import re
 
 from spoken_input import spoken_numbers
@@ -19,7 +20,28 @@ def point(text):
             return x, y
 
 
-def distances(points):
+def reachable(start, blocked):
+    costs = {start: 0}
+    pending = deque([start])
+    while pending:
+        x, y = pending.popleft()
+        for u, v in ((x+1, y), (x-1, y), (x, y+1), (x, y-1)):
+            if (max(abs(u), abs(v)) <= LIMIT and (u, v) not in blocked
+                    and (u, v) not in costs):
+                costs[u, v] = costs[x, y] + 1
+                pending.append((u, v))
+    return costs
+
+
+def distances(points, blocked):
+    if blocked:
+        table = {}
+        for name, point in points.items():
+            costs = reachable(point, blocked)
+            if any(p not in costs for p in points.values()):
+                raise RouteError("通行止めで行けない家があるよ。道路を開けてね。")
+            table[name] = {k: costs[p] for k, p in points.items()}
+        return table
     return {a: {b: abs(x-u)+abs(y-v) for b, (u, v) in points.items()}
             for a, (x, y) in points.items()}
 
@@ -27,10 +49,10 @@ def distances(points):
 class Tour:
     """Subset dynamic program. Every path pays for the final return home."""
 
-    def __init__(self, houses):
+    def __init__(self, houses, blocked=frozenset()):
         self.names = tuple(houses)
         self.full = (1 << len(self.names)) - 1
-        self.distance = distances({GARAGE: ORIGIN, **houses})
+        self.distance = distances({GARAGE: ORIGIN, **houses}, blocked)
         self.cache = {}
 
     def best(self, mask, start=GARAGE):
@@ -86,21 +108,39 @@ class RouteError(Exception):
 class GiftRoute:
     def __init__(self):
         self.houses = {}
+        self.blocked = set()
 
     def plan(self):
         if not self.houses:
             raise RouteError("「赤い家は東3北2」で配達先を教えてね！")
-        return Tour(self.houses)
+        return Tour(self.houses, self.blocked)
 
     def reply(self, key, context):
         if key == "配達地図を消して":
             self.houses.clear()
+            self.blocked.clear()
             return "配達地図を白紙に戻したよ。"
+        barrier = re.fullmatch(rf"({POSITION})(は通行止め|の通行止めを解除して)", key)
+        if barrier:
+            location = point(barrier[1])
+            if location is None:
+                return "そこは地図の外なのだ。"
+            if barrier[2].startswith("の"):
+                if location not in self.blocked:
+                    return "そこはもともと通れるよ！"
+                self.blocked.remove(location)
+                return "通行止めを解除したのだ！"
+            if location == ORIGIN or location in self.houses.values():
+                return "建物の場所を通行止めにはできないのだ。"
+            self.blocked.add(location)
+            return "そこは通行止めだね。迂回するよ！"
         register = re.fullmatch(rf"({HOUSE})は({POSITION})", key)
         if register:
             name, location = register[1], point(register[2])
             if location is None:
                 return "東西も南北もガレージから20歩以内にしてね。"
+            if location in self.blocked:
+                return "そこは通行止めだから家は置けないのだ。"
             if location == ORIGIN or location in self.houses.values():
                 return "その場所にはもう建物があるのだ。"
             if name not in self.houses and len(self.houses) >= 8:
