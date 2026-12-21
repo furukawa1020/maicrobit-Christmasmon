@@ -13,7 +13,7 @@ def degree(index):
     octave, offset = divmod(index, 7)
     return MAJOR[offset] + 12 * octave
 
-def arrange(text, notes, hits):
+def arrange(text, notes, hits, saved=()):
     key = spoken_numbers(request_key(text))
     if m := re.fullmatch(r"([0-9]{1,5})分割で([0-9]{1,5})回ドラム(?:を叩いて)?", key):
         slots, count = map(int, m.groups())
@@ -74,5 +74,10 @@ def arrange(text, notes, hits):
         if m[2] == "下げて":
             shift = -shift
         return Performance(f"ベル {shift:+d}半音", tuple(n+shift for n in notes))
+
+    if key in ("ベルを預けて", "ベルをあずけて"):
+        return "keep_bells" if notes else "先にベルを作曲してね。"
+    if key in ("預けたベルを鳴らして", "預けたベルを演奏して"):
+        return Performance("預けたベル", saved) if saved else "まず「ベルを預けて」と言ってね。"
 
     return None

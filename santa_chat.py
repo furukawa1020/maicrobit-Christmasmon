@@ -205,6 +205,7 @@ class Chat:
         self.game_record = {}
         self.last_game = None
         self.bell_notes = ()
+        self.kept_bells = ()
         self.drum_hits = ()
         self.reaction_score = (0, 0.0, None)
         self._game_hint = ""
@@ -490,7 +491,10 @@ class Chat:
                         title = f"ベル　{tempo} BPM" if tempo else "ベルの輪唱" if canon else "手作りベル"
                         performance = Performance(title, notes, bool(canon), bpm=tempo or 120)
                     if performance is None:
-                        performance = arrange(text, self.bell_notes, self.drum_hits)
+                        performance = arrange(text, self.bell_notes, self.drum_hits, self.kept_bells)
+                        if performance == "keep_bells":
+                            song = performance
+                            continue
                         if isinstance(performance, str):
                             self.emit("info", performance)
                             continue
@@ -723,6 +727,11 @@ class Chat:
                     self.last_quip = song.clip
                 pause = self.answer_wait if song.clip in PROMPTS else 1.5
                 self.auto_at = time.monotonic() + max(self.chatter_gap, pause)
+            return
+        if song == "keep_bells":
+            self.kept_bells = self.bell_notes
+            self.emit("info", "ベルを預かったよ。次の人も作ってね。")
+            self.resume()
             return
         if isinstance(song, str) and song in SENSOR_GAMES:
             game_type, _ = SENSOR_GAMES[song]
@@ -1014,6 +1023,7 @@ class Chat:
                 self.game_record.clear()
                 self.last_game = None
                 self.bell_notes = ()
+                self.kept_bells = ()
                 self.drum_hits = ()
                 self.last_timing = None
                 self.voice_counts = VoiceCounts()
