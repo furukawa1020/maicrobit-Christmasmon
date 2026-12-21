@@ -69,6 +69,24 @@ class WinterTests(unittest.TestCase):
             self.assertEqual(g.done, expected)
             self.assertEqual(bool(g.failed), not expected)
 
+    def test_vault(self):
+        match = SENSOR_GAMES["vault"][1]
+        self.assertTrue(match("ダイヤルゲーム"))
+        self.assertTrue(match("キンコゲームを始めて！"))
+        self.assertFalse(match("ダイヤルゲームを始めないで"))
+        g = SENSOR_GAMES["vault"][0](0)
+        i = 0
+        g.sample(0, frame())
+        for turns in (0, 2, 3, -4):
+            for _ in range(abs(turns)*10):
+                i += 1
+                g.sample(i/20, frame(600 if turns > 0 else -600, z=800))
+            for light in (10, 10, 170):
+                i += 1
+                g.sample(i/20, frame(light=light))
+        self.assertTrue(g.done)
+        self.assertEqual(g.index, 3)
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))
