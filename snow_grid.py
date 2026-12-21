@@ -86,9 +86,14 @@ class SnowGrid:
         return reply + self.show() + OUTCOME.get(result, "")
 
     def reply(self, key, context):
-        if re.fullmatch(r"(?:三|3)目並べ(?:を?(?:始めて|やろう|しよう))?", key):
+        first = re.fullmatch(r"(?:三|3)目並べ(?:は|で)(?:サンタ|さんた)[モも][ンん]が先手", key)
+        if first or re.fullmatch(r"(?:三|3)目並べ(?:を?(?:始めて|やろう|しよう))?", key):
             self.board = EMPTY
             self.history.clear()
+            if first:
+                index = choose(EMPTY, SANTA)
+                self.board = place(EMPTY, index, SANTA)
+                return f"ぼくが先手！星を{index+1}番に置いたよ。きみは雪だよ。" + self.show()
             return "きみは雪、ぼくは星！左上から横に1から9。「5番に置く」と言ってね。"
         if key in ("三目並べをやめて", "3目並べをやめて"):
             self.board = None
