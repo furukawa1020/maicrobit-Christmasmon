@@ -115,6 +115,18 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(self.command("--check-wav", *args), 1)
         self.device.assert_not_called()
 
+    def test_microphone_report_names_only_edges_with_continuing_sound(self):
+        audio = np.zeros(8003, np.int16)
+        audio[:480] = 500*np.sin(2*np.pi*220*np.arange(480)/8000)
+        audio[-1] = 20000
+        for value, side, other in ((audio, "冒頭", "末尾"), (audio[::-1], "末尾", "冒頭")):
+            wavfile.write(self.file, 8000, value)
+            report = usb_media.check_microphone_wav(self.file)[1]
+            self.assertIn(side+"まで音が", report)
+            self.assertNotIn(other, report)
+        self.assertEqual(usb_media._mic_edges(bytes(4000)), "")
+        self.assertEqual(usb_media._mic_edges(bytes(range(256))), "")
+
     def test_mic_level_percentiles_and_db_difference_ignore_dc_and_constant_blocks(self):
         tone = np.sin(2*np.pi*200*np.arange(4000)/8000)
         wavfile.write(self.file, 8000, (1500 + np.r_[tone*500, tone*5000]).astype(np.int16))
