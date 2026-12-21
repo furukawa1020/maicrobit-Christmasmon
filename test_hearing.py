@@ -92,6 +92,21 @@ class HearingTests(unittest.TestCase):
             self.assertEqual(h.transcribe(block*25), "こんにちは")
             self.assertEqual(h.last_hint, "")
 
+    def test_dual_mains_and_a_softer_word(self):
+        from hearing import _remove_hum
+        t = np.arange(15437)/8000
+        hum = 900*np.sin(2*np.pi*50*t+.2) + 730*np.cos(2*np.pi*60*t)
+        voice = np.zeros_like(t)
+        voice[6000:8600] = 470*np.sin(2*np.pi*210*t[6000:8600])
+        clean = _prepare(encode(voice))
+        mixed = _prepare(encode(hum + voice))
+        self.assertGreater(np.corrcoef(clean, mixed)[0, 1], .95)
+        # Weak tones in a louder, changing signal are not grounds for filtering.
+        music = hum*.1 + 600*np.sin(2*np.pi*(200*t+10*t**2))
+        original = music.copy()
+        _remove_hum(music)
+        np.testing.assert_array_equal(original, music)
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000

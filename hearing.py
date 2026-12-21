@@ -133,8 +133,13 @@ def _remove_hum(x):
             return None
         return 2 * (tone * np.exp(2j * np.pi * index * np.arange(800) / 800)).real
 
+    # A 50/60 Hz pair can dominate together while neither accounts for
+    # 45% of total power. Require coherent phase and power in *both* bins.
+    pair = {i: stable(i, .12) for i in (5, 6)}
+    joint = (all(cycle is not None for cycle in pair.values())
+             and sum(np.mean(cycle**2) for cycle in pair.values()) >= .72 * power)
     for index in (5, 6):
-        fundamental = stable(index, .45)
+        fundamental = pair[index] if joint else stable(index, .45)
         if fundamental is not None:
             # 100/120 Hz may itself be a voice. Only remove this component
             # alongside its dominant, phase-stable mains fundamental.
