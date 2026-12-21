@@ -22,6 +22,19 @@ class WinterLab:
         self.pairs = deque(maxlen=20)
 
     def reply(self, key, context):
+        if key in ("磁場予測の誤差は", "磁場の予測誤差は"):
+            if len(self.pairs) < 4:
+                return "予測を試すには、まず4組以上を記録してね！"
+            errors = []
+            pairs = list(self.pairs)
+            for i, (level, field) in enumerate(pairs):
+                x, y = zip(*(pairs[:i] + pairs[i+1:]))
+                if len(set(x)) < 2:
+                    return "1組隠すと明るさが一定になるよ。別の明るさで追加してね！"
+                slope, intercept = linear_regression(x, y)
+                errors.append(abs(slope * level + intercept - field))
+            mean = round(sum(errors) / len(errors), 2)
+            return f"1組ずつ隠したときの平均絶対誤差は約{mean:g}マイクロテスラなのだ。"
         prediction = re.fullmatch(r"明るさ([0-9]{1,3})で(?:の)?磁場を予測して", spoken_numbers(key))
         if prediction:
             if len(self.pairs) < 3:

@@ -35,6 +35,19 @@ class LabTests(TestCase):
         self.record((0, 0), (10, 0), (20, 100))
         self.assertIn("負になる", self.ask("明るさ0で磁場を予測して"))
 
+    def test_leave_one_pair_out(self):
+        query = "磁場予測の誤差は"
+        self.record((0, 0), (0, 0), (0, 0))
+        self.assertIn("4組", self.ask(query))
+        self.record((1, 1))
+        self.assertIn("一定", self.ask(query))
+        self.record((2, 2))
+        self.assertIn("約0マイクロテスラ", self.ask(query))
+        self.bot.clear()
+        self.record((0, 2), (0, 4), (10, 2), (10, 8))
+        self.assertIn("約4マイクロテスラ", self.ask(query))
+        self.assertIn("明るさは0、磁場は2", self.ask("実験ノートの1番は"))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
