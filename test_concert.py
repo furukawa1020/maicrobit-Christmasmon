@@ -65,6 +65,23 @@ class JamTests(unittest.TestCase):
         self.assertIsInstance(arrange("ベルを13半音下げて", notes, ()), str)
         self.assertIsNone(arrange("ベルを2半音下げないで", notes, ()))
 
+    def test_save_and_clear(self):
+        from test_host import HostTests
+        t = HostTests()
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        c = t.chat
+        c.bell_notes = first = (74, 77, 79, 81)
+        action = t.process("ベルを預けて")[0]
+        self.assertEqual(action, "keep_bells")
+        c.speak(None, None, action)
+        c.bell_notes = (81, 77, 76, 72)
+        self.assertEqual(t.process("預けたベルを鳴らして")[0].notes, first)
+        self.assertNotEqual(c.bell_notes, first)
+        t.do("clear")
+        self.assertFalse(c.kept_bells)
+        self.assertIsNone(t.process("預けたベルを鳴らして")[0])
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()
