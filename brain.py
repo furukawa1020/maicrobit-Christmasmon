@@ -12,6 +12,7 @@ from time import monotonic
 from music_answers import duration_turn, pitch_reply
 from spoken_input import tidy_call
 from word_game import WordChain
+from gift_route import GiftRoute
 from snow_grid import SnowGrid
 from winter_lab import WinterLab
 from santa_skills import (ChristmasStory, GiftBox, enough_presents, minutes_until, nickname_reply, quip_reply,
@@ -388,6 +389,7 @@ class Brain:
         self._gift_box = GiftBox()
         self._story = ChristmasStory()
         self._word_chain = WordChain()
+        self._gift_route = GiftRoute()
         self._snow_grid = SnowGrid()
         self._winter_lab = WinterLab()
         self.last_error = ""
@@ -564,6 +566,7 @@ class Brain:
         self._nickname = nickname
         answer = (reading or greeting or self._shadow.reply(key, context)
                   or self._shade.reply(key, context)
+                  or self._gift_route.reply(key, context)
                   or self._snow_grid.reply(key, context)
                   or self._winter_lab.reply(key, context)
                   or self._story.reply(key, context)
