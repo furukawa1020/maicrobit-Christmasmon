@@ -64,6 +64,14 @@ def roll(notes, first, last):
         return notes[:first] + tuple(parts) + notes[last+1:], (first, first+len(parts)-1)
 
 
+def grace(notes, first, last):
+    start, duration, key = notes[last]
+    # Leave the principal note at least as long as its ornament.
+    if duration >= 6 and key > 12:
+        ending = ((start, 3, key-1), (start+3, duration-3, key))
+        return notes[:last] + ending + notes[last+1:], (first, last+1)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -497,6 +505,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("最後の音に半音下の前打音", "", grace),
             ("約100msごとに同音を連打", "", roll),
             ("80ms以内の隙間をつなぐ", "", short_gaps),
             ("リズム練習（最初の高さに統一）", "", rhythm_only),
