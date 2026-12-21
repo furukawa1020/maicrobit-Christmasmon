@@ -56,6 +56,20 @@ class SnowGrid:
         cells = [v if v != "." else str(i) for i, v in enumerate(self.board, 1)]
         return "、".join("".join(cells[i:i+3]) for i in (0, 3, 6)) + "。"
 
+    def hint(self):
+        if winner(self.board):
+            return "対局は終わったのだ。「三目並べを一手戻して」で試してね！"
+        pos = choose(self.board, HUMAN)
+        if winner(place(self.board, pos, HUMAN)) == HUMAN:
+            return f"{pos+1}番で雪がそろって勝てるよ！"
+        result = score(self.board, HUMAN)
+        if result < 0:
+            return f"完璧に返されると負けだけど、{pos+1}番が一番粘れるよ。"
+        if winner(place(self.board, pos, SANTA)) == SANTA:
+            return f"{pos+1}番で星のリーチを止めよう！"
+        aim = "勝ち" if result > 0 else "引き分け以上"
+        return f"{pos+1}番で{aim}を狙えるのだ！"
+
     def move(self, number):
         pos = number - 1
         if not 0 <= pos < 9 or self.board[pos] != ".":
@@ -82,6 +96,8 @@ class SnowGrid:
             return "三目並べはここまでなのだ。"
         if self.board is None:
             return None
+        if key in ("三目並べのヒント", "3目並べのヒント", "三目並べのヒントを教えて"):
+            return self.hint()
         if re.fullmatch(r"(?:三|3)目並べを(?:一|1)手戻して", key):
             if not self.history:
                 return "まだ戻せる手がないのだ。"

@@ -26,6 +26,16 @@ class SnowTests(TestCase):
         self.ask("三目並べ")
         self.assertIn("まだ", self.ask(undo))
 
+    def test_coach_reasons_about_positions_without_playing(self):
+        self.ask("三目並べ")
+        for board, reason in [(EMPTY, "引き分け以上"), ("雪雪.星星....", "3番で雪"),
+                              ("星星..雪...雪", "3番で星のリーチ"),
+                              ("星星.星雪...雪", "負け"), ("雪雪雪......", "終わった")]:
+            self.game.board = board
+            self.assertIn(reason, self.ask("三目並べのヒント"))
+            self.assertEqual(self.game.board, board)
+            self.assertFalse(self.game.history)
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
