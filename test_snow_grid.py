@@ -7,6 +7,25 @@ from snow_grid import EMPTY, HUMAN, SANTA, DRAW, choose, moves, place, winner
 
 
 class SnowTests(TestCase):
+    def test_undo_including_last_turn(self):
+        undo = "三目並べを一手戻して"
+        self.ask("三目並べ")
+        self.assertIn("まだ", self.ask(undo))
+        self.ask("1番に置く")
+        first = self.game.board
+        self.ask("2番に置く")
+        self.ask("2番に置く")
+        self.assertIn("戻した", self.ask(undo))
+        self.assertEqual(first, self.game.board)
+        while not winner(self.game.board):
+            before = self.game.board
+            self.ask(f"{self.game.board.index('.')+1}番に置く")
+        self.assertIn("終わった", self.ask("2番に置く"))
+        self.assertIn("戻した", self.ask(undo))
+        self.assertEqual(before, self.game.board)
+        self.ask("三目並べ")
+        self.assertIn("まだ", self.ask(undo))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
