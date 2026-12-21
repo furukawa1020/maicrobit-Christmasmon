@@ -1,0 +1,44 @@
+"""Play locally through Brain without network calls."""
+from unittest import TestCase
+from unittest.mock import Mock
+
+from brain import Brain
+from snow_grid import EMPTY, HUMAN, SANTA, DRAW, choose, moves, place, winner
+
+
+class SnowTests(TestCase):
+    def setUp(self):
+        self.bot = Brain()
+        self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
+        self.ask = self.bot.reply
+        self.game = self.bot._snow_grid
+
+    def test_chat_accepts_only_legal_moves(self):
+        self.assertIn("きみは雪", self.ask("三目並べ"))
+        for i in (0, 10):
+            self.assertIn("空いたマス", self.ask(f"{i}番に置く"))
+        self.assertIn("ぼくの星は1番", self.ask("五番に置いて"))
+        self.assertIn("空いたマス", self.ask("1番に置く"))
+        self.assertIn("星23、4雪6、789", self.ask("盤面を見せて"))
+        self.assertIn("妖精", self.ask("自己紹介して"))
+        self.assertEqual(self.game.board, "星...雪....")
+        self.ask("三目並べをやめて")
+        self.assertIsNone(self.game.reply("5番に置く", ""))
+        self.ask("3目並べ")
+        self.bot.clear()
+        self.assertIsNone(self.bot._snow_grid.board)
+
+    def test_santa_never_loses_as_second_player(self):
+        outcomes = set()
+
+        def play(board):
+            if (end := winner(board)):
+                outcomes.add(end)
+                return
+            for i in moves(board):
+                next_board = place(board, i, HUMAN)
+                if not winner(next_board):
+                    next_board = place(next_board, choose(next_board, SANTA), SANTA)
+                play(next_board)
+        play(EMPTY)
+        self.assertEqual(outcomes, {SANTA, DRAW})
