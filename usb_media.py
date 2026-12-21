@@ -122,6 +122,21 @@ def _level_report(wire):
             f"上位2%点 {label(high)}{difference}。")
 
 
+def _mic_edges(wire):
+    """Check the first and last 60 ms before any trimming or level changes."""
+    import numpy as np
+    from hearing import _ULAW
+
+    if len(wire) < 960:
+        return ""
+    pcm = _ULAW[np.frombuffer(wire, np.uint8)]
+    sides = [side for side, edge in (("冒頭", pcm[:480]), ("末尾", pcm[-480:]))
+             if np.all(np.std(edge.reshape(3, 160), axis=1) >= 70)]
+    if sides:
+        return f"{'と'.join(sides)}まで音が続いています。言葉が切れた場合は録音に余白を加えてください。"
+    return ""
+
+
 def _transcript_key(text):
     import re
     import unicodedata
@@ -145,6 +160,7 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview
                f"認識に渡せる区間 {0 if pcm is None else len(pcm) / 16000:.2f} 秒。"
                f"持続する音割れの兆候{'あり' if clipped else 'なし'}。")
     summary += _level_report(wire)
+    summary += _mic_edges(wire)
     if pcm is None:
         summary += "声の区間を検出できません。声の前後を含めて確認してください。"
     elif preview is not None:
