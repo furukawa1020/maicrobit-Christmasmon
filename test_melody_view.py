@@ -110,6 +110,19 @@ class ViewerTests(unittest.TestCase):
         v.draw()
         self.assertEqual(menu.entrycget(1, "state"), "disabled")
 
+    def test_variation_trim_intro(self):
+        v = self.view
+        label = "歌い出しを曲頭に合わせる"
+        notes = [(9, 6, 60), (19, 2, 61), (31, 4, 62)]
+        self.finish_song(notes)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, ((0, 6, 60), (10, 2, 61), (22, 4, 62)))
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+        self.assertIsNone(v.selection())
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
