@@ -79,6 +79,23 @@ class LabTests(TestCase):
             self.ask(f"ここは{i}席と覚えて", frame(50, 90 if i % 2 else 110))
         self.assertIn("同点", self.ask(q, frame(50, 100)))
 
+    def test_seat_check_hides_each_example(self):
+        q = "席当ての練習結果は"
+        for seat in ("赤い席", "青い席"):
+            self.ask(f"ここは{seat}と覚えて", frame(10, 30))
+        self.assertIn("2組以上", self.ask(q))
+        self.ask("ここは赤い席と覚えて", frame(11, 30))
+        self.ask("ここは青い席と覚えて", frame(21, 30))
+        result = self.ask(q)
+        self.assertIn("赤い席を青い席", result)
+        self.assertIn("4組中0組", result)
+        self.assertIn("赤い席は2組", self.ask("場所の見本は"))
+        self.bot.clear()
+        for v, seat in [(1, "赤い席"), (100, "青い席")]:
+            for delta in range(2):
+                self.ask(f"ここは{seat}と覚えて", frame(v+delta, v))
+        self.assertIn("4組中4組正解", self.ask(q))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))

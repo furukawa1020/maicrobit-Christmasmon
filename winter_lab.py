@@ -50,6 +50,21 @@ class WinterLab:
         return [(name, pair) for name, pairs in self.seats.items() for pair in pairs]
 
     def reply(self, key, context):
+        if key in ("席当ての練習結果は", "席当ての成績は"):
+            if len(self.seats) < 2 or any(len(v) < 2 for v in self.seats.values()):
+                return "2席以上で、どの席も見本を2組以上教えてね！"
+            rows = self.examples()
+            correct = tied = 0
+            example = ""
+            for i, (name, pair) in enumerate(rows):
+                predicted = guess_seat(rows[:i] + rows[i+1:], pair)
+                if predicted == name:
+                    correct += 1
+                elif not predicted:
+                    tied += 1
+                elif not example:
+                    example = f"{name}を{predicted}と間違えたよ。"
+            return f"{len(rows)}組中{correct}組正解、同点は{tied}組なのだ。{example}"
         if key in ("どの席にいる", "どの席にいるの", "席を当てて"):
             if len(self.seats) < 2:
                 return "「ここは赤い席と覚えて」で2席以上教えてね！"
