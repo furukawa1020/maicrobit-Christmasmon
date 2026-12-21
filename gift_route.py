@@ -207,6 +207,16 @@ class GiftRoute:
             return str(error)
 
     def route(self, key, context):
+        if key in ("別便にするならどの家", "別便にするならどの家がいい"):
+            if len(self.houses) < 2:
+                return "比べるには家を2軒以上登録してね。"
+            plan = self.plan()
+            full, _ = plan.best(plan.full)
+            shortest, name = min((plan.best(plan.full ^ (1 << i))[0], name)
+                                 for i, name in enumerate(plan.names))
+            if shortest == full:
+                return "どの家を別便にしても、今回は短くならないのだ。"
+            return f"{name}を別便にすると、残りは{shortest}歩。{full-shortest}歩短くなるよ！"
         guide = re.fullmatch(rf"({HOUSE})までの道順(?:は|を教えて)?", key)
         if guide:
             name = guide[1]

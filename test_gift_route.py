@@ -114,6 +114,20 @@ class DeliveryTests(TestCase):
         self.ask("青い家は西20南20")
         self.assertIn("西に20歩、南に20歩", self.ask("青い家までの道順を教えて"))
 
+    def test_separate_delivery_savings_preserve_the_map(self):
+        query = "別便にするならどの家"
+        self.assertIn("2軒以上", self.ask(query))
+        self.ask("赤い家は東2北0")
+        self.ask("青い家は西4北0")
+        self.ask("白い家は東1北0")
+        before = self.ask("最短の配達順は")
+        self.assertIn("青い家を別便にすると、残りは4歩。8歩", self.ask(query))
+        self.assertEqual(before, self.ask("最短の配達順は"))
+        self.ask("配達地図を消して")
+        for name, point in zip("甲乙丙", ["東1北1", "東1北0", "東0北1"]):
+            self.ask(f"{name}家は{point}")
+        self.assertIn("短くならない", self.ask(query))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
