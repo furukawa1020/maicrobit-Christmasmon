@@ -3,7 +3,7 @@ from functools import lru_cache
 import re
 
 from spoken_input import spoken_numbers
-from sensor_talk import shake_count
+from sensor_talk import light_level, shake_count
 
 EMPTY = "." * 9
 ORDER = (4, 0, 2, 6, 8, 1, 3, 5, 7)
@@ -55,8 +55,25 @@ class SnowGrid:
 
     def clear_selection(self):
         self.start_shakes = None
+        self.row = None
 
     def sensor_move(self, key, context):
+        if key in ("影で行を決めて", "影で列を決めて"):
+            if winner(self.board):
+                return "対局は終わったのだ。"
+            light = light_level(context)
+            if light is None:
+                self.clear_selection()
+                return "明るさが読めないよ。行からやり直してね。"
+            band = light * 3 // 256
+            row = self.row
+            self.clear_selection()
+            if "行" in key:
+                self.row = band
+                return f"{band+1}行目だね。次は「影で列を決めて」と言ってね！"
+            if row is None:
+                return "先に「影で行を決めて」と言ってね。"
+            return self.move(3 * row + band + 1)
         if key not in ("振ってマスを選ぶ", "振ってマスを選んで", "マスを決めて"):
             return None
         if winner(self.board):
