@@ -112,6 +112,27 @@ class WinterTests(unittest.TestCase):
         cup.sample(137, frame())
         self.assertEqual(len(cup.splits), 3)
 
+    def test_personal_best(self):
+        from test_host import HostTests
+        from unittest.mock import Mock
+        t = HostTests()
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        c = t.chat
+        c.request = Mock()
+        for elapsed, best, label in ((30, 30, "初完走"), (35, 30, "+5.00秒"), (26, 26, "新記録")):
+            g = c.sensor_game = SENSOR_GAMES["cup"][0](100-elapsed)
+            g.current.done = True
+            g.index = 2
+            c.play_sensor_game(100)
+            self.assertEqual(c.cup_best, best)
+            self.assertIn(label, g.success)
+        c.sensor_game = SENSOR_GAMES["cup"][0](100)
+        c.play_sensor_game(210)
+        self.assertEqual(c.cup_best, 26)
+        t.do("clear")
+        self.assertIsNone(c.cup_best)
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))
