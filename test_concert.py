@@ -14,6 +14,12 @@ class JamTests(unittest.TestCase):
         self.assertTrue(convert_voice(arrange("2対9のリズム", (), ()).render()))
         self.assertIsInstance(arrange("0対3のリズム", (), ()), str)
 
+    def test_drift(self):
+        report = lambda times: arrange("ドラムのテンポは？", (), times)
+        self.assertIn("光のドラム", report(()))
+        self.assertIn("120.0 BPM", report((1, 1.5, 2, 2.5)))
+        self.assertIn("70 ミリ秒", report((0, .6, 1, 1.5)))
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()
