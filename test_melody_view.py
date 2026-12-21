@@ -162,6 +162,20 @@ class ViewerTests(unittest.TestCase):
         menu.invoke(label)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_variation_rhythm_only(self):
+        v = self.view
+        label = "リズム練習（最初の高さに統一）"
+        notes = [(2, 3, 55), (5, 9, 45), (16, 4, 70), (23, 7, 90)]
+        self.finish_song(notes)
+        v.select(1)
+        v.select(2, True)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], notes[1], (16, 4, 45), notes[3]))
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.selection(), (1, 2))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
