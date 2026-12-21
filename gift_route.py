@@ -70,6 +70,14 @@ class Tour:
             costs.append(min(options, key=lambda item: (item[0], len(item[1]))))
         return costs[-1]
 
+    def tandem(self):
+        def evaluate(group):
+            a, left = self.best(group)
+            b, right = self.best(self.full ^ group)
+            return max(a, b), a + b, left, right
+
+        return min(evaluate(part) for part in self.groups(self.full) if part != self.full)
+
 
 class RouteError(Exception):
     """A route cannot be computed on the current map."""
@@ -105,6 +113,11 @@ class GiftRoute:
             return str(error)
 
     def route(self, key, context):
+        if spoken_numbers(key) in ("そり2台で配達して", "ソリ2台で配達して"):
+            if len(self.houses) < 2:
+                return "そりを2台出すには2軒以上教えてね！"
+            longest, _, left, right = self.plan().tandem()
+            return f"1台目は{'、'.join(left)}。2台目は{'、'.join(right)}。長い方は{longest}歩！"
         capacity = re.fullmatch(r"1度に([0-9]{1,3})軒ずつ配達して", spoken_numbers(key))
         if capacity:
             limit = int(capacity[1])

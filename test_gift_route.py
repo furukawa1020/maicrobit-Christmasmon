@@ -40,6 +40,23 @@ class DeliveryTests(TestCase):
         self.assertEqual(set(map(frozenset, groups)),
                          {frozenset(["甲家", "丙家"]), frozenset(["乙家", "丁家"])})
 
+    def test_parallel_sleds_balance_work_not_only_total(self):
+        q = "そり二台で配達して"
+        self.assertIn("2軒以上", self.ask(q))
+        self.setup_map()
+        self.ask("緑の家は西4南4")
+        self.assertIn("長い方は18歩", self.ask(q))
+        homes = self.game.houses
+        longest, total, a, b = Tour(homes).tandem()
+        self.assertCountEqual(homes, a + b)
+        assignments = []
+        for mask in range(1, 2**len(homes)-1):
+            sides = [{k: p for i, (k, p) in enumerate(homes.items()) if mask >> i & 1 == group}
+                     for group in range(2)]
+            x, y = map(brute, sides)
+            assignments.append((max(x, y), x+y))
+        self.assertEqual((longest, total), min(assignments))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
