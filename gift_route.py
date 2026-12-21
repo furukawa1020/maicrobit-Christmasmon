@@ -3,6 +3,7 @@ from collections import deque
 import re
 
 from spoken_input import spoken_numbers
+from sensor_talk import shake_count
 
 GARAGE = "ガレージ"
 ORIGIN = (0, 0)
@@ -105,10 +106,38 @@ class RouteError(Exception):
     """A route cannot be computed on the current map."""
 
 
+class Delivery:
+    """Checkpoints hold absolute counter values for one trip."""
+
+    def __init__(self, plan, count):
+        self.last = count
+        steps, names = plan.best(plan.full)
+        if steps + count > 255:
+            raise RouteError("途中で回数が上限を超えるよ。短い経路で試してね。")
+        self.stops = deque()
+        current = GARAGE
+        for name in (*names, GARAGE):
+            count += plan.distance[current][name]
+            self.stops.append((name, count))
+            current = name
+
+    def progress(self, count):
+        self.last = count
+        delivered = []
+        while self.stops and count >= self.stops[0][1]:
+            delivered.append(self.stops.popleft()[0])
+        if not self.stops:
+            return "全部届けてガレージに帰ったよ！配達完了なのだ！"
+        prefix = "、".join(delivered) + "に到着！" if delivered else ""
+        name, target = self.stops[0]
+        return f"{prefix}{name}まであと{target-count}回だよ。"
+
+
 class GiftRoute:
     def __init__(self):
         self.houses = {}
         self.blocked = set()
+        self.trip = None
 
     def plan(self):
         if not self.houses:
@@ -119,6 +148,7 @@ class GiftRoute:
         if key == "配達地図を消して":
             self.houses.clear()
             self.blocked.clear()
+            self.trip = None
             return "配達地図を白紙に戻したよ。"
         barrier = re.fullmatch(rf"({POSITION})(は通行止め|の通行止めを解除して)", key)
         if barrier:
@@ -129,10 +159,13 @@ class GiftRoute:
                 if location not in self.blocked:
                     return "そこはもともと通れるよ！"
                 self.blocked.remove(location)
+                self.trip = None
                 return "通行止めを解除したのだ！"
             if location == ORIGIN or location in self.houses.values():
                 return "建物の場所を通行止めにはできないのだ。"
-            self.blocked.add(location)
+            if location not in self.blocked:
+                self.blocked.add(location)
+                self.trip = None
             return "そこは通行止めだね。迂回するよ！"
         register = re.fullmatch(rf"({HOUSE})は({POSITION})", key)
         if register:
@@ -146,6 +179,7 @@ class GiftRoute:
             if name not in self.houses and len(self.houses) >= 8:
                 return "配達先は8軒までなのだ。"
             self.houses[name] = location
+            self.trip = None
             return f"{name}を地図に描いたよ。これで{len(self.houses)}軒なのだ。"
         try:
             return self.route(key, context)
@@ -153,6 +187,24 @@ class GiftRoute:
             return str(error)
 
     def route(self, key, context):
+        if key in ("配達に出発", "配達に出発して"):
+            self.trip = None
+            count = shake_count(context)
+            if count is None:
+                return "振った回数が必要だよ。本体をつないでね。"
+            self.trip = Delivery(self.plan(), count)
+            return self.trip.progress(count) + "振って「配達の確認」と言ってね！"
+        if key in ("配達の確認", "配達を確認して"):
+            if self.trip is None:
+                return "「配達に出発」で始めてね。"
+            count = shake_count(context)
+            if count is None or count < self.trip.last:
+                self.trip = None
+                return "回数が追えないよ。「配達に出発」からやり直してね！"
+            answer = self.trip.progress(count)
+            if not self.trip.stops:
+                self.trip = None
+            return answer
         if spoken_numbers(key) in ("そり2台で配達して", "ソリ2台で配達して"):
             if len(self.houses) < 2:
                 return "そりを2台出すには2軒以上教えてね！"
