@@ -101,6 +101,17 @@ class WinterTests(unittest.TestCase):
                 self.assertIsNone(g.current.last)
         self.assertTrue(g.sample(15, frame()))
 
+    def test_splits(self):
+        cup = SENSOR_GAMES["cup"][0](100)
+        for now in (110, 119, 131):
+            cup.current.done = True
+            cup.sample(now, frame())
+        self.assertEqual(cup.splits, [10, 7, 10])
+        self.assertEqual(cup.elapsed, 31)
+        self.assertIn("31.0秒", cup.success)
+        cup.sample(137, frame())
+        self.assertEqual(len(cup.splits), 3)
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))
