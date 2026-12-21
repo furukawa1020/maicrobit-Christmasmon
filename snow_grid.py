@@ -1,0 +1,88 @@
+"""Voice-driven tic-tac-toe with a deterministic local opponent."""
+from functools import lru_cache
+import re
+
+from spoken_input import spoken_numbers
+
+EMPTY = "." * 9
+ORDER = (4, 0, 2, 6, 8, 1, 3, 5, 7)
+LINES = ((0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6),
+         (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6))
+HUMAN, SANTA, DRAW = "雪", "星", "引き分け"
+OUTCOME = {HUMAN: "きみの勝ち！", SANTA: "ぼくの勝ち！", DRAW: "引き分け！"}
+
+
+def other(mark):
+    return HUMAN if mark == SANTA else SANTA
+
+
+def winner(board):
+    for i, j, k in LINES:
+        if board[i] != "." and board[i] == board[j] == board[k]:
+            return board[i]
+    return None if "." in board else DRAW
+
+
+def place(board, index, mark):
+    return board[:index] + mark + board[index+1:]
+
+
+def moves(board):
+    return (i for i in ORDER if board[i] == ".")
+
+
+@lru_cache(maxsize=12000)
+def score(board, turn):
+    """Evaluate from the side to move, preferring an earlier win."""
+    result = winner(board)
+    if result is not None:
+        if result == DRAW:
+            return 0
+        return (1 + board.count(".")) * (1 if result == turn else -1)
+    return max(-score(place(board, i, turn), other(turn)) for i in moves(board))
+
+
+def choose(board, turn):
+    return max(moves(board), key=lambda i: -score(place(board, i, turn), other(turn)))
+
+
+class SnowGrid:
+    def __init__(self):
+        self.board = None
+
+    def show(self):
+        # Numbers always refer to the same cell, even after a move.
+        cells = [v if v != "." else str(i) for i, v in enumerate(self.board, 1)]
+        return "、".join("".join(cells[i:i+3]) for i in (0, 3, 6)) + "。"
+
+    def move(self, number):
+        pos = number - 1
+        if not 0 <= pos < 9 or self.board[pos] != ".":
+            return "1から9の空いたマスを選んでね。" + self.show()
+        self.board = place(self.board, pos, HUMAN)
+        result = winner(self.board)
+        reply = f"雪を{number}番。"
+        if not result:
+            play = choose(self.board, SANTA)
+            self.board = place(self.board, play, SANTA)
+            reply += f"ぼくの星は{play+1}番。"
+            result = winner(self.board)
+        return reply + self.show() + OUTCOME.get(result, "")
+
+    def reply(self, key, context):
+        if re.fullmatch(r"(?:三|3)目並べ(?:を?(?:始めて|やろう|しよう))?", key):
+            self.board = EMPTY
+            return "きみは雪、ぼくは星！左上から横に1から9。「5番に置く」と言ってね。"
+        if key in ("三目並べをやめて", "3目並べをやめて"):
+            self.board = None
+            return "三目並べはここまでなのだ。"
+        if self.board is None:
+            return None
+        if key in ("三目並べの盤面は", "3目並べの盤面は", "盤面を見せて"):
+            return "きみは雪、ぼくは星。" + self.show() + OUTCOME.get(winner(self.board), "")
+        match = re.fullmatch(r"(?:雪を)?([0-9]{1,3})番に(?:置く|置いて)", spoken_numbers(key))
+        if match:
+            if winner(self.board):
+                return "対局は終わったのだ。「三目並べ」で再戦しよう！"
+            return self.move(int(match[1]))
+        return None
