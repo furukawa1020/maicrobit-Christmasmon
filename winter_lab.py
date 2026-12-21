@@ -1,7 +1,7 @@
 """Short-lived observations from paired light and magnetic readings."""
 from collections import deque
 import re
-from statistics import correlation
+from statistics import correlation, linear_regression
 
 from sensor_talk import light_level, magnetic_field
 from spoken_input import spoken_numbers
@@ -22,6 +22,21 @@ class WinterLab:
         self.pairs = deque(maxlen=20)
 
     def reply(self, key, context):
+        prediction = re.fullmatch(r"明るさ([0-9]{1,3})で(?:の)?磁場を予測して", spoken_numbers(key))
+        if prediction:
+            if len(self.pairs) < 3:
+                return "予測するには「同時に測って」で3組以上集めてね！"
+            x, y = zip(*self.pairs)
+            if len(set(x)) < 2:
+                return "明るさが一定だよ。明るさを変えて測ろう！"
+            level = int(prediction[1])
+            if not min(x) <= level <= max(x):
+                return f"測った範囲の{min(x)}から{max(x)}までで指定してね！"
+            slope, intercept = linear_regression(x, y)
+            estimate = slope * level + intercept
+            if estimate < 0:
+                return "予測した大きさが負になるよ。直線での予測は難しそうなのだ。"
+            return f"明るさ{level}での磁場の予測は約{round(estimate, 1):g}マイクロテスラなのだ。"
         if re.fullmatch(r"(?:光|明るさ)と磁場の相関(?:係数)?(?:は|を教えて)?", key):
             if len(self.pairs) < 3:
                 return "相関を見るには「同時に測って」で3組以上集めてね！"
