@@ -37,6 +37,20 @@ class RehearsalTests(unittest.TestCase):
         self.decode.side_effect = [RuntimeError()]
         self.assertNotIn("文字誤り率", self.run_script("wav,expect\na.wav,無効")[1])
 
+    def test_only_declared_spellings_accepted_and_scored(self):
+        data = "wav,expect,alias,alias\n1.wav,三回,3回,さんかい\n2.wav,雪,,\n"
+        self.decode.side_effect = ["３回", "雪"]
+        self.assertEqual(self.run_script(data)[0], 0)
+        self.decode.side_effect = ["さんかい？", "雪"]
+        code, text = self.run_script(data)
+        self.assertEqual(code, 0)
+        self.assertIn("正解「さんかい」", text)
+        self.assertIn("0.0%（0/5）", text)
+        self.decode.side_effect = ["4回", "雪"]
+        self.assertEqual(self.run_script(data)[0], 1)
+        self.assertEqual(self.run_script("wav,expect,alias\n1.wav,雪,？！")[0], 2)
+        self.assertEqual(self.run_script("wav,expect\n1.wav,雪,ゆき")[0], 2)
+
     def test_load_local_model_once_and_continue_after_missing_file(self):
         data = 'wav,expect\n1.wav,さんたもん\nmissing.wav,こんにちは\n\n2.wav,"妖精,サンタもん"\n'
         self.input.side_effect = [(b"a", ""), FileNotFoundError(), (b"b", "")]
