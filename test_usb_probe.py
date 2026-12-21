@@ -67,6 +67,20 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(code, expected)
             self.assertEqual("100ミリ秒連続で音割れ" in text, expected == 1)
 
+    @patch("usb_probe.Board")
+    def test_stream_levels_only_use_eligible_audio(self, factory):
+        packets = []
+        for i in range(150):
+            audio = bytes((0, 128))*80 if i < 30 else bytes((255, 253+i%2))*80
+            packets.append(SimpleNamespace(seq=i, audio=audio, playing=i<30, tune=None, mic=True, flags=1))
+        factory.return_value.read.side_effect = packets
+        code, text = self.probe("--mic-stream")
+        self.assertEqual(code, 0)
+        self.assertIn("余裕 66.2dB", text)
+        self.assertIn("下位10%点 -78.3dBFS", text)
+        self.assertIn("とても小さい", text)
+        self.assertIn("無音", usb_probe._stream_levels([0]*50, 0))
+
     def probe(self, *args):
         output = io.StringIO()
         with redirect_stdout(output):
