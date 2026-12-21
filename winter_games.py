@@ -279,6 +279,8 @@ class Cup:
 
     def __init__(self, now):
         self.deadline = now + 105
+        self.started = now
+        self.splits = []
         self.index = 0
         self.hint = self.intro
         self.next_at = now
@@ -293,13 +295,17 @@ class Cup:
             self.failed = self.current.failed
             self.hint = f"{self.index+1}/3　{self.current.title}\n{self.current.hint}"
             return False
+        self.splits.append(now - self.next_at)
         self.index += 1
         if self.index == len(self.courses):
+            self.elapsed = now - self.started
+            times = "・".join(f"{t:.1f}" for t in self.splits)
+            self.success = f"完走 {self.elapsed:.1f}秒　各種目 {times}秒（合計は準備時間込み）"
             return True
         # The gesture that cleared a course must not set up the next one.
         self.next_at = now + 2
         self.current = self.courses[self.index](self.next_at)
-        self.hint = f"次は{self.current.title}　{self.current.intro}"
+        self.hint = f"区間 {self.splits[-1]:.1f}秒　次は{self.current.title}　{self.current.intro}"
         return False
 
 
