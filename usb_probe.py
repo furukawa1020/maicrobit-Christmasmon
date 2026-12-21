@@ -431,8 +431,8 @@ def main(argv=None):
                        help="既に実行した無音テストの結果を照合します。楽譜は変更しません。")
     parser.add_argument("--start", type=float, metavar="秒", help="WAVの開始位置を秒で指定します（既定は先頭）。")
     parser.add_argument("--duration", type=float, metavar="秒", help="WAVの再生時間を秒で指定します（既定は末尾まで）。")
-    parser.add_argument("--channel", choices=("mix", "left", "right"),
-                        help="ステレオWAVから使う音を選びます（既定は左右の平均）。")
+    parser.add_argument("--channel", choices=("mix", "left", "right", "auto"),
+                        help="既定は左右の平均。auto は打ち消しや極端な音量差があれば片側を使います。")
     parser.add_argument("--preview", metavar="FILE.wav",
                         help="--check-wav は本体向けの音、--check-mic-wav は認識前の音を新規WAVに保存します。")
     parser.add_argument("--transcribe", action="store_true",

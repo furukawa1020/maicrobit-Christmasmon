@@ -63,19 +63,26 @@ def _read_mono(path, start, duration, channel, *, microphone=False):
     else:
         samples = np.frombuffer(raw, "<i2").reshape(-1, channels)
     warning = ""
-    if channel == "mix":
+    if channel in ("mix", "auto"):
         mono = samples.mean(axis=1)
         if channels == 2:
             # A mix at least 20 dB below *both* individual tracks (after
             # removing DC) suggests cancellation rather than quiet speech.
-            quieter = np.std(samples, axis=0).min()
-            if quieter > 0 and np.std(mono) <= .1 * quieter:
+            levels = np.std(samples, axis=0)
+            quieter = levels.min()
+            cancelled = quieter > 0 and np.std(mono) <= .1 * quieter
+            if channel == "auto" and (cancelled or levels.max() > 10 * quieter):
+                index = levels.argmax()
+                mono = samples[:, index].astype(float)
+                reason = "左右が打ち消し合う" if cancelled else "左右の音量差が大きい"
+                warning = f"{reason}ため、{'左右'[index]}を自動選択しました。"
+            elif cancelled:
                 warning = ("左右の音が打ち消し合っています。"
                            "--channel left または --channel right で片側を確認してください。")
     elif channels == 2 and channel in ("left", "right"):
         mono = samples[:, 0 if channel == "left" else 1].astype(float)
     else:
-        raise ValueError("左右を選ぶ場合はステレオWAVと left または right を指定してください。")
+        raise ValueError("mix または auto、ステレオWAVなら left や right も指定できます。")
     return rate, mono, warning
 
 
