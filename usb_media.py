@@ -122,6 +122,27 @@ def _level_report(wire):
             f"上位2%点 {label(high)}{difference}。")
 
 
+def _spectrum_report(wire):
+    """Average overlapping 100 ms spectra on the simulated 8 kHz link."""
+    import numpy as np
+    from hearing import _ULAW
+
+    if len(wire) < 800:
+        return ""
+    pcm = _ULAW[np.frombuffer(wire, np.uint8)]
+    frames = np.lib.stride_tricks.sliding_window_view(pcm, 800)[::400]
+    windowed = (frames - frames.mean(axis=1, keepdims=True)) * np.hanning(800)
+    power = (abs(np.fft.rfft(windowed, axis=1))**2).sum(axis=0)
+    total = power[1:].sum()
+    if not total:
+        return ""
+    low, speech = power[1:8].sum()/total, power[8:341].sum()/total
+    report = f"帯域別の電力比は10〜70Hz {low:.0%}、80〜3400Hz {speech:.0%}。"
+    if low >= .6:
+        report += "低音が強いため、机の振動や電源のハムを確認してください。"
+    return report
+
+
 def _mic_edges(wire):
     """Check the first and last 60 ms before any trimming or level changes."""
     import numpy as np
@@ -161,6 +182,7 @@ def check_microphone_wav(path, *, start=0, duration=None, channel="mix", preview
                f"持続する音割れの兆候{'あり' if clipped else 'なし'}。")
     summary += _level_report(wire)
     summary += _mic_edges(wire)
+    summary += _spectrum_report(wire)
     if pcm is None:
         summary += "声の区間を検出できません。声の前後を含めて確認してください。"
     elif preview is not None:

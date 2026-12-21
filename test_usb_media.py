@@ -127,6 +127,16 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(usb_media._mic_edges(bytes(4000)), "")
         self.assertEqual(usb_media._mic_edges(bytes(range(256))), "")
 
+    def test_microphone_band_energy_separates_vibration_and_voice(self):
+        t = np.arange(8000)/8000
+        for hz, band, warn in [(40, "10〜70Hz", True), (250, "80〜3400Hz", False)]:
+            wavfile.write(self.file, 8000, (500 + 3500*np.sin(2*np.pi*hz*t)).astype(np.int16))
+            detail = usb_media.check_microphone_wav(self.file)[1]
+            self.assertIn(band+" 100%", detail)
+            self.assertEqual("机の振動" in detail, warn)
+        self.assertEqual(usb_media._spectrum_report(bytes(800)), "")
+        self.assertEqual(usb_media._spectrum_report(bytes(600)), "")
+
     def test_mic_level_percentiles_and_db_difference_ignore_dc_and_constant_blocks(self):
         tone = np.sin(2*np.pi*200*np.arange(4000)/8000)
         wavfile.write(self.file, 8000, (1500 + np.r_[tone*500, tone*5000]).astype(np.int16))
