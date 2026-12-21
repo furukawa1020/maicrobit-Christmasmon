@@ -188,6 +188,22 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(v.editor.notes, ((1, 4, 55), (5, 13, 45), *notes[2:]))
         self.assertEqual(menu.entrycget(label, "state"), "disabled")
 
+    def test_variation_roll(self):
+        v = self.view
+        label = "約100msごとに同音を連打"
+        notes = [(3, 11, 50), (20, 4, 58), (28, 15, 72), (51, 9, 49)]
+        self.finish_song(notes)
+        v.select(0)
+        v.select(2, True)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, ((3, 6, 50), (9, 5, 50), notes[1],
+                                          (28, 5, 72), (33, 5, 72), (38, 5, 72), notes[3]))
+        self.assertEqual(v.selection(), (0, 5))
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.selection(), (0, 2))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
