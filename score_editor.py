@@ -92,6 +92,21 @@ def answer_up(notes, first, last):
     return notes[:last+1] + response + tail, (last+1, last+len(call))
 
 
+def pedal(notes, first, last):
+    bass = notes[first][2] - 12
+    if bass < 12:
+        return
+    parts = []
+    for start, duration, key in notes[first:last+1]:
+        if duration < 8:
+            parts.append((start, duration, key))
+            continue
+        half = duration // 2
+        parts.extend(((start, half, key), (start+half, duration-half, bass)))
+    if len(parts) > last-first+1:
+        return notes[:first] + tuple(parts) + notes[last+1:], (first, first+len(parts)-1)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -525,6 +540,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("長い音の後半に低い主音を挟む", "", pedal),
             ("100ms後に全音上で応答", "", answer_up),
             ("最初の音を主音にした長調の五音音階", "", pentatonic),
             ("最後の音に半音下の前打音", "", grace),
