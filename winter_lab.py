@@ -1,5 +1,6 @@
 """Short-lived observations from paired light and magnetic readings."""
-from collections import deque
+from collections import Counter, deque
+from math import hypot, isclose
 import re
 from statistics import correlation, linear_regression
 
@@ -20,12 +21,45 @@ def describe(pair):
 SEAT = r"[ぁ-んァ-ヶ一-龥ーA-Za-z0-9]{1,8}席"
 
 
+def guess_seat(samples, point):
+    """Weighted three-neighbour vote including ties at the boundary."""
+    light, field = point
+    xs, ys = zip(*(pair for _, pair in samples))
+    spread_x = max(max(xs) - min(xs), 1)
+    spread_y = max(max(ys) - min(ys), 1)
+    ranked = sorted((hypot((light-x)/spread_x, (field-y)/spread_y), name)
+                    for name, (x, y) in samples)
+    cutoff = ranked[min(len(ranked), 3)-1][0] if ranked[0][0] else 0
+    votes = Counter()
+    for distance, name in ranked:
+        if distance > cutoff:
+            break
+        votes[name] += 1 / distance if distance else 1
+    top = votes.most_common(2)
+    if len(top) == 2 and isclose(top[0][1], top[1][1]):
+        return None
+    return top[0][0]
+
+
 class WinterLab:
     def __init__(self):
         self.pairs = deque(maxlen=20)
         self.seats = {}
 
+    def examples(self):
+        return [(name, pair) for name, pairs in self.seats.items() for pair in pairs]
+
     def reply(self, key, context):
+        if key in ("どの席にいる", "どの席にいるの", "席を当てて"):
+            if len(self.seats) < 2:
+                return "「ここは赤い席と覚えて」で2席以上教えてね！"
+            point = reading(context)
+            if point is None:
+                return "明るさと磁場が今はそろわないのだ。"
+            name = guess_seat(self.examples(), point)
+            if not name:
+                return "同点で決められないよ。見本を増やしてね！"
+            return f"光と磁場の見本から予想すると、{name}かな？"
         seat = re.fullmatch(rf"ここ(?:は|を)({SEAT})と(?:して)?覚えて", key)
         if seat:
             pair = reading(context)
