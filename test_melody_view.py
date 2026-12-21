@@ -235,6 +235,23 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_variation_answer_up(self):
+        v = self.view
+        label = "100ms後に全音上で応答"
+        notes = [(0, 5, 114), (8, 9, 62), (20, 4, 61), (27, 180, 60)]
+        self.finish_song(notes)
+        menu = v.edit_menu.variations
+        for index in (0, 3):
+            v.select(index)
+            self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.select(1)
+        v.select(2, True)
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (*notes[:3], (29, 9, 64), (41, 4, 63), (48, 180, 60)))
+        self.assertEqual(v.selection(), (3, 4))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
