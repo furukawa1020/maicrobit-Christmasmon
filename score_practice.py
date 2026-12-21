@@ -18,6 +18,11 @@ def comparison(reference, attempt):
     return first + [n._replace(start=n.start+shift, end=n.end+shift) for n in attempt]
 
 
+def single_pitch(reference, attempt):
+    # A common key lets us hear onset and release differences on their own.
+    return [n._replace(key=60) for n in comparison(reference, attempt)]
+
+
 def pitch_match(reference, attempt):
     """Weighted edit distance between semitone steps, independent of starting pitch."""
     def steps(notes):

@@ -341,6 +341,21 @@ class ViewerTests(unittest.TestCase):
         v.analysis.invoke(label)
         self.assertIn("ありません", info.call_args.args[1])
 
+    @patch("score_player.MidiPort")
+    def test_single_pitch(self, port):
+        data = self.finish_song([(2, 5, 61), (10, 5, 72)])
+        v = self.view
+        label = "リズムだけを聴き比べる"
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+        v.practice.toggle.invoke()
+        self.sing_take(data, [(1, 6, 74), (9, 8, 81), (18, 8, 75)])
+        v.training.invoke(label)
+        self.assertEqual([(e.tick, e.key) for e in v.player.sequence if e.on],
+                         [(0, 60), (160, 60), (760, 60), (920, 60), (1100, 60)])
+        v.training.invoke("リズム比較を停止")
+        self.assertFalse(v.player.playing)
+        self.assertEqual(v.practice.reference[0].key, 61)
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
