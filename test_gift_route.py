@@ -77,6 +77,30 @@ class DeliveryTests(TestCase):
         self.ask("配達地図を消して")
         self.assertFalse(self.game.blocked)
 
+    def test_deliver_against_frozen_absolute_shake_checkpoints(self):
+        start, check = "配達に出発", "配達の確認"
+        def count(n):
+            return f"振られた回数は{n}回。"
+        self.assertIn("本体", self.ask(start))
+        self.ask("あ家は東2北0")
+        self.ask("い家は東4北0")
+        self.assertIn("上限", self.ask(start, count(248)))
+        self.assertIn("あと2回", self.ask(start, count(8)))
+        self.assertIn("あと1回", self.ask(check, count(9)))
+        self.assertIn("あと1回", self.ask(check, count(9)))
+        self.assertIn("あ家、い家に到着！ガレージまであと3回", self.ask(check, count(13)))
+        self.assertIn("配達完了", self.ask(check, count(16)))
+        self.assertIn("始めて", self.ask(check, count(17)))
+        for bad in (count(8), ""):
+            self.ask(start, count(8))
+            self.ask(check, count(9))
+            self.assertIn("やり直し", self.ask(check, bad))
+            self.assertIn("始めて", self.ask(check, count(10)))
+        for edit in ("え家は東1北0", "東0南1は通行止め", "配達地図を消して"):
+            self.ask(start, count(0))
+            self.ask(edit)
+            self.assertIn("始めて", self.ask(check, count(2)))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
