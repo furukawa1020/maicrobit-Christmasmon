@@ -26,6 +26,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from jam import arrange
 from host_games import Slalom, slalom_request
 from host_games import LightDrums, light_drums_request
 from host_games import BellComposer, composer_request
@@ -488,6 +489,11 @@ class Chat:
                             continue
                         title = f"ベル　{tempo} BPM" if tempo else "ベルの輪唱" if canon else "手作りベル"
                         performance = Performance(title, notes, bool(canon), bpm=tempo or 120)
+                    if performance is None:
+                        performance = arrange(text, self.bell_notes, self.drum_hits)
+                        if isinstance(performance, str):
+                            self.emit("info", performance)
+                            continue
                     if performance is not None:
                         sound = performance.render()
                         pcm = convert_voice(sound)

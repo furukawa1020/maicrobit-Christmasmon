@@ -1,0 +1,26 @@
+"""Check generated arrangements through the operator commands and audio path."""
+import io
+import unittest
+
+from board import convert_voice
+from jam import arrange
+
+
+class JamTests(unittest.TestCase):
+    def test_rhythm(self):
+        from test_host import HostTests
+        t = HostTests()
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        song, _, brain = t.process(b"voice", "八分割で三回ドラム！")
+        brain.reply.assert_not_called()
+        self.assertEqual([round(x*5) for x in song.hits], [0, 2, 5, 8, 10, 13])
+        self.assertTrue(convert_voice(song.render()))
+        self.assertIsInstance(arrange("8分割で0回ドラム", (), ()), str)
+        self.assertIsNone(arrange("8分割で3回ドラムを叩かないで", (), ()))
+        for slots in range(4, 17):
+            for count in range(1, slots+1):
+                pattern = arrange(f"{slots}分割で{count}回ドラム", (), ()).hits
+                gaps = [round((b-a)*5) for a, b in zip(pattern, pattern[1:])]
+                self.assertEqual(len(pattern), 2*count)
+                self.assertLessEqual(max(gaps)-min(gaps), 1)
