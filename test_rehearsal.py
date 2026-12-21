@@ -64,6 +64,34 @@ class RehearsalTests(unittest.TestCase):
             with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()):
                 self.run_script("", "--max-ms", value)
 
+    def test_noise_is_reproducible_and_meets_target_before_quantisation(self):
+        import numpy as np
+        from audio_check import _compress
+        from hearing import _ULAW
+        signal = 1800 * np.sin(2*np.pi*200*np.arange(8000)/8000)
+        wire = bytes(_compress(int(v)) for v in signal)
+        decoded = _ULAW[np.frombuffer(wire, np.uint8)]
+        for target in (0, 10, 20):
+            mixed = rehearsal.noisy_input(wire, target)
+            self.assertEqual(mixed, rehearsal.noisy_input(wire, target))
+            noise = _ULAW[np.frombuffer(mixed, np.uint8)] - decoded
+            self.assertAlmostEqual(20*np.log10(decoded.std()/noise.std()), target, delta=.4)
+        self.assertEqual(rehearsal.noisy_input(bytes(8000), 0), bytes(8000))
+
+    def test_noise_trial_compares_original_and_only_reuses_model(self):
+        self.decode.side_effect = ["雪", "駅"]
+        code, text = self.run_script("wav,expect\n1.wav,雪", "--snr-db", "5")
+        self.assertEqual(code, 1)
+        self.assertIn("合格 1/1", text)
+        self.assertIn("目標S/N比 5dB", text)
+        self.assertIn("合格 0/1", text)
+        self.factory.assert_called_once()
+        self.assertEqual(self.decode.call_args_list[0], call(b"wire"))
+        self.assertNotEqual(self.decode.call_args_list[1], call(b"wire"))
+        for value in ("inf", "nan", "61", "-21"):
+            with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()):
+                self.run_script("", "--snr-db", value)
+
     def test_load_local_model_once_and_continue_after_missing_file(self):
         data = 'wav,expect\n1.wav,さんたもん\nmissing.wav,こんにちは\n\n2.wav,"妖精,サンタもん"\n'
         self.input.side_effect = [(b"a", ""), FileNotFoundError(), (b"b", "")]

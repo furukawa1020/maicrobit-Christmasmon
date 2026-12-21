@@ -85,13 +85,36 @@ def read_script(path):
     return cases
 
 
-def rehearse(cases, recognizer, max_ms=None):
+def noisy_input(wire, snr_db):
+    """Add deterministic white noise at 8 kHz, then simulate µ-law again."""
+    import numpy as np
+    from audio_check import _compress
+    from hearing import _ULAW
+
+    if len(wire) < 2:
+        return wire
+    signal = _ULAW[np.frombuffer(wire, np.uint8)].astype(float)
+    rms = signal.std()
+    if not rms:
+        return wire
+    noise = np.random.default_rng(21).normal(size=len(signal))
+    noise -= noise.mean()
+    # SNR applies to the AC energy across the full clip, before the
+    # simulated microphone clips and compresses the mixed waveform.
+    noise *= rms / (noise.std() * 10**(snr_db/20))
+    mixed = np.rint(signal + noise).clip(-32768, 32767)
+    return bytes(_compress(int(sample)) for sample in mixed)
+
+
+def rehearse(cases, recognizer, max_ms=None, snr_db=None):
     for line, wav, expected in cases:
         try:
             wire, _ = microphone_input(wav)
         except (ValueError, OSError):
             yield Take(line, expected, "", "音源を読み込めません")
             continue
+        if snr_db is not None:
+            wire = noisy_input(wire, snr_db)
         try:
             start = time.perf_counter_ns()
             text = recognizer.transcribe(wire)
@@ -133,17 +156,25 @@ def main(argv=None):
     parser.add_argument("script", type=Path, help="録音と正解を並べた台本CSV")
     parser.add_argument("--max-ms", type=float, metavar="ミリ秒",
                         help="モデル起動とWAV読込を除いた認識時間が上限を超えたら不合格")
+    parser.add_argument("--snr-db", type=float, metavar="dB",
+                        help="原音に加えて、指定S/N比（-20〜60dB）の白色雑音を足した音でも照合")
     args = parser.parse_args(argv)
     if args.max_ms is not None and (not math.isfinite(args.max_ms) or args.max_ms <= 0):
         parser.error("--max-ms には正の有限なミリ秒数を指定してください。")
+    if args.snr_db is not None and not -20 <= args.snr_db <= 60:
+        parser.error("--snr-db は -20〜60 の範囲で指定してください。")
     try:
         cases = read_script(args.script)
-        takes = list(rehearse(cases, Hearing(), args.max_ms))
+        recognizer = Hearing()
+        conditions = [None] if args.snr_db is None else [None, args.snr_db]
+        batches = [(db, list(rehearse(cases, recognizer, args.max_ms, db))) for db in conditions]
     except (csv.Error, ValueError, ImportError, OSError, RuntimeError) as exc:
         print(f"リハーサルを開始できません。{exc}")
         return 2
-    print(describe(takes))
-    return 0 if all(t.passed for t in takes) else 1
+    for db, takes in batches:
+        print("原音" if db is None else f"白色雑音を付加（圧縮前の目標S/N比 {db:g}dB）")
+        print(describe(takes))
+    return 0 if all(t.passed for _, takes in batches for t in takes) else 1
 
 
 if __name__ == "__main__":
