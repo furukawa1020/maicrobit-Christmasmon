@@ -50,6 +50,14 @@ class JamTests(unittest.TestCase):
         self.assertTrue(convert_voice(p.render()))
         self.assertIsInstance(arrange("ベルで返事して", (), ()), str)
 
+    def test_swing(self):
+        notes = (81, 76, 72, 79)
+        song = arrange("ベルをスイングして", notes, (0, .2, 1, 2.25))
+        self.assertEqual(song.bell_times, (0, 1, 1.5, 2.5))
+        self.assertFalse(song.hits)
+        self.assertEqual(arrange("ベルをスイングして", notes, ()).bell_times[2], 1)
+        self.assertTrue(convert_voice(arrange("ベルをスイングして", notes, (0, 3, 6, 9)).render()))
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()
