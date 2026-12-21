@@ -47,6 +47,21 @@ def bell_tone(hz, count):
     return tone * attack * release
 
 
+def ladder_wav(notes, speed=100):
+    """Change the score clock rather than the sample rate to keep pitch constant."""
+    import numpy as np
+
+    if not notes:
+        return wav_data(np.empty((0, 1), dtype="<i2"))
+    pause = np.zeros((RATE, 1), dtype="<i2")
+    takes = []
+    for fraction in (.8, .9, 1):
+        if takes:
+            takes.append(pause)
+        takes.append(mix_pcm(notes, speed*fraction))
+    return wav_data(np.concatenate(takes))
+
+
 def metronome_wav(notes, speed=100, *, beats=4):
     return render_wav(notes, speed, click=beats)
 
@@ -71,8 +86,11 @@ def click_sound(accent):
     return gain * np.hanning(len(t)) * np.sin(2 * np.pi * hz * t)
 
 
-def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, click=0, guide=False,
-               bell=False):
+def render_wav(notes, speed=100, **options):
+    return wav_data(mix_pcm(notes, speed, **options))
+
+
+def mix_pcm(notes, speed, *, split=False, backing=False, count_in=0, click=0, guide=False, bell=False):
     import numpy as np
 
     samples_per_tick = RATE * tempo(speed) / (PPQ * 1_000_000)
@@ -127,9 +145,13 @@ def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, clic
     if count_in:
         lead = count_in_samples(count_in, speed)
         pcm = np.concatenate((np.repeat(lead[:, None], channels, axis=1), pcm))
+    return pcm
+
+
+def wav_data(pcm):
     buffer = BytesIO()
     with wave.open(buffer, "wb") as output:
-        output.setnchannels(channels)
+        output.setnchannels(pcm.shape[1])
         output.setsampwidth(2)
         output.setframerate(RATE)
         output.writeframes(pcm.tobytes())

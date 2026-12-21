@@ -92,6 +92,27 @@ class WavTests(unittest.TestCase):
         self.assertGreater(spectrum[1214], spectrum[440] * .05)
         self.assertLess(spectrum[1320], spectrum[1214] * .1)
 
+    def test_ladder_wav_gaps_tempo_and_pitch(self):
+        from score_wav import ladder_wav
+        song = original([(0, 50, 69)])
+        for speed in (50, 113, 150):
+            with wave.open(BytesIO(ladder_wav(song, speed))) as stream:
+                pcm = np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
+            cursor = 0
+            previous = float("inf")
+            for factor in (.8, .9, 1):
+                expected = self.samples(song, speed*factor)
+                self.assertLess(len(expected), previous)
+                previous = len(expected)
+                take = pcm[cursor:cursor+len(expected)]
+                np.testing.assert_array_equal(take, expected)
+                self.assertAlmostEqual(np.argmax(abs(np.fft.rfft(take))) * RATE/len(take), 440, delta=1)
+                cursor += len(take)
+                if factor < 1:
+                    self.assertFalse(pcm[cursor:cursor+RATE].any())
+                    cursor += RATE
+            self.assertEqual(cursor, len(pcm))
+
     def test_pitch_and_duration_follow_transposition_and_speed(self):
         song = arrange(original([(0, 25, 57)]), semitones=12)
         samples = self.samples(song, speed=50)
