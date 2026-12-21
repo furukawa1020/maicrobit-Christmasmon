@@ -20,6 +20,14 @@ class JamTests(unittest.TestCase):
         self.assertIn("120.0 BPM", report((1, 1.5, 2, 2.5)))
         self.assertIn("70 ミリ秒", report((0, .6, 1, 1.5)))
 
+    def test_even_beats(self):
+        original = (0, .33, .96, 1.5)
+        p = arrange("ドラムを揃えて", (), original)
+        self.assertEqual(p.hits, (0, .5, 1., 1.5))
+        self.assertTrue(convert_voice(p.render()))
+        self.assertNotEqual(p.hits, original)
+        self.assertIsInstance(arrange("ドラムをそろえて", (), ()), str)
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()
