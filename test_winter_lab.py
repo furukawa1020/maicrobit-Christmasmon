@@ -48,6 +48,21 @@ class LabTests(TestCase):
         self.assertIn("約4マイクロテスラ", self.ask(query))
         self.assertIn("明るさは0、磁場は2", self.ask("実験ノートの1番は"))
 
+    def test_seats_are_bounded_and_separate_from_experiment(self):
+        add = "ここは赤い席と覚えて"
+        self.assertIn("両方", self.ask(add))
+        self.assertIn("まだない", self.ask("場所の見本は"))
+        for i in range(10):
+            self.ask(add, frame(i, 20))
+        self.assertIn("赤い席は8組", self.ask("場所の見本は"))
+        self.assertEqual(self.bot._winter_lab.seats["赤い席"][0], (2, 20))
+        for j in range(5):
+            self.ask(f"ここは{j}席と覚えて", frame(10, j))
+        self.assertIn("6席まで", self.ask("ここは青い席と覚えて", frame(40, 30)))
+        self.assertIn("0組", self.ask("実験ノートの1番は"))
+        self.bot.clear()
+        self.assertIn("まだない", self.ask("席の見本は"))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
