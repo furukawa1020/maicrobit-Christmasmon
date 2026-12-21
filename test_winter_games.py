@@ -1,0 +1,31 @@
+from types import SimpleNamespace
+import unittest
+
+from santa_chat import SENSOR_GAMES
+
+
+def frame(x=0, y=0, z=1000, light=170):
+    return SimpleNamespace(x=x, y=y, z=z, light=light)
+
+
+class WinterTests(unittest.TestCase):
+    def test_curling(self):
+        factory, match = SENSOR_GAMES["curling"]
+        self.assertTrue(match("カーリングゲーム！"))
+        self.assertFalse(match("カーリングゲームしないで"))
+        for push in (5, 20, 32):
+            game = factory(0)
+            game.sample(0, frame())
+            for i in range(1, 61):
+                done = game.sample(i/20, frame(600, z=800) if i <= push else frame())
+            self.assertEqual(done, push == 20)
+            if done:
+                self.assertAlmostEqual(game.distance, 100)
+            else:
+                self.assertTrue(game.failed)
+        game = factory(0)
+        game.sample(0, frame())
+        game.sample(.2, frame(600, z=800))
+        self.assertGreater(game.speed, 0)
+        game.sample(1, frame())
+        self.assertEqual(game.speed, 0)

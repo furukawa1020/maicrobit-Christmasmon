@@ -26,6 +26,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
+from winter_games import GAMES as WINTER_GAMES
 from jam import arrange
 from host_games import Slalom, slalom_request
 from host_games import LightDrums, light_drums_request
@@ -49,6 +50,7 @@ from play_requests import (Activities, BalanceGame, ChatterInterval, LightGame, 
 
 
 SENSOR_GAMES = {
+    **WINTER_GAMES,
     "slalom": (Slalom, slalom_request),
     "light_drums": (LightDrums, light_drums_request),
     "composer": (BellComposer, composer_request),
