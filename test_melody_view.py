@@ -430,6 +430,21 @@ class ViewerTests(unittest.TestCase):
         v.files.invoke("メトロノーム付きWAVを保存…")
         write.assert_called_once_with("click.wav", expected)
 
+    @patch("score_project.write")
+    @patch("melody_view.filedialog.asksaveasfilename", return_value="guide.wav")
+    @patch("melody_view.messagebox.showinfo")
+    def test_guide_wav(self, info, dialog, write):
+        from score_wav import guide_wav
+        self.finish_song([(2, 15, 64), (20, 12, 69)])
+        v = self.view
+        label = "歌い出しガイド付きカラオケWAVを保存…"
+        v.files.invoke(label)
+        info.assert_called_once()
+        dialog.assert_not_called()
+        v.arrange.chords.set(True)
+        v.files.invoke(label)
+        write.assert_called_once_with("guide.wav", guide_wav(v.arrangement()))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

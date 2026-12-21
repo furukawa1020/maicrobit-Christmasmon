@@ -64,6 +64,19 @@ class WavTests(unittest.TestCase):
                 self.assertEqual(np.argmax(abs(np.fft.rfft(click))) * 20, 880 if i % beats else 1320)
                 self.assertFalse(pcm[start+RATE//20:round((i+1)*step)].any())
 
+    def test_guide_wav_keeps_only_first_lead_and_all_backing(self):
+        from score_wav import guide_wav
+        lead = original([(5, 5, 60), (15, 5, 66), (45, 5, 72)])
+        chord = lead[0]._replace(start=600, end=700, key=48, channel=2)
+        with wave.open(BytesIO(guide_wav([chord] + lead[::-1]))) as stream:
+            pcm = np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
+        self.assertEqual(len(pcm), RATE)
+        self.assertFalse(pcm[:RATE//10].any())
+        self.assertTrue(pcm[RATE//10:RATE//5].any())
+        self.assertTrue(pcm[3*RATE//5:7*RATE//10].any())
+        self.assertFalse(pcm[3*RATE//10:2*RATE//5].any())
+        self.assertFalse(pcm[9*RATE//10:].any())
+
     def test_pitch_and_duration_follow_transposition_and_speed(self):
         song = arrange(original([(0, 25, 57)]), semitones=12)
         samples = self.samples(song, speed=50)
