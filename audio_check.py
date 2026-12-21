@@ -32,6 +32,13 @@ def _compress(sample):
     return 255 ^ (magnitude | (128 if sample < 0 else 0))
 
 
+def _expand(code):
+    # G.711 µ-law, segment exponent + 4-bit mantissa, signed 16-bit scale.
+    n = code ^ 0xff
+    value = ((132 + ((n & 15) << 3)) << ((n >> 4) & 7)) - 132
+    return -value if n & 128 else value
+
+
 def _tone_hz(samples, rate):
     import numpy as np
 

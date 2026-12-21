@@ -54,6 +54,19 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("95%点 55.0 ミリ秒", text)
         self.assertIn("40ミリ秒超 9 回", text)
 
+    @patch("usb_probe.Board")
+    def test_mic_stream_clipping_requires_consecutive_valid_samples(self, factory):
+        for interruption, expected in (("none", 1), ("gap", 0), ("playing", 0)):
+            def packet(i):
+                seq = i + (interruption == "gap" and i >= 22)
+                audio = b"\x00\x80"*80 if 20 <= i < 25 else bytes((50+i%20, 222))*80
+                return SimpleNamespace(seq=seq, audio=audio, playing=interruption == "playing" and i == 22,
+                                       flags=1, mic=True, tune=None)
+            factory.return_value.read.side_effect = [packet(i) for i in range(150)]
+            code, text = self.probe("--mic-stream")
+            self.assertEqual(code, expected)
+            self.assertEqual("100ミリ秒連続で音割れ" in text, expected == 1)
+
     def probe(self, *args):
         output = io.StringIO()
         with redirect_stdout(output):
