@@ -56,6 +56,7 @@ class Performance:
     hits: tuple[float, ...] = ()
     remember: bool = False
     bpm: int = 120
+    bell_times: tuple[float, ...] = ()
 
     def _drums(self, rate):
         import numpy as np
@@ -72,7 +73,7 @@ class Performance:
 
     def _bells(self, rate):
         import numpy as np
-        times = self.hits or tuple(i * 60 / self.bpm for i in range(len(self.notes)))
+        times = self.bell_times or self.hits or tuple(i * 60 / self.bpm for i in range(len(self.notes)))
         starts = [round(t * rate) for t in times]
         mix = np.zeros(starts[-1] + rate)
         t = np.arange(rate) / rate
@@ -95,6 +96,8 @@ class Performance:
             mix = self._bells(rate)
             if self.hits:
                 drums = self._drums(rate)
+                if len(drums) > len(mix):
+                    mix = np.pad(mix, (0, len(drums)-len(mix)))
                 mix[:len(drums)] += .85 * drums
         else:
             mix = self._drums(rate)
