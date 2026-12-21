@@ -37,6 +37,18 @@ class HearingTests(unittest.TestCase):
             result.text = raw
             self.assertEqual(_clean(result), "")
 
+    def test_effects_are_only_labels_when_bracketed(self):
+        result = Mock(no_speech_prob=.02, avg_logprob=-.3, compression_ratio=1)
+        for label in ("［効果音］", "[sound effects & applause]", "【環境音、会場のざわめき】",
+                      "(BACKGROUND NOISE)"):
+            result.text = label + " はい！"
+            self.assertEqual(_clean(result), "はい！")
+            result.text = label
+            self.assertEqual(_clean(result), "")
+        for request in ("効果音", "効果音が欲しい", "演奏して（音楽と環境音の合奏）"):
+            result.text = request
+            self.assertEqual(_clean(result), request)
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000
