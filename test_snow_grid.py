@@ -64,6 +64,22 @@ class SnowTests(TestCase):
         self.ask("2番に置く")
         self.assertIn("やり直して", self.ask(end, ctx(56)))
 
+    def test_light_grid_spans_nine_cells(self):
+        row, col = "影で行を決めて", "影で列を決めて"
+        lamp = lambda n: f"明るさは{n}/255。"
+        for i, x in enumerate((0, 86, 171)):
+            for j, y in enumerate((85, 170, 255)):
+                self.ask("三目並べ")
+                self.assertIn(f"{i+1}行目", self.ask(row, lamp(x)))
+                self.assertIn(f"雪を{i*3+j+1}番", self.ask(col, lamp(y)))
+                self.assertIn("先に", self.ask(col, lamp(y)))
+        self.ask(row, lamp(0))
+        self.assertIn("読めない", self.ask(col))
+        self.assertIn("先に", self.ask(col, lamp(0)))
+        self.ask(row, lamp(0))
+        self.ask("振ってマスを選ぶ", "振られた回数は1回。")
+        self.assertIn("先に", self.ask(col, lamp(0)))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
