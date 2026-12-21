@@ -48,6 +48,22 @@ class SnowTests(TestCase):
         self.ask("三目並べを始めて")
         self.assertEqual(self.game.board, EMPTY)
 
+    def test_shake_uses_delta_and_clears_on_move(self):
+        self.ask("三目並べ")
+        start, end = "振ってマスを選ぶ", "マスを決めて"
+        ctx = lambda n: f"振られた回数は{n}回。"
+        self.assertIn("本体", self.ask(start))
+        for value in (43, 68, 255):
+            self.ask(start, ctx(50))
+            self.assertIn("やり直して", self.ask(end, ctx(value)))
+        self.ask(start, ctx(50))
+        self.assertIn("まだ", self.ask(end, ctx(50)))
+        self.assertIn("雪を5番", self.ask(end, ctx(55)))
+        self.assertIn("やり直して", self.ask(end, ctx(56)))
+        self.ask(start, ctx(50))
+        self.ask("2番に置く")
+        self.assertIn("やり直して", self.ask(end, ctx(56)))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
