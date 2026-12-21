@@ -26,7 +26,7 @@ from party_games import TiltSelector, tilt_request
 from party_games import ClapGame, rhythm_request
 from party_games import FreezeGame, freeze_request
 from party_games import ShadeGame, shade_request
-from winter_games import GAMES as WINTER_GAMES
+from winter_games import Cup, GAMES as WINTER_GAMES
 from jam import arrange
 from host_games import Slalom, slalom_request
 from host_games import LightDrums, light_drums_request
@@ -208,6 +208,7 @@ class Chat:
         self.last_game = None
         self.bell_notes = ()
         self.kept_bells = ()
+        self.cup_best = None
         self.drum_hits = ()
         self.reaction_score = (0, 0.0, None)
         self._game_hint = ""
@@ -1026,6 +1027,7 @@ class Chat:
                 self.last_game = None
                 self.bell_notes = ()
                 self.kept_bells = ()
+                self.cup_best = None
                 self.drum_hits = ()
                 self.last_timing = None
                 self.voice_counts = VoiceCounts()
@@ -1290,6 +1292,16 @@ class Chat:
                 self.request(f"{game.choice.title}を歌って！")
                 return
             self.score_game(True)
+            if isinstance(game, Cup):
+                if self.cup_best is None:
+                    game.success += "　初完走！"
+                else:
+                    diff = game.elapsed - self.cup_best
+                    game.success += f"　ベスト比 {diff:+.2f}秒"
+                    if diff < 0:
+                        game.success += "　新記録！"
+                if self.cup_best is None or game.elapsed < self.cup_best:
+                    self.cup_best = game.elapsed
             if isinstance(game, LightDrums):
                 self.drum_hits = game.offsets
                 self.finish_game(game.success)
