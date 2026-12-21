@@ -39,6 +39,17 @@ class JamTests(unittest.TestCase):
         self.assertGreater(power[262], max(power)*.7)
         self.assertIsInstance(arrange("ベルをハモって", (), ()), str)
 
+    def test_reply(self):
+        original = (72, 74, 76, 79)
+        p = arrange("ベルで返事して！", original, ())
+        self.assertEqual(arrange("ベルの返事を聞かせて", original, ()), p)
+        self.assertEqual(arrange("ベルでお返事", original, ()), p)
+        self.assertIsNone(arrange("ベルの返事を聞かせないで", original, ()))
+        self.assertEqual(p.notes, original + (72, 71, 69, 72))
+        self.assertFalse(p.remember)
+        self.assertTrue(convert_voice(p.render()))
+        self.assertIsInstance(arrange("ベルで返事して", (), ()), str)
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()
