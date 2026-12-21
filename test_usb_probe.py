@@ -26,6 +26,20 @@ class ProbeTests(unittest.TestCase):
         self.stream = self.serial.return_value
         self.stream.write.return_value = 1
 
+    @patch("usb_probe.Board")
+    def test_corrupt_packet_candidates_are_counted_even_with_no_missing_numbers(self, factory):
+        board = factory.return_value
+        def packets():
+            for seq in range(150):
+                if seq == 50:
+                    board.damaged_frames += 2
+                yield SimpleNamespace(seq=seq)
+        board.read.side_effect = packets()
+        code, text = self.probe("--stream")
+        self.assertEqual(code, 1)
+        self.assertIn("チェックサムの異常 2 件", text)
+        self.assertIn("連番の欠落 0", text)
+
     def probe(self, *args):
         output = io.StringIO()
         with redirect_stdout(output):

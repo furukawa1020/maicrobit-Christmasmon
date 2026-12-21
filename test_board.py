@@ -174,7 +174,9 @@ class LegacyFrameTests(unittest.TestCase):
         bad[-1] = 0
         board.buffer.extend(b"noise" + bad + packet(230) + packet(2) + packet(3))
         self.assertEqual(board.read().clip, 2)
+        self.assertEqual(board.damaged_frames, 2)
         self.assertEqual(board.read().clip, 3)
+        self.assertEqual(board.damaged_frames, 2)
         stream.read.assert_not_called()
 
     def test_partial_sync_after_corruption_is_preserved(self):
