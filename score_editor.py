@@ -54,6 +54,16 @@ def short_gaps(notes, first, last):
         return tuple(edits), (first, last)
 
 
+def roll(notes, first, last):
+    parts = []
+    for start, duration, key in notes[first:last+1]:
+        count = max(1, round(duration/5))
+        edges = [start + round(i*duration/count) for i in range(count+1)]
+        parts.extend((a, b-a, key) for a, b in zip(edges, edges[1:]))
+    if len(parts) > last-first+1:
+        return notes[:first] + tuple(parts) + notes[last+1:], (first, first+len(parts)-1)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -487,6 +497,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("約100msごとに同音を連打", "", roll),
             ("80ms以内の隙間をつなぐ", "", short_gaps),
             ("リズム練習（最初の高さに統一）", "", rhythm_only),
             ("音の高さだけを逆順にする", "", retrograde_pitches),
