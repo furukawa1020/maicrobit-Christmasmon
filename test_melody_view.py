@@ -458,6 +458,20 @@ class ViewerTests(unittest.TestCase):
         v.files.invoke("クリスマスベルWAVを保存…")
         write.assert_called_once_with("bells.wav", bell_wav(v.arrangement(), 132))
 
+    @patch("score_project.write")
+    @patch("melody_view.filedialog.asksaveasfilename", return_value="ladder.wav")
+    def test_ladder_wav(self, dialog, write):
+        from score_wav import ladder_wav
+        self.finish_song([(2, 15, 64), (20, 12, 69), (38, 6, 72)])
+        v = self.view
+        v.select(1)
+        v.arrange.speed.set(125)
+        expected = ladder_wav(v.arrangement(), 125)
+        v.files.invoke("段階練習WAV（80%・90%・本番）を保存…")
+        write.assert_called_once_with("ladder.wav", expected)
+        self.assertEqual(v.arrange.speed.get(), 125)
+        self.assertEqual(v.selection(), (1, 1))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

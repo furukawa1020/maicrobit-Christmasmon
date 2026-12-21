@@ -17,6 +17,7 @@ from score_practice import single_pitch, steady_pitch
 from score_wav import metronome_wav
 from score_wav import guide_wav
 from score_wav import bell_wav
+from score_wav import ladder_wav
 from score_wav import backing_wav, counted_wav, rehearsal_wav, render_wav
 
 
@@ -118,6 +119,7 @@ class MelodyView:
         self.files.add_command(label="メトロノーム付きWAVを保存…", command=lambda: self.save_score("メトロノーム付きWAV"))
         self.files.add_command(label="歌い出しガイド付きカラオケWAVを保存…", command=lambda: self.save_score("歌い出しガイド付きカラオケWAV"))
         self.files.add_command(label="クリスマスベルWAVを保存…", command=lambda: self.save_score("クリスマスベルWAV"))
+        self.files.add_command(label="段階練習WAV（80%・90%・本番）を保存…", command=lambda: self.save_score("段階練習WAV（80%・90%・本番）"))
         self.files.add_command(label="原譜CSVを開く…", command=lambda: self.open_project(csv_mode=True))
         self.files.add_command(label="前の聞き取り開始直前の譜面に戻す", command=self.restore_previous,
                                state="disabled")
@@ -534,6 +536,7 @@ class MelodyView:
                        "メトロノーム付きWAV": (".wav", metronome_wav),
                        "歌い出しガイド付きカラオケWAV": (".wav", guide_wav),
                        "クリスマスベルWAV": (".wav", bell_wav),
+                       "段階練習WAV（80%・90%・本番）": (".wav", ladder_wav),
                        "カウント付きWAV": (".wav", counted_wav),
                        "カラオケWAV": (".wav", backing_wav),
                        "練習用WAV": (".wav", rehearsal_wav), "SRT字幕": (".srt", subtitle_file)}[kind]
