@@ -24,6 +24,19 @@ class RehearsalTests(unittest.TestCase):
             code = rehearsal.main([str(self.csv), *args])
         return code, out.getvalue()
 
+    def test_weighted_character_error_excludes_unreadable_audio(self):
+        for a, b, errors in [("まえ", "前", 2), ("abc", "ab", 1), ("a", "abc", 2),
+                             ("abc", "acb", 2), ("", "", 0), ("", "c", 1)]:
+            self.assertEqual(rehearsal.edit_distance(a, b), errors)
+        data = "wav,expect\n1.wav,あ\n2.wav,サンタもん\n3.wav,無効な例"
+        self.decode.side_effect = ["あ！い", "さんたもん", RuntimeError()]
+        code, text = self.run_script(data)
+        self.assertEqual(code, 1)
+        self.assertIn("文字誤り率 100.0%", text)
+        self.assertIn("16.7%（1/6）", text)
+        self.decode.side_effect = [RuntimeError()]
+        self.assertNotIn("文字誤り率", self.run_script("wav,expect\na.wav,無効")[1])
+
     def test_load_local_model_once_and_continue_after_missing_file(self):
         data = 'wav,expect\n1.wav,さんたもん\nmissing.wav,こんにちは\n\n2.wav,"妖精,サンタもん"\n'
         self.input.side_effect = [(b"a", ""), FileNotFoundError(), (b"b", "")]
