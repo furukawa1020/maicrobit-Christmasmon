@@ -43,6 +43,17 @@ def rhythm_only(notes, first, last):
         return notes[:first] + flat + notes[last+1:], (first, last)
 
 
+def short_gaps(notes, first, last):
+    edits = list(notes)
+    for i in range(first, last):
+        start, duration, key = notes[i]
+        span = notes[i+1][0] - start
+        if 0 < span - duration <= 4:
+            edits[i] = start, span, key
+    if tuple(edits) != notes:
+        return tuple(edits), (first, last)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -476,6 +487,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("80ms以内の隙間をつなぐ", "", short_gaps),
             ("リズム練習（最初の高さに統一）", "", rhythm_only),
             ("音の高さだけを逆順にする", "", retrograde_pitches),
             ("直前の休符を削って詰める", "", close_gap),
