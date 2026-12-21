@@ -1,5 +1,5 @@
 """Time-based games for the USB sensor stream."""
-from math import hypot, sin
+from math import atan2, hypot, remainder, sin, tau
 
 from play_requests import request_key
 
@@ -161,7 +161,44 @@ class Snowman(Round):
         return self.elapsed >= 6
 
 
+class FigureEight(Round):
+    title = "八の字ゲーム"
+    intro = "傾ける方向をぐるっと一周、続いて逆向きに一周！"
+    success = "八の字を描けたよ！"
+
+    def reset(self):
+        self.angle = None
+        self.direction = self.total = 0
+
+    def step(self, now, dt, f):
+        if hypot(f.x, f.y) < 300 or not 800 <= hypot(f.x, f.y, f.z) <= 1200:
+            self.angle = None
+            self.hint = "少し傾けたまま、ゆっくり回してね。"
+            return
+        current = atan2(f.y, f.x)
+        previous, self.angle = self.angle, current
+        if previous is None:
+            return
+        delta = remainder(current-previous, tau)
+        if abs(delta) > tau / 6:
+            self.reset()
+            self.hint = "もっとゆっくり最初から！"
+            return
+        if self.direction:
+            self.total = max(0., self.total - self.direction * delta)
+            if self.total >= tau-.04:
+                return True
+        else:
+            self.total += delta
+            if abs(self.total) >= tau-.04:
+                self.direction = 1 if self.total > 0 else -1
+                self.total = 0
+        action = "反対向き" if self.direction else "好きな向き"
+        self.hint = f"{action}に一周　{abs(self.total)/tau:.0%}"
+
+
 GAMES = {
+    "figure_eight": (FigureEight, matches(FigureEight)),
     "snowman": (Snowman, matches(Snowman)),
     "catch_snow": (SnowCatch, matches(SnowCatch)),
     "morse": (Morse, matches(Morse)),
