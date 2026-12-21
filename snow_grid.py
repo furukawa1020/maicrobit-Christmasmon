@@ -47,6 +47,16 @@ def choose(board, turn, reverse=False):
     return max(moves(board), key=lambda i: -score(place(board, i, turn), other(turn), reverse))
 
 
+@lru_cache(maxsize=24000)
+def outcomes(board, turn, reverse):
+    """Count complete move sequences, including subtrees reached in different orders."""
+    end = winner(board, reverse)
+    if end:
+        return (int(end == HUMAN), int(end == SANTA), int(end == DRAW))
+    children = (outcomes(place(board, i, turn), other(turn), reverse) for i in moves(board))
+    return tuple(map(sum, zip(*children)))
+
+
 class SnowGrid:
     def __init__(self):
         self.board = None
@@ -160,6 +170,9 @@ class SnowGrid:
             return "三目並べはここまでなのだ。"
         if self.board is None:
             return None
+        if key in ("三目並べの未来は", "3目並べの未来は"):
+            wins, losses, draws = outcomes(self.board, HUMAN, self.reverse)
+            return f"全手順で、きみの勝ち{wins}通り、負け{losses}通り、引き分け{draws}通りだよ。"
         action = self.sensor_move(key, context)
         if action:
             return action

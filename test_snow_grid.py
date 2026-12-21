@@ -96,6 +96,16 @@ class SnowTests(TestCase):
         self.game.board = "雪雪.星星...."
         self.assertIn("きみの勝ち", self.ask("3番に置く"))
 
+    def test_all_lines_count_order_and_stop_at_first_win(self):
+        self.ask("三目並べ")
+        query = "三目並べの未来は"
+        self.assertIn("勝ち131184通り、負け77904通り、引き分け46080通り", self.ask(query))
+        self.assertEqual(self.game.board, EMPTY)
+        self.ask("逆三目並べ")
+        self.assertIn("勝ち77904通り、負け131184通り、引き分け46080通り", self.ask(query))
+        self.game.board = "雪雪雪星星...."
+        self.assertIn("勝ち0通り、負け1通り、引き分け0通り", self.ask(query))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
