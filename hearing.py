@@ -268,9 +268,10 @@ _SOUND_CAPTION = re.compile(
 
 # A short request is sometimes followed by a stock video outro. Require
 # a complete preceding sentence before retaining any of the transcript.
+_SIGN_OFF = (r"(?:ご?(?:視聴|清聴)ありがとう(?:ございました|ございます)?|"
+             r"チャンネル登録(?:を)?(?:よろしく)?お願いします)")
 _OUTRO = re.compile(
-    r"(?<=[。！？!?])\s*(?:ご?(?:視聴|清聴)ありがとう(?:ございました|ございます)?|"
-    r"チャンネル登録(?:を)?(?:よろしく)?お願いします)[。！？!?\s]*\Z"
+    rf"(?<=[。！？!?])\s*{_SIGN_OFF}(?:[\s。！？!?、,，]+{_SIGN_OFF})*[。！？!?\s]*\Z"
 )
 
 
