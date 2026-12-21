@@ -204,6 +204,23 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.selection(), (0, 2))
 
+    def test_variation_grace(self):
+        v = self.view
+        label = "最後の音に半音下の前打音"
+        notes = [(0, 10, 12), (15, 5, 74), (20, 8, 58), (32, 15, 72)]
+        self.finish_song(notes)
+        menu = v.edit_menu.variations
+        v.select(0)
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.select(1)
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.select(2, True)
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (*notes[:2], (20, 3, 57), (23, 5, 58), notes[3]))
+        self.assertEqual(v.selection(), (1, 3))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
