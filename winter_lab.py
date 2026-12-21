@@ -17,11 +17,30 @@ def describe(pair):
     return f"明るさは{pair[0]}、磁場は{pair[1]}マイクロテスラ"
 
 
+SEAT = r"[ぁ-んァ-ヶ一-龥ーA-Za-z0-9]{1,8}席"
+
+
 class WinterLab:
     def __init__(self):
         self.pairs = deque(maxlen=20)
+        self.seats = {}
 
     def reply(self, key, context):
+        seat = re.fullmatch(rf"ここ(?:は|を)({SEAT})と(?:して)?覚えて", key)
+        if seat:
+            pair = reading(context)
+            if pair is None:
+                return "明るさと磁場が両方届いたら覚えるのだ。"
+            name = seat[1]
+            if name not in self.seats and len(self.seats) >= 6:
+                return "覚えられるのは6席までなのだ。"
+            examples = self.seats.setdefault(name, deque(maxlen=8))
+            examples.append(pair)
+            return f"{name}の見本を直近{len(examples)}組覚えたのだ！"
+        if key in ("場所の見本は", "席の見本は"):
+            if not self.seats:
+                return "見本はまだないよ。「ここは赤い席と覚えて」と言ってね。"
+            return "、".join(f"{k}は{len(v)}組" for k, v in self.seats.items()) + "なのだ。"
         if key in ("磁場予測の誤差は", "磁場の予測誤差は"):
             if len(self.pairs) < 4:
                 return "予測を試すには、まず4組以上を記録してね！"
