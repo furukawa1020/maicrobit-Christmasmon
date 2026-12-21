@@ -3,6 +3,7 @@ from functools import lru_cache
 import re
 
 from spoken_input import spoken_numbers
+from sensor_talk import shake_count
 
 EMPTY = "." * 9
 ORDER = (4, 0, 2, 6, 8, 1, 3, 5, 7)
@@ -50,6 +51,30 @@ class SnowGrid:
     def __init__(self):
         self.board = None
         self.history = []
+        self.clear_selection()
+
+    def clear_selection(self):
+        self.start_shakes = None
+
+    def sensor_move(self, key, context):
+        if key not in ("振ってマスを選ぶ", "振ってマスを選んで", "マスを決めて"):
+            return None
+        if winner(self.board):
+            return "対局は終わったのだ。"
+        count = shake_count(context)
+        start = self.start_shakes
+        self.clear_selection()
+        if count is None:
+            return "回数が読めないよ。本体をつないでやり直してね。"
+        if key != "マスを決めて":
+            self.start_shakes = count
+            return "空いたマスの番号だけ振って「マスを決めて」と言ってね！"
+        if start is None or count < start or count - start > 9:
+            return "「振ってマスを選ぶ」からやり直してね。"
+        if count == start:
+            self.start_shakes = start
+            return "まだ振っていないのだ。"
+        return self.move(count - start)
 
     def show(self):
         # Numbers always refer to the same cell, even after a move.
@@ -75,6 +100,7 @@ class SnowGrid:
         if not 0 <= pos < 9 or self.board[pos] != ".":
             return "1から9の空いたマスを選んでね。" + self.show()
         self.history.append(self.board)
+        self.clear_selection()
         self.board = place(self.board, pos, HUMAN)
         result = winner(self.board)
         reply = f"雪を{number}番。"
@@ -90,6 +116,7 @@ class SnowGrid:
         if first or re.fullmatch(r"(?:三|3)目並べ(?:を?(?:始めて|やろう|しよう))?", key):
             self.board = EMPTY
             self.history.clear()
+            self.clear_selection()
             if first:
                 index = choose(EMPTY, SANTA)
                 self.board = place(EMPTY, index, SANTA)
@@ -98,15 +125,20 @@ class SnowGrid:
         if key in ("三目並べをやめて", "3目並べをやめて"):
             self.board = None
             self.history.clear()
+            self.clear_selection()
             return "三目並べはここまでなのだ。"
         if self.board is None:
             return None
+        action = self.sensor_move(key, context)
+        if action:
+            return action
         if key in ("三目並べのヒント", "3目並べのヒント", "三目並べのヒントを教えて"):
             return self.hint()
         if re.fullmatch(r"(?:三|3)目並べを(?:一|1)手戻して", key):
             if not self.history:
                 return "まだ戻せる手がないのだ。"
             self.board = self.history.pop()
+            self.clear_selection()
             return "きみの手の前に戻したよ。" + self.show()
         if key in ("三目並べの盤面は", "3目並べの盤面は", "盤面を見せて"):
             return "きみは雪、ぼくは星。" + self.show() + OUTCOME.get(winner(self.board), "")
