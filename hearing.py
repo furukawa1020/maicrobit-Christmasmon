@@ -7,14 +7,8 @@ import re
 import numpy as np
 from scipy.signal import butter, resample_poly, sosfiltfilt
 
+from audio_check import _expand
 from spoken_input import tidy_call
-
-
-def _expand(code):
-    # G.711 µ-law, segment exponent + 4-bit mantissa, signed 16-bit scale.
-    n = code ^ 0xff
-    value = ((132 + ((n & 15) << 3)) << ((n >> 4) & 7)) - 132
-    return -value if n & 128 else value
 
 
 _ULAW = np.array([_expand(i) for i in range(256)], dtype=np.float32)

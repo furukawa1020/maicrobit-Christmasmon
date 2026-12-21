@@ -51,6 +51,11 @@ def latency(stream):
 
 def microphone_stream(port):
     """Check for moving samples even when packet sequence numbers progress."""
+    from audio_check import _expand
+
+    levels = tuple(_expand(code) for code in range(256))
+    clipped = longest_clip = 0
+    previous = None
     print("本体に向かって約3秒話してください。音声は保存しません。", flush=True)
     received = usable = varying = changes = 0
     last_signal = None
@@ -65,8 +70,20 @@ def microphone_stream(port):
                 return False, "マイクがOFFです。マイクをONにして再測定してください。"
             # link.h replaces the audio with silence or a score in these modes.
             if frame.playing or frame.tune or frame.flags & 8:
+                clipped = 0
                 continue
             usable += 1
+            if previous is not None and (frame.seq - previous) % 65536 != 1:
+                clipped = 0
+            previous = frame.seq
+            pcm = [levels[code] for code in frame.audio]
+            # Same threshold as hearing._sustained_clipping: both polarities,
+            # at least 5% full-scale samples in each of five 20 ms packets.
+            if min(pcm) < 0 < max(pcm) and pcm.count(levels[0]) + pcm.count(levels[128]) >= 8:
+                clipped += 1
+                longest_clip = max(longest_clip, clipped)
+            else:
+                clipped = 0
             # Both signs of zero in mu-law represent the same silence.
             samples = frame.audio.replace(b"\x7f", b"\xff")
             if min(samples) == max(samples):
@@ -80,6 +97,8 @@ def microphone_stream(port):
         return False, summary + "時間切れです。--stream でUSB通信を確認してください。"
     if usable < 25:
         return False, summary + "再生中や応答中の時間が長いため、終了後に再測定してください。"
+    if longest_clip >= 5:
+        return False, summary + f"約{20 * longest_clip}ミリ秒連続で音割れの兆候があります。本体から少し離れて話してください。"
     if not varying:
         return False, summary + "無音または固定値です。本体の近くで声を出して再測定してください。"
     if varying >= 3 and not changes:
