@@ -57,6 +57,26 @@ class DeliveryTests(TestCase):
             assignments.append((max(x, y), x+y))
         self.assertEqual((longest, total), min(assignments))
 
+    def test_closures_apply_to_all_variants_and_can_be_lifted(self):
+        self.ask("赤い家は東3北0")
+        self.ask("青い家は西1北0")
+        self.assertIn("建物", self.ask("東3北0は通行止め"))
+        self.assertIn("建物", self.ask("東0北0は通行止め"))
+        self.assertIn("地図の外", self.ask("東22北0は通行止め"))
+        self.assertIn("最短8歩", self.ask("最短の配達順は"))
+        self.ask("東2北0は通行止め")
+        self.assertIn("置けない", self.ask("白い家は東2北0"))
+        self.assertIn("最短12歩", self.ask("最短の配達順は"))
+        self.assertIn("長い方は10歩", self.ask("そり二台で配達して"))
+        for road in ("東4北0", "東3北1", "東3南1"):
+            self.ask(road + "は通行止め")
+        for q in ("最短の配達順は", "一度に2軒ずつ配達して", "赤い家を最初に配達して", "そり二台で配達して"):
+            self.assertIn("行けない", self.ask(q))
+        self.assertIn("解除した", self.ask("東2北0の通行止めを解除して"))
+        self.assertIn("最短8歩", self.ask("最短の配達順は"))
+        self.ask("配達地図を消して")
+        self.assertFalse(self.game.blocked)
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
