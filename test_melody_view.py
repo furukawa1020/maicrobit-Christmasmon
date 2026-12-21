@@ -123,6 +123,19 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(v.editor.notes, tuple(notes))
         self.assertIsNone(v.selection())
 
+    def test_variation_breath(self):
+        v = self.view
+        label = "ここから200ms休みを入れる"
+        notes = [(4, 5, 50), (13, 6, 51), (230, 10, 47)]
+        self.finish_song(notes)
+        v.select(1)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], (23, 6, 51), (240, 10, 47)))
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

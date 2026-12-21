@@ -15,6 +15,12 @@ def trim_intro(notes, first, last):
         return tuple((a-offset, d, key) for a, d, key in notes), (first, last)
 
 
+def breath(notes, first, last):
+    if sum(notes[-1][:2]) + 10 <= FRAMES:
+        later_notes = tuple((a+10, d, key) for a, d, key in notes[first:])
+        return notes[:first] + later_notes, (first, last)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -447,7 +453,9 @@ class EditMenu(tk.Menubutton):
             ("先頭の高さを末尾に送る", "", rotate_pitches),
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
-        self.variation_actions = ()
+        self.variation_actions = (
+            ("ここから200ms休みを入れる", "", breath),
+        )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions),
                        (self.variations, self.variation_actions))
         for menu, actions in self.groups:
