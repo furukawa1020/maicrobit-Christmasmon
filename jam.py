@@ -23,4 +23,13 @@ def arrange(text, notes, hits):
         drums = tuple(i * 2 / b for i in range(2 * b))
         return Performance(f"ベル{a}対ドラム{b}", (79,) * len(bells), hits=drums, bell_times=bells)
 
+    if key.rstrip("?") in ("ドラムのテンポは", "ドラムのテンポを教えて"):
+        if not hits:
+            return "先に光のドラムで4拍を刻んでね。"
+        # Least squares slope of the four timestamps against beat indices.
+        step = sum((i - 1.5)*t for i, t in enumerate(hits)) / 5
+        center = sum(hits) / 4
+        drift = max(abs(t - center - (i-1.5)*step) for i, t in enumerate(hits))
+        return f"推定 {60/step:.1f} BPM　最大のずれ {drift*1000:.0f} ミリ秒"
+
     return None
