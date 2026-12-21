@@ -14,6 +14,19 @@ def brute(homes):
 
 
 class DeliveryTests(TestCase):
+    def test_required_first_delivery_uses_return_and_no_map_mutation(self):
+        command = "白い家を最初に配達して"
+        self.assertIn("地図にない", self.ask(command))
+        self.ask("白い家は東1北1")
+        self.assertIn("合計4歩、最短との差は0歩", self.ask(command))
+        self.ask("赤い家は東0北1")
+        self.ask("緑の家は東1北0")
+        before = self.ask("最短の配達順は")
+        answer = self.ask(command)
+        self.assertTrue(answer.startswith("白い家、"))
+        self.assertIn("合計6歩、最短との差は2歩", answer)
+        self.assertEqual(before, self.ask("最短の配達順は"))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))

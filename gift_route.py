@@ -47,9 +47,18 @@ class Tour:
         return self.cache[start, mask]
 
 
+class RouteError(Exception):
+    """A route cannot be computed on the current map."""
+
+
 class GiftRoute:
     def __init__(self):
         self.houses = {}
+
+    def plan(self):
+        if not self.houses:
+            raise RouteError("「赤い家は東3北2」で配達先を教えてね！")
+        return Tour(self.houses)
 
     def reply(self, key, context):
         if key == "配達地図を消して":
@@ -66,10 +75,26 @@ class GiftRoute:
                 return "配達先は8軒までなのだ。"
             self.houses[name] = location
             return f"{name}を地図に描いたよ。これで{len(self.houses)}軒なのだ。"
+        try:
+            return self.route(key, context)
+        except RouteError as error:
+            return str(error)
+
+    def route(self, key, context):
+        first = re.fullmatch(rf"({HOUSE})を最初に配達して", key)
+        if first:
+            name = first[1]
+            if name not in self.houses:
+                return f"{name}が地図にないのだ。"
+            plan = self.plan()
+            remaining = plan.full ^ (1 << plan.names.index(name))
+            steps, rest = plan.best(remaining, name)
+            steps += plan.distance[GARAGE][name]
+            best, _ = plan.best(plan.full)
+            route = "、".join((name, *rest))
+            return f"{route}。合計{steps}歩、最短との差は{steps-best}歩だよ！"
         if key in ("最短の配達順は", "最短の配達順を教えて"):
-            if not self.houses:
-                return "「赤い家は東3北2」で配達先を教えてね！"
-            plan = Tour(self.houses)
+            plan = self.plan()
             steps, order = plan.best(plan.full)
             return f"{'、'.join(order)}。ガレージに戻って最短{steps}歩だよ！"
         return None
