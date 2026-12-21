@@ -6,6 +6,13 @@ from play_requests import request_key
 from spoken_input import spoken_numbers
 
 
+MAJOR = (72, 74, 76, 77, 79, 81, 83)
+
+
+def degree(index):
+    octave, offset = divmod(index, 7)
+    return MAJOR[offset] + 12 * octave
+
 def arrange(text, notes, hits):
     key = spoken_numbers(request_key(text))
     if m := re.fullmatch(r"([0-9]{1,5})分割で([0-9]{1,5})回ドラム(?:を叩いて)?", key):
@@ -37,5 +44,11 @@ def arrange(text, notes, hits):
             return "光のドラムで4拍を刻んでから揃えよう。"
         span = hits[-1] - hits[0]
         return Performance("拍を揃えたドラム", (), hits=(0, span/3, 2*span/3, span))
+
+    if key in ("ベルをハモって", "ベルをはもって", "ベルでハモって"):
+        if not notes:
+            return "まずベル作曲で4音を選んでね。"
+        lower = tuple(degree(MAJOR.index(n)-2) for n in notes)
+        return Performance("ベルのハーモニー", notes, harmony=lower)
 
     return None

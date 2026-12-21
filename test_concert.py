@@ -28,6 +28,17 @@ class JamTests(unittest.TestCase):
         self.assertNotEqual(p.hits, original)
         self.assertIsInstance(arrange("ドラムをそろえて", (), ()), str)
 
+    def test_thirds(self):
+        import numpy as np
+        from scipy.io import wavfile
+        p = arrange("ベルをハモって", (72, 74, 76, 77), ())
+        self.assertEqual(p.harmony, (69, 71, 72, 74))
+        rate, data = wavfile.read(io.BytesIO(p.render()))
+        power = abs(np.fft.rfft(data[:rate//2]))
+        self.assertGreater(power[220], max(power)*.5)
+        self.assertGreater(power[262], max(power)*.7)
+        self.assertIsInstance(arrange("ベルをハモって", (), ()), str)
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()

@@ -57,6 +57,7 @@ class Performance:
     remember: bool = False
     bpm: int = 120
     bell_times: tuple[float, ...] = ()
+    harmony: tuple[int, ...] = ()
 
     def _drums(self, rate):
         import numpy as np
@@ -94,6 +95,9 @@ class Performance:
         rate = 24000
         if self.notes:
             mix = self._bells(rate)
+            if self.harmony:
+                mix += .72 * Performance(self.title, self.harmony, bpm=self.bpm,
+                                         bell_times=self.bell_times or self.hits)._bells(rate)
             if self.hits:
                 drums = self._drums(rate)
                 if len(drums) > len(mix):
