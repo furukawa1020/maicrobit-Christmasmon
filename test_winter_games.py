@@ -60,6 +60,15 @@ class WinterTests(unittest.TestCase):
                 self.assertFalse(g.sample(i*.03, frame((-1)**i * 600, z=800)))
             self.assertFalse(g.direction)
 
+    def test_relay(self):
+        for beats, expected in [((151, 159, 175, 183), True), ((151, 177, 185, 193), False)]:
+            g = SENSOR_GAMES["relay"][0](0)
+            for i in range(210):
+                dark = any(0 <= i-b < 3 for b in (29, 39, 59, 69) + beats)
+                g.sample(i*.05, frame(light=10 if dark else 180))
+            self.assertEqual(g.done, expected)
+            self.assertEqual(bool(g.failed), not expected)
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))
