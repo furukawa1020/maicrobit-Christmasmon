@@ -28,6 +28,25 @@ def counted_wav(notes, speed=100, *, beats=4):
     return render_wav(notes, speed, count_in=beats)
 
 
+def bell_wav(notes, speed=100):
+    return render_wav(notes, speed, bell=True)
+
+
+def bell_tone(hz, count):
+    """A bell's upper partials decay faster than the fundamental."""
+    import numpy as np
+
+    t = np.arange(count) / RATE
+    phase = 2 * np.pi * hz * t
+    tone = np.sin(phase) * np.exp(-4*t)
+    for ratio, gain, decay in ((2.01, .44, 8), (2.76, .28, 11), (4.08, .18, 15)):
+        if hz * ratio < RATE/2:
+            tone += gain * np.sin(phase*ratio) * np.exp(-decay*t)
+    attack = np.minimum(t/.003, 1)
+    release = np.minimum((t[-1]-t)/.050, 1)
+    return tone * attack * release
+
+
 def metronome_wav(notes, speed=100, *, beats=4):
     return render_wav(notes, speed, click=beats)
 
@@ -52,13 +71,15 @@ def click_sound(accent):
     return gain * np.hanning(len(t)) * np.sin(2 * np.pi * hz * t)
 
 
-def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, click=0, guide=False):
+def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, click=0, guide=False,
+               bell=False):
     import numpy as np
 
     samples_per_tick = RATE * tempo(speed) / (PPQ * 1_000_000)
     length = round(max((n.end for n in notes), default=0) * samples_per_tick)
     channels = 2 if split else 1
-    mix = np.zeros((length, channels), dtype=np.float32)
+    tail = RATE // 2 if bell and length else 0
+    mix = np.zeros((length+tail, channels), dtype=np.float32)
     cue = min((n.start for n in notes if not n.channel), default=None) if guide else None
     for n in notes:
         if backing and n.channel == 0 and n.start != cue:
@@ -66,8 +87,13 @@ def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, clic
         start = round(n.start * samples_per_tick)
         end = round(n.end * samples_per_tick)
         count = end-start
-        t = np.arange(count) / RATE
         hz = 440 * 2**((n.key-69) / 12)
+        channel = 1 if split and n.channel else 0
+        level = (1, .70, .38)[n.channel]
+        if bell:
+            mix[start:end+tail, channel] += level * bell_tone(hz, count+tail)
+            continue
+        t = np.arange(count) / RATE
         phase = 2 * np.pi * hz * t
         tone = np.sin(phase)
         # A bright attack followed by a softer sustain. Omit overtones above
@@ -83,8 +109,7 @@ def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, clic
             envelope[:attack] *= np.linspace(0, 1, attack)
         if release:
             envelope[-release:] *= np.linspace(1, 0, release)
-        channel = 1 if split and n.channel else 0
-        mix[start:end, channel] += tone * envelope * (1, .70, .38)[n.channel]
+        mix[start:end, channel] += tone * envelope * level
 
     if click:
         # Round each onset from tick zero to avoid cumulative drift.
