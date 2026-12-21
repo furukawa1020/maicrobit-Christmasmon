@@ -15,4 +15,12 @@ def arrange(text, notes, hits):
         # Spread each cycle's onsets over an integer pulse grid, starting at zero.
         offsets = tuple((i * slots // count) * .2 for i in range(2 * count))
         return Performance(f"{slots}分割で{count}打", (), hits=offsets)
+    if m := re.fullmatch(r"([0-9]+)対([0-9]+)のリズム(?:を鳴らして)?", key):
+        a, b = map(int, m.groups())
+        if min(a, b) < 2 or max(a, b) > 9:
+            return "それぞれ2〜9の間で指定してね。"
+        bells = tuple(i * 2 / a for i in range(2 * a))
+        drums = tuple(i * 2 / b for i in range(2 * b))
+        return Performance(f"ベル{a}対ドラム{b}", (79,) * len(bells), hits=drums, bell_times=bells)
+
     return None

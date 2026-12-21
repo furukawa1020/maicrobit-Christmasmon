@@ -7,6 +7,13 @@ from jam import arrange
 
 
 class JamTests(unittest.TestCase):
+    def test_polyrhythm(self):
+        p = arrange("三対四のリズム", (), ())
+        self.assertEqual((len(p.bell_times), len(p.hits)), (6, 8))
+        self.assertEqual(set(p.bell_times) & set(p.hits), {0, 2})
+        self.assertTrue(convert_voice(arrange("2対9のリズム", (), ()).render()))
+        self.assertIsInstance(arrange("0対3のリズム", (), ()), str)
+
     def test_rhythm(self):
         from test_host import HostTests
         t = HostTests()
