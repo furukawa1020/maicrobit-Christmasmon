@@ -96,6 +96,16 @@ class LabTests(TestCase):
                 self.ask(f"ここは{seat}と覚えて", frame(v+delta, v))
         self.assertIn("4組中4組正解", self.ask(q))
 
+    def test_relearn_only_one_named_location(self):
+        for seat, x in [("左の席", 4), ("右の席", 24)]:
+            self.ask(f"ここは{seat}と覚えて", frame(x, 30))
+        self.assertIn("見本はない", self.ask("の席の見本を消して"))
+        self.assertIn("1組消した", self.ask("左の席の見本を消して"))
+        self.assertIn("2席以上", self.ask("どの席にいる", frame(23, 30)))
+        self.assertIn("右の席は1組", self.ask("席の見本は"))
+        self.ask("ここは左の席と覚えて", frame(25, 30))
+        self.assertIn("右の席", self.ask("どの席にいる", frame(4, 30)))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))

@@ -50,6 +50,13 @@ class WinterLab:
         return [(name, pair) for name, pairs in self.seats.items() for pair in pairs]
 
     def reply(self, key, context):
+        forget = re.fullmatch(rf"({SEAT})の見本を消して", key)
+        if forget:
+            name = forget[1]
+            if name not in self.seats:
+                return f"{name}の見本はないのだ。"
+            removed = self.seats.pop(name)
+            return f"{name}の見本を{len(removed)}組消したよ！"
         if key in ("席当ての練習結果は", "席当ての成績は"):
             if len(self.seats) < 2 or any(len(v) < 2 for v in self.seats.values()):
                 return "2席以上で、どの席も見本を2組以上教えてね！"
