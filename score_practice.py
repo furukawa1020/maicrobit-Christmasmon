@@ -23,6 +23,14 @@ def single_pitch(reference, attempt):
     return [n._replace(key=60) for n in comparison(reference, attempt)]
 
 
+def steady_pitch(reference, attempt):
+    """Use separated eighth notes, including a short gap between repeated pitches."""
+    def evenly(notes):
+        return [n._replace(start=i*PPQ//2, end=i*PPQ//2 + 2*PPQ//5) for i, n in enumerate(notes)]
+
+    return comparison(evenly(reference), evenly(attempt))
+
+
 def pitch_match(reference, attempt):
     """Weighted edit distance between semitone steps, independent of starting pitch."""
     def steps(notes):
