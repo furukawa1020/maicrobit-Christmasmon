@@ -1,6 +1,7 @@
 """会話画面を閉じてから本体の機能を照会します。複数台の場合は SANTA_PORT を指定してください。"""
 
 import argparse
+import math
 from contextlib import closing
 from statistics import median
 import time
@@ -49,11 +50,31 @@ def latency(stream):
     return True, summary
 
 
+def _stream_levels(levels, peak):
+    if not levels:
+        return ""
+    ordered = sorted(levels)
+    quiet = ordered[(len(ordered)-1)//10]
+    loud = ordered[9*(len(ordered)-1)//10]
+
+    def db(level):
+        return f"{20 * math.log10(level / 32768):.1f}dBFS" if level else "無音"
+
+    report = f"実効値の下位10%点 {db(quiet)}、上位10%点 {db(loud)}。"
+    if peak:
+        report += f"最大振幅から上限までの余裕 {20*math.log10(32768/peak):.1f}dB。"
+    if 0 < max(ordered) < 40:
+        report += "音声入力がとても小さいため、マイクの近くで話してください。"
+    return report
+
+
 def microphone_stream(port):
     """Check for moving samples even when packet sequence numbers progress."""
     from audio_check import _expand
 
     levels = tuple(_expand(code) for code in range(256))
+    volume = []
+    peak = 0
     clipped = longest_clip = 0
     previous = None
     print("本体に向かって約3秒話してください。音声は保存しません。", flush=True)
@@ -77,6 +98,9 @@ def microphone_stream(port):
                 clipped = 0
             previous = frame.seq
             pcm = [levels[code] for code in frame.audio]
+            mean = sum(pcm) / len(pcm)
+            volume.append(math.sqrt(sum((v-mean)**2 for v in pcm) / len(pcm)))
+            peak = max(peak, max(map(abs, pcm)))
             # Same threshold as hearing._sustained_clipping: both polarities,
             # at least 5% full-scale samples in each of five 20 ms packets.
             if min(pcm) < 0 < max(pcm) and pcm.count(levels[0]) + pcm.count(levels[128]) >= 8:
@@ -93,6 +117,7 @@ def microphone_stream(port):
                 changes += 1
             last_signal = samples
     summary = f"受信 {received}、マイク有効 {usable}、波形あり {varying} フレーム、波形の変化 {changes} 回。"
+    summary += _stream_levels(volume, peak)
     if received < 150:
         return False, summary + "時間切れです。--stream でUSB通信を確認してください。"
     if usable < 25:
