@@ -5,7 +5,9 @@ from play_requests import request_key
 
 
 def matches(factory):
-    return lambda text: request_key(text) in (factory.title, factory.title + "を始めて")
+    names = (factory.title,) + getattr(factory, "aliases", ())
+    commands = {name + suffix for name in names for suffix in ("", "を始めて")}
+    return lambda text: request_key(text) in commands
 
 
 class Round:
@@ -233,7 +235,43 @@ class RhythmRelay(Round):
         return True
 
 
+class Vault(Round):
+    title = "金庫ゲーム"
+    aliases = ("ダイヤルゲーム", "キンコゲーム", "きんこゲーム")
+    intro = "左右の傾きで数字を合わせ、手でLEDを隠すと決定！"
+    success = "金庫が開いたよ！"
+    code = (2, 5, 1)
+    duration = 45
+
+    def reset(self):
+        self.light = None
+        self.armed = True
+        self.dial = self.index = 0
+
+    def step(self, now, dt, f):
+        if self.light is None:
+            if f.light < 60:
+                self.hint = "まずLEDを明るい方へ！"
+                return
+            self.light = f.light
+        if not self.armed:
+            self.armed = f.light > self.light * .7
+        elif f.light < self.light * .32:
+            self.armed = False
+            if round(self.dial) % 10 == self.code[self.index]:
+                self.index += 1
+                if self.index == len(self.code):
+                    return True
+            else:
+                self.hint = "違う数字だよ。手を離してもう一度！"
+                return
+        elif abs(f.x) > 120 and 800 <= hypot(f.x, f.y, f.z) <= 1200:
+            self.dial = (self.dial + dt*max(-2., min(2., f.x/300))) % 10
+        self.hint = f"{self.index+1}桁目　目標 {self.code[self.index]}　今 {round(self.dial)%10}"
+
+
 GAMES = {
+    "vault": (Vault, matches(Vault)),
     "relay": (RhythmRelay, matches(RhythmRelay)),
     "figure_eight": (FigureEight, matches(FigureEight)),
     "snowman": (Snowman, matches(Snowman)),
