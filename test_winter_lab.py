@@ -22,6 +22,19 @@ class LabTests(TestCase):
             self.record(*enumerate(values))
             self.assertIn(expected, self.ask(query))
 
+    def test_prediction_is_bounded_by_observations(self):
+        query = "明るさ八十で磁場を予測して"
+        self.assertIn("3組", self.ask(query))
+        self.record((70, 40), (70, 40), (70, 40))
+        self.assertIn("一定", self.ask(query))
+        self.record((100, 25))
+        self.assertIn("約35マイクロテスラ", self.ask(query))
+        for x in (69, 101):
+            self.assertIn("70から100", self.ask(f"明るさ{x}で磁場を予測して"))
+        self.bot.clear()
+        self.record((0, 0), (10, 0), (20, 100))
+        self.assertIn("負になる", self.ask("明るさ0で磁場を予測して"))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
