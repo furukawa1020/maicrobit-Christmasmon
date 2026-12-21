@@ -78,6 +78,20 @@ class HearingTests(unittest.TestCase):
             if not offset:
                 np.testing.assert_array_equal(pcm, _ULAW[np.frombuffer(encoded, np.uint8)] / 8192)
 
+    def test_repeated_packet_diagnosis_only_on_failed_recognition(self):
+        h = Hearing.__new__(Hearing)
+        h._decode = Mock(return_value="")
+        block = encode(np.random.default_rng(53).normal(0, 510, 160))
+        for data in (block*24, block*24 + block[::-1]):
+            self.assertEqual(h.transcribe(data), "")
+            self.assertNotIn("同じ波形", h.last_hint)
+        self.assertEqual(h.transcribe(block*25), "")
+        self.assertIn("同じ波形", h.last_hint)
+        with patch("hearing._prepare", return_value=np.ones(8000)):
+            h._decode.return_value = "こんにちは"
+            self.assertEqual(h.transcribe(block*25), "こんにちは")
+            self.assertEqual(h.last_hint, "")
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000

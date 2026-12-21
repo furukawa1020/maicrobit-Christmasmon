@@ -242,6 +242,16 @@ def _prepare(audio):
     return resample_poly(x, 2, 1).astype(np.float32, copy=False)
 
 
+def _repeated_frame(audio):
+    # Check whole 20 ms packets only. A periodic tone can repeat too, so
+    # use this as a diagnostic after failure, never as an input gate.
+    n = min(len(audio), 80000) // 160
+    if n < 25:
+        return False
+    frames = np.frombuffer(audio, dtype=np.uint8, count=n*160).reshape(n, 160)
+    return np.std(_ULAW[frames[0]]) >= 40 and np.all(frames == frames[0])
+
+
 def _at_recording_limit(audio):
     if len(audio) < 80000:
         return False
@@ -441,6 +451,8 @@ class Hearing:
                 _ULAW[np.frombuffer(audio[:80000], dtype=np.uint8)]):
             self.last_hint = ("声の区間が見つかりません。入力が一定です。"
                               "本体のマイクがオンか、USB接続に問題がないか確認してね。")
+        elif _repeated_frame(audio):
+            self.last_hint = "同じ波形が繰り返されています。一定の音が近くにないか、USB接続とマイクを確認してね。"
         elif pcm is None:
             self.last_hint = "声の区間が見つかりません。本体のマイクから10〜20cmで話してね。"
         elif _at_recording_limit(audio):
