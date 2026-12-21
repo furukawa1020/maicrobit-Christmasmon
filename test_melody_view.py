@@ -315,6 +315,19 @@ class ViewerTests(unittest.TestCase):
         v.analysis.invoke(label)
         self.assertIn("10半音下がります", info.call_args.args[1])
 
+    @patch("melody_view.messagebox.showinfo")
+    def test_report_pauses(self, info):
+        v = self.view
+        label = "息継ぎと休符の割合"
+        self.finish_song([(10, 6, 61), (21, 4, 64), (25, 5, 60), (40, 10, 62)])
+        v.arrange.speed.set(50)
+        v.analysis.invoke(label)
+        self.assertIn("2か所、演奏の37.5%です。最長は400ms", info.call_args.args[1])
+        v.select(1)
+        v.select(2, True)
+        v.analysis.invoke(label)
+        self.assertIn("ありません", info.call_args.args[1])
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
