@@ -10,10 +10,24 @@
 import argparse
 import csv
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from hearing import Hearing
 from usb_media import _transcript_key, microphone_input
+
+
+def edit_distance(a, b):
+    """Count substitutions, deletions and insertions in two normalised strings."""
+    if len(b) > len(a):
+        a, b = b, a
+    previous = list(range(len(b)+1))
+    for i, left in enumerate(a, 1):
+        current = [i]
+        for j, right in enumerate(b, 1):
+            current.append(min(previous[j]+1, current[-1]+1, previous[j-1]+(left != right)))
+        previous = current
+    return previous[-1]
 
 
 @dataclass(frozen=True)
@@ -23,9 +37,14 @@ class Take:
     text: str
     error: str = ""
 
+    @cached_property
+    def score(self):
+        expected = _transcript_key(self.expected)
+        return edit_distance(expected, _transcript_key(self.text)), len(expected)
+
     @property
     def passed(self):
-        return not self.error and _transcript_key(self.text) == _transcript_key(self.expected)
+        return not self.error and self.score[0] == 0
 
 
 def read_script(path):
@@ -65,10 +84,18 @@ def rehearse(cases, recognizer):
 
 def describe(takes):
     lines = []
+    edits = characters = 0
     for take in takes:
         result = take.error or ("一致" if take.passed else "不一致")
-        lines.append(f"{take.line}行目　{result}　正解「{take.expected}」　認識「{take.text}」")
+        errors, size = take.score
+        if not take.error:
+            edits += errors
+            characters += size
+        detail = "" if take.error else f"　文字誤り率 {errors/size:.1%}"
+        lines.append(f"{take.line}行目　{result}　正解「{take.expected}」　認識「{take.text}」{detail}")
     lines.append(f"合格 {sum(t.passed for t in takes)}/{len(takes)} 件")
+    if characters:
+        lines.append(f"全体の文字誤り率（処理失敗を除く） {edits/characters:.1%}（{edits}/{characters}）")
     return "\n".join(lines)
 
 
