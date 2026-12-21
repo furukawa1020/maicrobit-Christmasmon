@@ -59,6 +59,25 @@ class HearingTests(unittest.TestCase):
             result.text = statement
             self.assertEqual(_clean(result), statement)
 
+    def test_detector_recovers_variation_beyond_one_rail(self):
+        d = SpeechDetector.__new__(SpeechDetector)
+        d.model = Mock()
+        d.model.return_value.item.return_value = .5
+        d.tensor = lambda x: x
+        d.buffer = bytearray()
+        d.score = 0
+        tone = 1650 * np.sin(2*np.pi*np.arange(256)/32)
+        for offset in (-12500, 0, 13500):
+            encoded = encode(tone + offset)
+            d.feed(encoded[:160])
+            d.feed(encoded[160:])
+            pcm, rate = d.model.call_args.args
+            self.assertEqual(rate, 8000)
+            self.assertGreater(np.corrcoef(pcm, tone)[0, 1], .98)
+            self.assertLess(abs(pcm.mean()), .001)
+            if not offset:
+                np.testing.assert_array_equal(pcm, _ULAW[np.frombuffer(encoded, np.uint8)] / 8192)
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000
