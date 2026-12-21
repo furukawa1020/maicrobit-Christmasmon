@@ -176,6 +176,18 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.selection(), (1, 2))
 
+    def test_variation_short_gaps(self):
+        v = self.view
+        label = "80ms以内の隙間をつなぐ"
+        notes = [(1, 3, 55), (5, 9, 45), (18, 4, 70), (27, 7, 90), (35, 8, 61)]
+        self.finish_song(notes)
+        v.select(0)
+        v.select(3, True)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, ((1, 4, 55), (5, 13, 45), *notes[2:]))
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
