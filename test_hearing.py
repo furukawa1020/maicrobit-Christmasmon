@@ -28,6 +28,15 @@ class HearingTests(unittest.TestCase):
         result.text = "歌って"
         self.assertEqual(_clean(result), "歌って")
 
+    def test_outro_with_mixed_separators_preserves_question(self):
+        result = Mock(no_speech_prob=.03, avg_logprob=-.2, compression_ratio=1.0)
+        for separator in ("、", " ，", "  ", "。"):
+            result.text = "歌って？ ご視聴ありがとうございました" + separator + "チャンネル登録をお願いします。"
+            self.assertEqual(_clean(result), "歌って？")
+        for raw in ("歌ってご視聴ありがとう、チャンネル登録お願いします", "歌って？ご視聴ありがとうの意味は？"):
+            result.text = raw
+            self.assertEqual(_clean(result), "")
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000
