@@ -45,6 +45,21 @@ class WinterTests(unittest.TestCase):
             self.assertEqual(g.done, support)
             self.assertEqual(bool(g.failed), not support)
 
+    def test_figure_eight(self):
+        from math import cos, sin, radians
+        for direction in (1, -1):
+            g = SENSOR_GAMES["figure_eight"][0](0)
+            for i, deg in enumerate(list(range(0, 721, 10)) + list(range(350, -1, -10))):
+                a = radians(deg * direction)
+                g.sample(i*.05, frame(600*cos(a), 600*sin(a), 800))
+                if i < 73:
+                    self.assertFalse(g.done)
+            self.assertTrue(g.done)
+            g = SENSOR_GAMES["figure_eight"][0](0)
+            for i in range(50):
+                self.assertFalse(g.sample(i*.03, frame((-1)**i * 600, z=800)))
+            self.assertFalse(g.direction)
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))
