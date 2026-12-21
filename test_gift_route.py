@@ -101,6 +101,19 @@ class DeliveryTests(TestCase):
             self.ask(edit)
             self.assertIn("始めて", self.ask(check, count(2)))
 
+    def test_route_instructions_turn_around_barriers(self):
+        q = "赤い家までの道順は"
+        self.assertIn("地図にない", self.ask(q))
+        self.ask("赤い家は東3北0")
+        self.assertIn("東に3歩", self.ask(q))
+        self.ask("東2北0は通行止め")
+        self.assertIn("東に1歩、北に1歩、東に2歩、南に1歩", self.ask(q))
+        for road in ("東4北0", "東3北1", "東3南1"):
+            self.ask(road + "は通行止め")
+        self.assertIn("行けない", self.ask(q))
+        self.ask("青い家は西20南20")
+        self.assertIn("西に20歩、南に20歩", self.ask("青い家までの道順を教えて"))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))

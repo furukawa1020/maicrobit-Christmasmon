@@ -1,5 +1,6 @@
 """Exact small delivery tours for an imaginary grid around Spark Garage."""
 from collections import deque
+from itertools import groupby
 import re
 
 from spoken_input import spoken_numbers
@@ -32,6 +33,25 @@ def reachable(start, blocked):
                 costs[u, v] = costs[x, y] + 1
                 pending.append((u, v))
     return costs
+
+
+def directions(destination, blocked):
+    # Follow the decreasing distance field. Continue straight on ties.
+    cost = reachable(destination, blocked)
+    if ORIGIN not in cost:
+        raise RouteError("通行止めでそこまで行けないのだ。")
+    x, y = ORIGIN
+    path = []
+    axes = {"東": (1, 0), "西": (-1, 0), "北": (0, 1), "南": (0, -1)}
+    while (x, y) != destination:
+        forward = path[-1:] + list(axes)
+        for step in forward:
+            dx, dy = axes[step]
+            if cost.get((x+dx, y+dy)) == cost[x, y] - 1:
+                x, y = x+dx, y+dy
+                path.append(step)
+                break
+    return [(step, len(list(run))) for step, run in groupby(path)]
 
 
 def distances(points, blocked):
@@ -187,6 +207,14 @@ class GiftRoute:
             return str(error)
 
     def route(self, key, context):
+        guide = re.fullmatch(rf"({HOUSE})までの道順(?:は|を教えて)?", key)
+        if guide:
+            name = guide[1]
+            if name not in self.houses:
+                return f"{name}が地図にないのだ。"
+            legs = directions(self.houses[name], self.blocked)
+            steps = "、".join(f"{d}に{n}歩" for d, n in legs)
+            return f"ガレージから{steps}で{name}だよ！"
         if key in ("配達に出発", "配達に出発して"):
             self.trip = None
             count = shake_count(context)
