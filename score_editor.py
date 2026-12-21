@@ -9,6 +9,12 @@ from score_scales import SCALES, suggest
 FRAMES = 250
 
 
+def trim_intro(notes, first, last):
+    offset = notes[0][0]
+    if offset:
+        return tuple((a-offset, d, key) for a, d, key in notes), (first, last)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -440,12 +446,17 @@ class EditMenu(tk.Menubutton):
             ("最後の音で折り返す", "", return_trip),
             ("先頭の高さを末尾に送る", "", rotate_pitches),
         )
-        self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions))
+        self.variations = tk.Menu(self.menu, tearoff=False)
+        self.variation_actions = ()
+        self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions),
+                       (self.variations, self.variation_actions))
         for menu, actions in self.groups:
             for label, key, operation in actions:
                 menu.add_command(label=label, accelerator=key, command=lambda op=operation: edit(op))
 
         self.menu.add_cascade(label="選択区間のアレンジ", menu=self.phrase)
+        self.menu.add_cascade(label="リズムと変奏", menu=self.variations)
+        self.variations.add_command(label="歌い出しを曲頭に合わせる", command=lambda: edit(trim_intro, all_if_empty=True))
         self.transfer = tk.Menu(self.menu, tearoff=False)
         self.menu.add_cascade(label="高さだけを写す", menu=self.transfer)
         self.transfer.add_command(label="高さをコピー", command=self.copy_pitches)
@@ -520,3 +531,5 @@ class EditMenu(tk.Menubutton):
             for index, (_, _, operation) in enumerate(actions):
                 valid = selection is not None and operation(editor.notes, *selection) is not None
                 menu.entryconfigure(index, state="normal" if valid else "disabled")
+        trim = editor.notes and editor.notes[0][0]
+        self.variations.entryconfigure("歌い出しを曲頭に合わせる", state="normal" if trim else "disabled")
