@@ -356,6 +356,20 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(v.player.playing)
         self.assertEqual(v.practice.reference[0].key, 61)
 
+    @patch("score_player.MidiPort")
+    def test_steady_pitch(self, port):
+        data = self.finish_song([(2, 5, 61), (10, 5, 72)])
+        v = self.view
+        v.practice.toggle.invoke()
+        self.sing_take(data, [(1, 6, 74), (9, 8, 74), (18, 8, 75)])
+        v.training.invoke("高さだけを聴き比べる")
+        self.assertEqual([(e.tick, e.key) for e in v.player.sequence if e.on],
+                         [(0, 61), (250, 72), (950, 74), (1200, 74), (1450, 75)])
+        self.assertEqual([e.tick for e in v.player.sequence if not e.on], [200, 450, 1150, 1400, 1650])
+        v.training.invoke("高さ比較を停止")
+        self.assertFalse(v.player.playing)
+        self.assertEqual(v.practice.reference[0].start, 40)
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

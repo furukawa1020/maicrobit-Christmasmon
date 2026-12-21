@@ -13,7 +13,7 @@ from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note
                           make_rest, raise_note, shorten)
 from score_player import Preview
 from score_practice import Practice, comparison, drill, duet, matched_reference, overlay, pitch_miss, practice_csv
-from score_practice import single_pitch
+from score_practice import single_pitch, steady_pitch
 from score_wav import backing_wav, counted_wav, rehearsal_wav, render_wav
 
 
@@ -144,6 +144,8 @@ class MelodyView:
                                   command=self.save_practice, state="disabled")
         self.training.add_command(label="リズムだけを聴き比べる",
                                   command=lambda: self.toggle_comparison("single"), state="disabled")
+        self.training.add_command(label="高さだけを聴き比べる",
+                                  command=lambda: self.toggle_comparison("steady"), state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         self.analysis = tk.Menu(self.menubar, tearoff=False)
         for title, report in REPORTS:
@@ -332,6 +334,8 @@ class MelodyView:
         self.training.entryconfigure(10, state="normal" if available else "disabled")
         label = "リズム比較を停止" if self.comparing == "single" else "リズムだけを聴き比べる"
         self.training.entryconfigure(11, label=label, state="normal" if self.can_compare() else "disabled")
+        label = "高さ比較を停止" if self.comparing == "steady" else "高さだけを聴き比べる"
+        self.training.entryconfigure(12, label=label, state="normal" if self.can_compare() else "disabled")
 
     def can_compare_best(self):
         history = self.practice.history
@@ -357,6 +361,8 @@ class MelodyView:
                 pair = drill(reference, score, rhythm=mode == "rhythm")
             elif mode == "single":
                 pair = single_pitch(reference, score)
+            elif mode == "steady":
+                pair = steady_pitch(reference, score)
             elif mode == "duet":
                 pair = duet(reference, score)
             else:
