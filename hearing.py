@@ -289,7 +289,10 @@ def _clean(result, *, min_logprob=-1.12):
     if (not _valid_scores(result) or result.no_speech_prob > 0.72 or result.avg_logprob < min_logprob
             or result.compression_ratio > 2.0):
         return ""
-    text = _SOUND_CAPTION.sub("", result.text).strip()
+    raw = getattr(result, "text", None)
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    text = _SOUND_CAPTION.sub("", raw).strip()
     while tail := _OUTRO.search(text):
         text = text[:tail.start()]
     text = tidy_call(text)

@@ -18,6 +18,16 @@ def encode(samples):
 
 
 class HearingTests(unittest.TestCase):
+    def test_missing_text_is_never_a_command(self):
+        from types import SimpleNamespace
+        result = SimpleNamespace(no_speech_prob=.01, avg_logprob=-.5, compression_ratio=1)
+        self.assertEqual(_clean(result), "")
+        for text in (None, 0, [], b"stop", "  "):
+            result.text = text
+            self.assertEqual(_clean(result), "")
+        result.text = "歌って"
+        self.assertEqual(_clean(result), "歌って")
+
     def test_steady_high_tone_quiets_down_but_short_tones_remain(self):
         from hearing import _reduce_whistle
         t = np.arange(12003) / 8000
