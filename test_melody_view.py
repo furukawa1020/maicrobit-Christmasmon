@@ -221,6 +221,20 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_variation_pentatonic(self):
+        v = self.view
+        label = "最初の音を主音にした長調の五音音階"
+        notes = [(2, 3, 52), (5, 9, 62), (16, 4, 61), (23, 7, 67), (31, 6, 115), (40, 2, 12)]
+        self.finish_song(notes)
+        v.select(1)
+        v.select(5, True)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual([k for _, _, k in v.editor.notes], [52, 62, 62, 66, 114, 14])
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

@@ -72,6 +72,16 @@ def grace(notes, first, last):
         return notes[:last] + ending + notes[last+1:], (first, last+1)
 
 
+def pentatonic(notes, first, last):
+    tonic = notes[first][2]
+    scale = [key for key in range(12, 116) if (key-tonic) % 12 in (0, 2, 4, 7, 9)]
+    # Break a tie toward the lower note. Clamp within the editable register.
+    chosen = notes[first:last+1]
+    mapped = tuple((a, d, min(scale, key=lambda k: abs(k-key))) for a, d, key in chosen)
+    if mapped != chosen:
+        return notes[:first] + mapped + notes[last+1:], (first, last)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -505,6 +515,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("最初の音を主音にした長調の五音音階", "", pentatonic),
             ("最後の音に半音下の前打音", "", grace),
             ("約100msごとに同音を連打", "", roll),
             ("80ms以内の隙間をつなぐ", "", short_gaps),
