@@ -10,6 +10,7 @@
 
 import argparse
 import csv
+import json
 import math
 import time
 from dataclasses import dataclass
@@ -125,28 +126,42 @@ def rehearse(cases, recognizer, max_ms=None, snr_db=None):
         yield Take(line, expected, text, elapsed_ms=elapsed_ms, max_ms=max_ms)
 
 
-def describe(takes):
-    lines = []
+def metrics(db, takes):
+    """Build a shareable report by selecting only numbers, flags and row IDs."""
+    rows = []
     edits = characters = 0
+    for take in takes:
+        errors, size, _ = take.closest
+        if not take.error:
+            edits += errors
+            characters += size
+        rows.append(dict(line=take.line, passed=take.passed, failed=bool(take.error),
+                         late=take.late, elapsed_ms=take.elapsed_ms,
+                         cer=None if take.error else errors/size))
+    durations = [t.elapsed_ms for t in takes if t.elapsed_ms is not None]
+    return dict(snr_db=db, total=len(takes), passed=sum(t.passed for t in takes),
+                edits=edits, characters=characters, cer=edits/characters if characters else None,
+                mean_ms=sum(durations)/len(durations) if durations else None,
+                max_ms=max(durations, default=None), rows=rows)
+
+
+def describe(takes, report):
+    lines = []
     for take in takes:
         errors, size, reference = take.closest
         result = take.error or ("不一致" if errors else "一致")
         if take.late:
             result += f"（時間超過、上限{take.max_ms:g}ms）"
-        if not take.error:
-            edits += errors
-            characters += size
         detail = "" if take.error else f"　文字誤り率 {errors/size:.1%}"
         if take.elapsed_ms is not None:
             detail += f"　認識 {take.elapsed_ms:.1f}ms"
         lines.append(f"{take.line}行目　{result}　正解「{reference}」　認識「{take.text}」{detail}")
-    lines.append(f"合格 {sum(t.passed for t in takes)}/{len(takes)} 件")
-    if characters:
-        lines.append(f"全体の文字誤り率（処理失敗を除く） {edits/characters:.1%}（{edits}/{characters}）")
-    durations = [t.elapsed_ms for t in takes if t.elapsed_ms is not None]
-    if durations:
-        mean = sum(durations) / len(durations)
-        lines.append(f"認識のみの平均 {mean:.1f}ms、最長 {max(durations):.1f}ms")
+    lines.append(f"合格 {report['passed']}/{report['total']} 件")
+    if report["characters"]:
+        lines.append(f"全体の文字誤り率（処理失敗を除く） {report['cer']:.1%}"
+                     f"（{report['edits']}/{report['characters']}）")
+    if report["mean_ms"] is not None:
+        lines.append(f"認識のみの平均 {report['mean_ms']:.1f}ms、最長 {report['max_ms']:.1f}ms")
     return "\n".join(lines)
 
 
@@ -154,6 +169,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("script", type=Path, help="録音と正解を並べた台本CSV")
+    parser.add_argument("--json", action="store_true",
+                        help="名前や台詞を含めず、行番号と判定、文字誤り率（比率）、時間をJSONで出力")
     parser.add_argument("--max-ms", type=float, metavar="ミリ秒",
                         help="モデル起動とWAV読込を除いた認識時間が上限を超えたら不合格")
     parser.add_argument("--snr-db", type=float, metavar="dB",
@@ -169,12 +186,20 @@ def main(argv=None):
         conditions = [None] if args.snr_db is None else [None, args.snr_db]
         batches = [(db, list(rehearse(cases, recognizer, args.max_ms, db))) for db in conditions]
     except (csv.Error, ValueError, ImportError, OSError, RuntimeError) as exc:
-        print(f"リハーサルを開始できません。{exc}")
+        if args.json:
+            print(json.dumps(dict(ok=False, error="setup", batches=[])))
+        else:
+            print(f"リハーサルを開始できません。{exc}")
         return 2
-    for db, takes in batches:
-        print("原音" if db is None else f"白色雑音を付加（圧縮前の目標S/N比 {db:g}dB）")
-        print(describe(takes))
-    return 0 if all(t.passed for _, takes in batches for t in takes) else 1
+    reports = [metrics(db, takes) for db, takes in batches]
+    ok = all(r["passed"] == r["total"] for r in reports)
+    if args.json:
+        print(json.dumps(dict(ok=ok, batches=reports), allow_nan=False))
+    else:
+        for (db, takes), report in zip(batches, reports):
+            print("原音" if db is None else f"白色雑音を付加（圧縮前の目標S/N比 {db:g}dB）")
+            print(describe(takes, report))
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
