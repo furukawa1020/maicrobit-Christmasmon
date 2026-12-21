@@ -54,6 +54,10 @@ class SpeechDetector:
             del self.buffer[:256]
             # The board's microphone is quiet. Apply fixed gain to the detector
             # only, keeping the original speech for transcription.
+            # A large DC bias can pin the amplified detector input at one
+            # rail. Do not re-centre ordinary speech or modify USB samples.
+            if x.min() > 4096 or x.max() < -4096:
+                x -= x.mean()
             pcm = np.clip(x / 8192.0, -1.0, 1.0)
             score = self.model(self.tensor(pcm), 8000).item()
             if not 0 <= score <= 1:
