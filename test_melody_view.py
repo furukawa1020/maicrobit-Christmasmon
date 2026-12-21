@@ -149,6 +149,19 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_variation_retrograde_pitches(self):
+        v = self.view
+        label = "音の高さだけを逆順にする"
+        notes = [(2, 3, 55), (5, 9, 45), (16, 4, 70), (23, 7, 90)]
+        self.finish_song(notes)
+        v.select(1)
+        v.select(3, True)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], (5, 9, 90), notes[2], (23, 7, 45)))
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

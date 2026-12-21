@@ -29,6 +29,13 @@ def close_gap(notes, first, last):
         return notes[:first] + tail, (first, last)
 
 
+def retrograde_pitches(notes, first, last):
+    chosen = notes[first:last+1]
+    reverse = tuple((a, d, other[2]) for (a, d, _), other in zip(chosen, reversed(chosen)))
+    if reverse != chosen:
+        return notes[:first] + reverse + notes[last+1:], (first, last)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -462,6 +469,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("音の高さだけを逆順にする", "", retrograde_pitches),
             ("直前の休符を削って詰める", "", close_gap),
             ("ここから200ms休みを入れる", "", breath),
         )
