@@ -328,6 +328,19 @@ class ViewerTests(unittest.TestCase):
         v.analysis.invoke(label)
         self.assertIn("ありません", info.call_args.args[1])
 
+    @patch("melody_view.messagebox.showinfo")
+    def test_report_motif(self, info):
+        v = self.view
+        label = "同じ音程で繰り返すモチーフ"
+        keys = [60, 63, 67, 62, 70, 65, 68, 72, 67]
+        self.finish_song([(i*10, 5, k) for i, k in enumerate(keys)])
+        v.analysis.invoke(label)
+        self.assertIn("1音目と6音目から4音", info.call_args.args[1])
+        self.assertIn("+5半音", info.call_args.args[1])
+        self.finish_song([(i*10, 5, 60+i) for i in range(5)])
+        v.analysis.invoke(label)
+        self.assertIn("ありません", info.call_args.args[1])
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

@@ -35,7 +35,26 @@ def pauses(lead, speed):
     return f"曲中の休みは{len(gaps)}か所、演奏の{ratio:.1%}です。最長は{longest}msです。"
 
 
+def motif(lead, speed):
+    # Common suffix lengths of semitone steps. A run of k steps takes
+    # k+1 notes, so two occurrences must start at least k+1 notes apart.
+    steps = [b.key-a.key for a, b in zip(lead, lead[1:])]
+    row = [0] * len(lead)
+    best = 1
+    for i, step in enumerate(steps, 1):
+        for j in range(len(steps), i, -1):
+            row[j] = row[j-1]+1 if step == steps[j-1] else 0
+            length = min(row[j], j-i-1)
+            if length > best:
+                best, left, right = length, i-length, j-length
+    if best < 2:
+        return "重ならずに繰り返す3音以上の音程列はありません。"
+    shift = lead[right].key - lead[left].key
+    return f"{left+1}音目と{right+1}音目から{best+1}音の音程が一致します。移調は{shift:+d}半音です。"
+
+
 REPORTS = (
+    ("同じ音程で繰り返すモチーフ", motif),
     ("息継ぎと休符の割合", pauses),
     ("一番大きい跳躍", widest_leap),
     ("音域と中心の音", register),
