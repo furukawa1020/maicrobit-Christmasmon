@@ -15,6 +15,7 @@ from score_player import Preview
 from score_practice import Practice, comparison, drill, duet, matched_reference, overlay, pitch_miss, practice_csv
 from score_practice import single_pitch, steady_pitch
 from score_wav import metronome_wav
+from score_wav import guide_wav
 from score_wav import backing_wav, counted_wav, rehearsal_wav, render_wav
 
 
@@ -114,6 +115,7 @@ class MelodyView:
         self.files.add_command(label="カラオケWAVを保存（主旋律なし）…", command=lambda: self.save_score("カラオケWAV"))
         self.files.add_command(label="カウント付きWAVを保存…", command=lambda: self.save_score("カウント付きWAV"))
         self.files.add_command(label="メトロノーム付きWAVを保存…", command=lambda: self.save_score("メトロノーム付きWAV"))
+        self.files.add_command(label="歌い出しガイド付きカラオケWAVを保存…", command=lambda: self.save_score("歌い出しガイド付きカラオケWAV"))
         self.files.add_command(label="原譜CSVを開く…", command=lambda: self.open_project(csv_mode=True))
         self.files.add_command(label="前の聞き取り開始直前の譜面に戻す", command=self.restore_previous,
                                state="disabled")
@@ -528,10 +530,11 @@ class MelodyView:
         ext, encode = {"MIDI": (".mid", midi_file), "MIDI（声部別）": (".mid", midi_parts),
                        "WAV": (".wav", render_wav), "CSV": (".csv", csv_file),
                        "メトロノーム付きWAV": (".wav", metronome_wav),
+                       "歌い出しガイド付きカラオケWAV": (".wav", guide_wav),
                        "カウント付きWAV": (".wav", counted_wav),
                        "カラオケWAV": (".wav", backing_wav),
                        "練習用WAV": (".wav", rehearsal_wav), "SRT字幕": (".srt", subtitle_file)}[kind]
-        if encode is backing_wav and not any(n.channel for n in notes):
+        if encode in (backing_wav, guide_wav) and not any(n.channel for n in notes):
             messagebox.showinfo(kind, "アレンジでコード伴奏・輪唱・ハモリのどれかを選んでください。", parent=self.window)
             return
         options = {"harmony": True} if self.arrange.harmony.get() and encode in (midi_parts, csv_file) else {}

@@ -19,6 +19,10 @@ def backing_wav(notes, speed=100):
     return render_wav(notes, speed, backing=True)
 
 
+def guide_wav(notes, speed=100):
+    return render_wav(notes, speed, backing=True, guide=True)
+
+
 def counted_wav(notes, speed=100, *, beats=4):
     """Add a one-bar count-in without normalizing or resampling the song again."""
     return render_wav(notes, speed, count_in=beats)
@@ -48,15 +52,16 @@ def click_sound(accent):
     return gain * np.hanning(len(t)) * np.sin(2 * np.pi * hz * t)
 
 
-def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, click=0):
+def render_wav(notes, speed=100, *, split=False, backing=False, count_in=0, click=0, guide=False):
     import numpy as np
 
     samples_per_tick = RATE * tempo(speed) / (PPQ * 1_000_000)
     length = round(max((n.end for n in notes), default=0) * samples_per_tick)
     channels = 2 if split else 1
     mix = np.zeros((length, channels), dtype=np.float32)
+    cue = min((n.start for n in notes if not n.channel), default=None) if guide else None
     for n in notes:
-        if backing and n.channel == 0:
+        if backing and n.channel == 0 and n.start != cue:
             continue
         start = round(n.start * samples_per_tick)
         end = round(n.end * samples_per_tick)
