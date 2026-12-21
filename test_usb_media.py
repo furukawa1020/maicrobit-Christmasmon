@@ -82,6 +82,24 @@ class MediaTests(unittest.TestCase):
             usb_probe.main(["--expect", "サンタもん"])
         self.device.assert_not_called()
 
+    def test_auto_channel_rescues_cancellation_and_ignores_dc(self):
+        tone = np.zeros(8000, np.int16)
+        tone[2500:4500] = 4200*np.sin(2*np.pi*225*np.arange(2000)/8000)
+        for left, right, expected, hint in [
+                (tone, -tone, tone, "左を自動"),
+                (np.full_like(tone, 12000), tone, tone, "右を自動"),
+                (tone, 2*tone, 1.5*tone, "")]:
+            wavfile.write(self.file, 8000, np.column_stack((left, right)))
+            _, mono, warning = usb_media._read_mono(self.file, 0, None, "auto")
+            np.testing.assert_array_equal(mono, expected)
+            if hint:
+                self.assertIn(hint, warning)
+            else:
+                self.assertFalse(warning)
+            for mode in ("--check-wav", "--check-mic-wav"):
+                self.assertEqual(self.command(mode, str(self.file), "--channel", "auto"), 0)
+        self.device.assert_not_called()
+
     def test_mic_level_percentiles_and_db_difference_ignore_dc_and_constant_blocks(self):
         tone = np.sin(2*np.pi*200*np.arange(4000)/8000)
         wavfile.write(self.file, 8000, (1500 + np.r_[tone*500, tone*5000]).astype(np.int16))
