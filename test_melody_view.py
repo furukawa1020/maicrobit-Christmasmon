@@ -284,6 +284,23 @@ class ViewerTests(unittest.TestCase):
         v.select(2, True)
         self.assertEqual(menu.entrycget(label, "state"), "disabled")
 
+    @patch("melody_view.messagebox.showinfo")
+    def test_report_register(self, info):
+        v = self.view
+        label = "音域と中心の音"
+        self.finish_song([(0, 6, 60), (6, 10, 70), (16, 6, 60), (22, 1, 75)])
+        v.select(0)
+        v.select(2, True)
+        v.arrange.key_menu.invoke(16)
+        v.arrange.chords.set(True)
+        v.analysis.invoke(label)
+        result = info.call_args.args[1]
+        self.assertIn("最低音 ミ4", result)
+        self.assertIn("最高音 レ5", result)
+        self.assertIn("10半音", result)
+        self.assertIn("鳴る音は ミ4", result)
+        self.assertEqual(v.selection(), (0, 2))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
