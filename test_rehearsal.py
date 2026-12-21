@@ -51,6 +51,19 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(self.run_script("wav,expect,alias\n1.wav,雪,？！")[0], 2)
         self.assertEqual(self.run_script("wav,expect\n1.wav,雪,ゆき")[0], 2)
 
+    @patch("rehearsal.time.perf_counter_ns", side_effect=[0, 700_000_000, 900_000_000, 1_800_000_000])
+    def test_matching_text_can_exceed_time_budget(self, clock):
+        self.decode.return_value = "雪"
+        code, out = self.run_script("wav,expect\n1.wav,雪\n2.wav,雪", "--max-ms", "700")
+        self.assertEqual(code, 1)
+        self.assertIn("合格 1/2", out)
+        self.assertIn("3行目　一致（時間超過", out)
+        self.assertIn("平均 800.0ms、最長 900.0ms", out)
+        self.assertIn("0.0%（0/2）", out)
+        for value in ("nan", "inf", "0", "-1"):
+            with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()):
+                self.run_script("", "--max-ms", value)
+
     def test_load_local_model_once_and_continue_after_missing_file(self):
         data = 'wav,expect\n1.wav,さんたもん\nmissing.wav,こんにちは\n\n2.wav,"妖精,サンタもん"\n'
         self.input.side_effect = [(b"a", ""), FileNotFoundError(), (b"b", "")]

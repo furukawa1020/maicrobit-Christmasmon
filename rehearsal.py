@@ -10,6 +10,8 @@
 
 import argparse
 import csv
+import math
+import time
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -37,6 +39,8 @@ class Take:
     expected: tuple[str, ...]
     text: str
     error: str = ""
+    elapsed_ms: float | None = None
+    max_ms: float | None = None
 
     @cached_property
     def closest(self):
@@ -49,8 +53,12 @@ class Take:
         return min(map(measure, self.expected), key=lambda score: score[0])
 
     @property
+    def late(self):
+        return self.max_ms is not None and self.elapsed_ms is not None and self.elapsed_ms > self.max_ms
+
+    @property
     def passed(self):
-        return not self.error and self.closest[0] == 0
+        return not self.error and self.closest[0] == 0 and not self.late
 
 
 def read_script(path):
@@ -77,7 +85,7 @@ def read_script(path):
     return cases
 
 
-def rehearse(cases, recognizer):
+def rehearse(cases, recognizer, max_ms=None):
     for line, wav, expected in cases:
         try:
             wire, _ = microphone_input(wav)
@@ -85,27 +93,37 @@ def rehearse(cases, recognizer):
             yield Take(line, expected, "", "音源を読み込めません")
             continue
         try:
+            start = time.perf_counter_ns()
             text = recognizer.transcribe(wire)
+            elapsed_ms = (time.perf_counter_ns() - start) / 1_000_000
         except (RuntimeError, OSError):
             yield Take(line, expected, "", "認識に失敗しました")
             continue
-        yield Take(line, expected, text)
+        yield Take(line, expected, text, elapsed_ms=elapsed_ms, max_ms=max_ms)
 
 
 def describe(takes):
     lines = []
     edits = characters = 0
     for take in takes:
-        result = take.error or ("一致" if take.passed else "不一致")
         errors, size, reference = take.closest
+        result = take.error or ("不一致" if errors else "一致")
+        if take.late:
+            result += f"（時間超過、上限{take.max_ms:g}ms）"
         if not take.error:
             edits += errors
             characters += size
         detail = "" if take.error else f"　文字誤り率 {errors/size:.1%}"
+        if take.elapsed_ms is not None:
+            detail += f"　認識 {take.elapsed_ms:.1f}ms"
         lines.append(f"{take.line}行目　{result}　正解「{reference}」　認識「{take.text}」{detail}")
     lines.append(f"合格 {sum(t.passed for t in takes)}/{len(takes)} 件")
     if characters:
         lines.append(f"全体の文字誤り率（処理失敗を除く） {edits/characters:.1%}（{edits}/{characters}）")
+    durations = [t.elapsed_ms for t in takes if t.elapsed_ms is not None]
+    if durations:
+        mean = sum(durations) / len(durations)
+        lines.append(f"認識のみの平均 {mean:.1f}ms、最長 {max(durations):.1f}ms")
     return "\n".join(lines)
 
 
@@ -113,10 +131,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("script", type=Path, help="録音と正解を並べた台本CSV")
+    parser.add_argument("--max-ms", type=float, metavar="ミリ秒",
+                        help="モデル起動とWAV読込を除いた認識時間が上限を超えたら不合格")
     args = parser.parse_args(argv)
+    if args.max_ms is not None and (not math.isfinite(args.max_ms) or args.max_ms <= 0):
+        parser.error("--max-ms には正の有限なミリ秒数を指定してください。")
     try:
         cases = read_script(args.script)
-        takes = list(rehearse(cases, Hearing()))
+        takes = list(rehearse(cases, Hearing(), args.max_ms))
     except (csv.Error, ValueError, ImportError, OSError, RuntimeError) as exc:
         print(f"リハーサルを開始できません。{exc}")
         return 2
