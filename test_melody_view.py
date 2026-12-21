@@ -136,6 +136,19 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_variation_close_gap(self):
+        v = self.view
+        label = "直前の休符を削って詰める"
+        notes = [(4, 5, 50), (13, 6, 51), (30, 10, 47)]
+        self.finish_song(notes)
+        v.select(1)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], (9, 6, 51), (26, 10, 47)))
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

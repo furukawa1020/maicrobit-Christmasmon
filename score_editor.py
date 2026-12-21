@@ -21,6 +21,14 @@ def breath(notes, first, last):
         return notes[:first] + later_notes, (first, last)
 
 
+def close_gap(notes, first, last):
+    previous_end = sum(notes[first-1][:2]) if first else 0
+    gap = notes[first][0] - previous_end
+    if gap:
+        tail = tuple((a-gap, d, key) for a, d, key in notes[first:])
+        return notes[:first] + tail, (first, last)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -454,6 +462,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("直前の休符を削って詰める", "", close_gap),
             ("ここから200ms休みを入れる", "", breath),
         )
         self.groups = ((self.menu, self.actions), (self.phrase, self.phrase_actions),
