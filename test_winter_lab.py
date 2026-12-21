@@ -63,6 +63,22 @@ class LabTests(TestCase):
         self.bot.clear()
         self.assertIn("まだない", self.ask("席の見本は"))
 
+    def test_seat_vote_handles_scaling_missing_and_equal_distances(self):
+        q = "どの席にいる"
+        self.assertIn("2席", self.ask(q))
+        self.ask("ここは赤い席と覚えて", frame(30, 300))
+        self.ask("ここは青い席と覚えて", frame(50, 1000))
+        self.assertIn("そろわない", self.ask(q))
+        self.assertIn("同点", self.ask(q, frame(40, 650)))
+        self.assertIn("青い席", self.ask(q, frame(50, 600)))
+        self.assertIn("赤い席", self.ask(q, frame(30, 300)))
+        self.ask("ここは青い席と覚えて", frame(30, 300))
+        self.assertIn("同点", self.ask(q, frame(30, 300)))
+        self.bot.clear()
+        for i in range(4):
+            self.ask(f"ここは{i}席と覚えて", frame(50, 90 if i % 2 else 110))
+        self.assertIn("同点", self.ask(q, frame(50, 100)))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
