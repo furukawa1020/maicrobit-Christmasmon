@@ -301,6 +301,20 @@ class ViewerTests(unittest.TestCase):
         self.assertIn("鳴る音は ミ4", result)
         self.assertEqual(v.selection(), (0, 2))
 
+    @patch("melody_view.messagebox.showinfo")
+    def test_report_widest_leap(self, info):
+        v = self.view
+        label = "一番大きい跳躍"
+        self.finish_song([(0, 6, 64), (6, 10, 60), (16, 6, 70), (22, 1, 60)])
+        v.analysis.invoke(label)
+        self.assertIn("2音目のド4から3音目のラ♯4へ、10半音上がります", info.call_args.args[1])
+        v.select(2)
+        v.analysis.invoke(label)
+        self.assertIn("2音以上", info.call_args.args[1])
+        v.select(3, True)
+        v.analysis.invoke(label)
+        self.assertIn("10半音下がります", info.call_args.args[1])
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

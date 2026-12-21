@@ -15,6 +15,18 @@ def register(lead, speed):
             f"合計で最も長く鳴る音は {name(center)} です。")
 
 
+def widest_leap(lead, speed):
+    if len(lead) < 2:
+        return "2音以上を選んでください。"
+    i = max(range(1, len(lead)), key=lambda j: abs(lead[j].key-lead[j-1].key))
+    a, b = lead[i-1].key, lead[i].key
+    if a == b:
+        return "すべて同じ高さです。"
+    direction = "上がります" if b > a else "下がります"
+    return f"{i}音目の{name(a)}から{i+1}音目の{name(b)}へ、{abs(b-a)}半音{direction}。"
+
+
 REPORTS = (
+    ("一番大きい跳躍", widest_leap),
     ("音域と中心の音", register),
 )
