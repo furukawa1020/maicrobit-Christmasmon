@@ -99,6 +99,9 @@ def stream_quality(port):
     last_arrival = None
     previous = None
     with closing(Board(port)) as board:
+        # Measure only candidates rejected during this run. Noise outside
+        # a complete sync-prefixed candidate does not count as a frame.
+        board.damaged_frames = 0
         deadline = time.monotonic() + 5
         while received < target and time.monotonic() < deadline:
             frame = board.read()
@@ -122,12 +125,15 @@ def stream_quality(port):
             previous = frame.seq
             received += 1
     summary = (f"受信 {received}/{target} フレーム、連番の欠落 {missed}、"
+               f"ヘッダーかチェックサムの異常 {board.damaged_frames} 件、"
                f"最長の連続欠落 {longest} フレーム（約 {20 * longest} ミリ秒）。"
                f"受信間隔の最大 {longest_interval * 1000:.0f} ミリ秒、150ミリ秒以上 {stalls} 回。")
     if received < target:
         return False, summary + "時間切れです。接続を確認して再測定してください。"
     if missed:
         return False, summary + "本体の送信やUSB通信が途切れています。"
+    if board.damaged_frames:
+        return False, summary + "同期後に破損したデータを検出しました。USB接続を確認してください。"
     if stalls:
         return False, summary + "連番は届いていますが受信が遅れています。PCの負荷を下げて再測定してください。"
     return True, summary

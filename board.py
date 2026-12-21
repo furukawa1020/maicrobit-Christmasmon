@@ -192,6 +192,8 @@ def selected_port():
 
 
 class Board:
+    damaged_frames = 0
+
     def __init__(self, port=None):
         if port is None:
             port = selected_port()
@@ -268,6 +270,7 @@ class Board:
             if (fields[3] < len(NAMES) and fields[6] < len(MOODS)
                     and sum(b[pos:pos+30]) + sum(b[pos+32:pos+SIZE]) == fields[-1]):
                 break
+            self.damaged_frames += 1
             pos += len(MAGIC)
         del b[:pos]
         result = Frame(*fields[1:-1], bytes(b[32:SIZE]))
