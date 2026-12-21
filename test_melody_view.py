@@ -252,6 +252,21 @@ class ViewerTests(unittest.TestCase):
         v.restore(False)
         self.assertEqual(v.editor.notes, tuple(notes))
 
+    def test_variation_pedal(self):
+        v = self.view
+        label = "長い音の後半に低い主音を挟む"
+        notes = [(1, 8, 23), (10, 9, 60), (20, 4, 61), (27, 8, 75)]
+        self.finish_song(notes)
+        v.select(0)
+        menu = v.edit_menu.variations
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+        v.select(1)
+        v.select(3, True)
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, (notes[0], (10, 4, 60), (14, 5, 48),
+                                          notes[2], (27, 4, 75), (31, 4, 48)))
+        self.assertEqual(v.selection(), (1, 5))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)
