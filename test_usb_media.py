@@ -100,6 +100,21 @@ class MediaTests(unittest.TestCase):
                 self.assertEqual(self.command(mode, str(self.file), "--channel", "auto"), 0)
         self.device.assert_not_called()
 
+    def test_integer_pcm32_preserves_sign_and_fractional_levels(self):
+        data = np.array([-2**31, -65537, -1, 0, 1, 2**31-1], np.int32)
+        wavfile.write(self.file, 24000, data)
+        _, signal, _ = usb_media._read_mono(self.file, 0, None, "mix")
+        np.testing.assert_array_equal(signal*65536, data)
+        stereo = np.zeros((16000, 2), np.int32)
+        stereo[5000:11000, 1] = 3e8*np.sin(2*np.pi*275*np.arange(6000)/16000)
+        wavfile.write(self.file, 16000, stereo)
+        args = [str(self.file), "--channel", "right", "--start", ".25", "--duration", ".5"]
+        for mode in ("--check-mic-wav", "--check-wav"):
+            self.assertEqual(self.command(mode, *args), 0)
+        wavfile.write(self.file, 16000, stereo.astype(np.float32))
+        self.assertEqual(self.command("--check-wav", *args), 1)
+        self.device.assert_not_called()
+
     def test_mic_level_percentiles_and_db_difference_ignore_dc_and_constant_blocks(self):
         tone = np.sin(2*np.pi*200*np.arange(4000)/8000)
         wavfile.write(self.file, 8000, (1500 + np.r_[tone*500, tone*5000]).astype(np.int16))
