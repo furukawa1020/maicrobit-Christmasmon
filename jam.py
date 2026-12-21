@@ -58,4 +58,11 @@ def arrange(text, notes, hits):
         reply = tuple(degree(2*anchor - MAJOR.index(n)) for n in notes[:3]) + (notes[0],)
         return Performance("ベルの返歌", notes + reply)
 
+    if key in ("ベルをスイングして", "ベルをスウィングして"):
+        if not notes:
+            return "まずベル作曲で4音を選んでね。"
+        beat = (hits[-1] - hits[0]) / 3 if hits else .5
+        times = (0., beat*4/3, beat*2, beat*10/3)
+        return Performance("ベルのスイング", notes, bell_times=times)
+
     return None
