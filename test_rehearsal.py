@@ -92,6 +92,41 @@ class RehearsalTests(unittest.TestCase):
             with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()):
                 self.run_script("", "--snr-db", value)
 
+    def test_json_uses_only_row_numbers_and_scores(self):
+        import json
+        data = "wav,expect,alias\nfamily.wav,private,alternative"
+        self.decode.side_effect = ["private", "secret"]
+        code, text = self.run_script(data, "--json", "--snr-db", "12")
+        self.assertEqual(code, 1)
+        report = json.loads(text)
+        for hidden in ("private", "family.wav", "secret", "alternative", self.csv.name):
+            self.assertNotIn(hidden, json.dumps(report, ensure_ascii=False))
+        clean, noisy = report["batches"]
+        self.assertFalse(report["ok"])
+        self.assertEqual(clean["passed"], 1)
+        self.assertEqual(clean["cer"], 0)
+        self.assertEqual(noisy["snr_db"], 12)
+        self.assertEqual(noisy["rows"][0]["line"], 2)
+        self.assertGreater(noisy["cer"], 0)
+        self.assertIsNotNone(noisy["mean_ms"])
+
+    def test_json_errors_hide_exception_messages_and_exclude_failed_audio(self):
+        import json
+        data = "wav,expect\nfamily.wav,private"
+        self.input.side_effect = OSError("family.wav")
+        code, text = self.run_script(data, "--json")
+        self.assertEqual(code, 1)
+        self.assertNotIn("family", text)
+        batch = json.loads(text)["batches"][0]
+        self.assertIsNone(batch["cer"])
+        self.assertIsNone(batch["mean_ms"])
+        self.assertTrue(batch["rows"][0]["failed"])
+        self.factory.side_effect = RuntimeError("family/secret")
+        code, text = self.run_script(data, "--json")
+        self.assertEqual(code, 2)
+        self.assertNotIn("family", text)
+        self.assertEqual(json.loads(text)["error"], "setup")
+
     def test_load_local_model_once_and_continue_after_missing_file(self):
         data = 'wav,expect\n1.wav,さんたもん\nmissing.wav,こんにちは\n\n2.wav,"妖精,サンタもん"\n'
         self.input.side_effect = [(b"a", ""), FileNotFoundError(), (b"b", "")]
