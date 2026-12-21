@@ -445,6 +445,19 @@ class ViewerTests(unittest.TestCase):
         v.files.invoke(label)
         write.assert_called_once_with("guide.wav", guide_wav(v.arrangement()))
 
+    @patch("score_project.write")
+    @patch("melody_view.filedialog.asksaveasfilename", return_value="bells.wav")
+    def test_bell_wav(self, dialog, write):
+        from score_wav import bell_wav
+        self.finish_song([(2, 15, 64), (20, 12, 69), (38, 6, 72)])
+        v = self.view
+        v.select(1)
+        v.select(2, True)
+        v.arrange.speed.set(132)
+        v.arrange.canon.set(True)
+        v.files.invoke("クリスマスベルWAVを保存…")
+        write.assert_called_once_with("bells.wav", bell_wav(v.arrangement(), 132))
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

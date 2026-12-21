@@ -77,6 +77,21 @@ class WavTests(unittest.TestCase):
         self.assertFalse(pcm[3*RATE//10:2*RATE//5].any())
         self.assertFalse(pcm[9*RATE//10:].any())
 
+    def test_bell_wav_pitch_decay_and_partial(self):
+        from score_wav import bell_wav
+        song = original([(0, 25, 69)])
+        with wave.open(BytesIO(bell_wav(song))) as stream:
+            pcm = np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2")
+        self.assertEqual(len(pcm), RATE)
+        self.assertEqual(int(pcm[-1]), 0)
+        peak = abs(pcm).max()
+        self.assertEqual(peak, 30000)
+        self.assertTrue(0 < abs(pcm[RATE//2:]).max() < peak / 4)
+        spectrum = abs(np.fft.rfft(pcm))
+        self.assertEqual(np.argmax(spectrum), 440)
+        self.assertGreater(spectrum[1214], spectrum[440] * .05)
+        self.assertLess(spectrum[1320], spectrum[1214] * .1)
+
     def test_pitch_and_duration_follow_transposition_and_speed(self):
         song = arrange(original([(0, 25, 57)]), semitones=12)
         samples = self.samples(song, speed=50)
