@@ -197,7 +197,44 @@ class FigureEight(Round):
         self.hint = f"{action}に一周　{abs(self.total)/tau:.0%}"
 
 
+class RhythmRelay(Round):
+    title = "リズムリレー"
+    intro = "一人目は光のドラムで4拍、二人目も同じリズムで！"
+    duration = 55
+    success = "リズムがつながったよ！"
+
+    def reset(self):
+        from host_games import LightDrums
+        self.part = LightDrums(self.deadline - self.duration)
+        self.reference = ()
+        self.switch = None
+
+    def step(self, now, dt, f):
+        from host_games import LightDrums
+        if self.switch is not None and now - self.switch < 1.2:
+            return
+        if not self.part.sample(now, f):
+            self.hint = ("二人目　" if self.reference else "一人目　") + self.part.hint
+            return
+        offsets = self.part.offsets
+        intervals = tuple(b-a for a, b in zip(offsets, offsets[1:]))
+        pattern = tuple(t / offsets[-1] for t in intervals)
+        if not self.reference:
+            self.reference = pattern
+            self.hint = "交代！ " + "・".join(f"{t:.2f}秒" for t in intervals)
+            self.part = LightDrums(now)
+            self.switch = now
+            return
+        error = max(abs(a-b) for a, b in zip(pattern, self.reference))
+        if error > .09:
+            self.failed = f"最も違った拍の長さは全体の{error:.0%}。もう一度挑戦！"
+            return
+        self.success = f"リレー成功！ 最大のずれは全体の{error:.0%}"
+        return True
+
+
 GAMES = {
+    "relay": (RhythmRelay, matches(RhythmRelay)),
     "figure_eight": (FigureEight, matches(FigureEight)),
     "snowman": (Snowman, matches(Snowman)),
     "catch_snow": (SnowCatch, matches(SnowCatch)),
