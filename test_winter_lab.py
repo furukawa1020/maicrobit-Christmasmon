@@ -10,6 +10,18 @@ def frame(light, field):
 
 
 class LabTests(TestCase):
+    def test_correlation_needs_both_axes_to_vary(self):
+        query = "光と磁場の相関は"
+        self.record((30, 5), (30, 10))
+        self.assertIn("3組", self.ask(query))
+        self.record((30, 4))
+        self.assertIn("一定", self.ask(query))
+        for values, expected in [((1, 1, 1), "一定"), ((1, 2, 3), "正の"),
+                                 ((3, 2, 1), "約-1"), ((1, 2, 1), "ゼロ")]:
+            self.bot.clear()
+            self.record(*enumerate(values))
+            self.assertIn(expected, self.ask(query))
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))
