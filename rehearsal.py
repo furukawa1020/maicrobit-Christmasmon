@@ -1,10 +1,11 @@
 """USB入力を模擬して、発表用のセリフをローカルのWhisperで一括検査します。
 
 台本はUTF-8のCSV。先頭行は wav,expect で、録音の場所は台本からの相対パスです。
+同じ行で別の表記も許可するには、末尾に alias 列を必要な数だけ追加します。
 例
-    wav,expect
-    voices/hello.wav,メリークリスマス 僕は妖精 サンタもんなのだ
-    voices/calm.wav,もう 仲直りなのだ
+    wav,expect,alias
+    voices/hello.wav,メリークリスマス 僕は妖精 サンタもんなのだ,メリークリスマス ぼくは妖精 サンタもんなのだ
+    voices/calm.wav,もう 仲直りなのだ,
 """
 
 import argparse
@@ -33,35 +34,44 @@ def edit_distance(a, b):
 @dataclass(frozen=True)
 class Take:
     line: int
-    expected: str
+    expected: tuple[str, ...]
     text: str
     error: str = ""
 
     @cached_property
-    def score(self):
-        expected = _transcript_key(self.expected)
-        return edit_distance(expected, _transcript_key(self.text)), len(expected)
+    def closest(self):
+        actual = _transcript_key(self.text)
+        # Prefer the primary spelling when two alternatives cost the same.
+        def measure(word):
+            expected = _transcript_key(word)
+            return edit_distance(expected, actual), len(expected), word
+
+        return min(map(measure, self.expected), key=lambda score: score[0])
 
     @property
     def passed(self):
-        return not self.error and self.score[0] == 0
+        return not self.error and self.closest[0] == 0
 
 
 def read_script(path):
     cases = []
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = csv.reader(stream, strict=True)
-        if next(rows, None) != ["wav", "expect"]:
-            raise ValueError("台本の先頭行は wav,expect にしてください。")
+        header = next(rows, [])
+        if header[:2] != ["wav", "expect"] or any(h != "alias" for h in header[2:]):
+            raise ValueError("台本の先頭行は wav,expect にしてください。末尾に alias 列も指定できます。")
         for row in rows:
             if not row:
                 continue
-            if len(row) != 2 or not _transcript_key(row[1]):
+            if not 2 <= len(row) <= len(header) or not _transcript_key(row[1]):
                 raise ValueError(f"台本の{rows.line_num}行目にWAVと正解を記入してください。")
+            alternatives = tuple(word.strip() for word in row[1:] if word.strip())
+            if any(not _transcript_key(word) for word in alternatives):
+                raise ValueError(f"台本の{rows.line_num}行目に有効な別表記を指定してください。")
             wav = Path(row[0].strip())
             if wav.suffix.lower() != ".wav" or str(wav).startswith(("//", "\\\\")):
                 raise ValueError(f"台本の{rows.line_num}行目にローカルのWAVを指定してください。")
-            cases.append((rows.line_num, path.parent / wav, row[1].strip()))
+            cases.append((rows.line_num, path.parent / wav, alternatives))
     if not cases:
         raise ValueError("台本に録音がありません。")
     return cases
@@ -87,12 +97,12 @@ def describe(takes):
     edits = characters = 0
     for take in takes:
         result = take.error or ("一致" if take.passed else "不一致")
-        errors, size = take.score
+        errors, size, reference = take.closest
         if not take.error:
             edits += errors
             characters += size
         detail = "" if take.error else f"　文字誤り率 {errors/size:.1%}"
-        lines.append(f"{take.line}行目　{result}　正解「{take.expected}」　認識「{take.text}」{detail}")
+        lines.append(f"{take.line}行目　{result}　正解「{reference}」　認識「{take.text}」{detail}")
     lines.append(f"合格 {sum(t.passed for t in takes)}/{len(takes)} 件")
     if characters:
         lines.append(f"全体の文字誤り率（処理失敗を除く） {edits/characters:.1%}（{edits}/{characters}）")
