@@ -370,6 +370,26 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(v.player.playing)
         self.assertEqual(v.practice.reference[0].start, 40)
 
+    @patch("score_player.MidiPort")
+    def test_duration_drill(self, port):
+        data = self.finish_song([(i*10, 5, 60+i) for i in range(5)])
+        v = self.view
+        v.practice.toggle.invoke()
+        attempt = [(i*20, 10, 65+i) for i in range(5)]
+        self.sing_take(data, attempt)
+        label = "音の長さが違う所を反復"
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+        attempt[1] = (28, 10, 66)  # Late but the right length.
+        attempt[3] = (60, 4, 68)
+        self.sing_take(data, attempt)
+        v.training.invoke(label)
+        self.assertGreater(v.player.period, 0)
+        self.assertEqual([e.key for e in v.player.sequence if e.on], [67, 68, 69, 67, 68, 69])
+        v.training.invoke("音の長さの反復を停止")
+        self.assertFalse(v.player.playing)
+        self.sing_take(data, attempt[:3])
+        self.assertEqual(v.training.entrycget(label, "state"), "disabled")
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

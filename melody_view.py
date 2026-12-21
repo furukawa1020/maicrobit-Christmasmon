@@ -146,6 +146,8 @@ class MelodyView:
                                   command=lambda: self.toggle_comparison("single"), state="disabled")
         self.training.add_command(label="高さだけを聴き比べる",
                                   command=lambda: self.toggle_comparison("steady"), state="disabled")
+        self.training.add_command(label="音の長さが違う所を反復",
+                                  command=lambda: self.toggle_comparison("duration"), state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
         self.analysis = tk.Menu(self.menubar, tearoff=False)
         for title, report in REPORTS:
@@ -336,6 +338,9 @@ class MelodyView:
         self.training.entryconfigure(11, label=label, state="normal" if self.can_compare() else "disabled")
         label = "高さ比較を停止" if self.comparing == "steady" else "高さだけを聴き比べる"
         self.training.entryconfigure(12, label=label, state="normal" if self.can_compare() else "disabled")
+        lengths = available and drill(self.practice.reference, self.practice.score, duration=True)
+        label = "音の長さの反復を停止" if self.comparing == "duration" else "音の長さが違う所を反復"
+        self.training.entryconfigure(13, label=label, state="normal" if lengths else "disabled")
 
     def can_compare_best(self):
         history = self.practice.history
@@ -356,9 +361,9 @@ class MelodyView:
                 reference = self.practice.history.best_take
             elif mode == "matched":
                 reference = matched_reference(reference, score)
-            looping = mode in ("drill", "rhythm")
+            looping = mode in ("drill", "rhythm", "duration")
             if looping:
-                pair = drill(reference, score, rhythm=mode == "rhythm")
+                pair = drill(reference, score, rhythm=mode == "rhythm", duration=mode == "duration")
             elif mode == "single":
                 pair = single_pitch(reference, score)
             elif mode == "steady":
