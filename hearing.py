@@ -161,14 +161,7 @@ def _reduce_rumble(x):
         x[:] = sosfiltfilt(sos, x, padlen=320)
 
 
-def _reduce_whistle(x):
-    """Remove only a persistent, dominant high tone, not a band of speech."""
-    if len(x) < 4800:
-        return
-    power = np.abs(np.fft.rfft(x)) ** 2
-    index = 1 + power[1:].argmax()
-    if not 1600 <= index * 8000 / len(x) <= 3600 or power[index] < .3 * power[1:].sum():
-        return
+def _stationary_whistle(x, index):
     # For off-bin tones refine frequency from the phase drift between halves.
     phase = -2j * np.pi * np.arange(len(x)) / len(x)
     projected = x * np.exp(phase * index)
@@ -178,10 +171,37 @@ def _reduce_whistle(x):
     basis = np.exp(phase * frequency)
     blocks = (basis * x)[:8*(len(x)//8)].reshape(8, -1).mean(axis=1)
     tone = blocks.mean()
-    if (abs(tone) < 40 or 2*abs(tone)**2 < .7 * np.var(x)
-            or np.any(np.abs(blocks - tone) > .15*abs(tone))):
+    if abs(tone) >= 40 and np.all(np.abs(blocks - tone) <= .15 * abs(tone)):
+        return 2 * (tone * basis.conjugate()).real
+
+
+def _reduce_whistle(x):
+    """Subtract a persistent high tone or two distinct stationary peaks."""
+    if len(x) < 4800:
         return
-    x -= 2 * (tone * basis.conjugate()).real
+    power = np.abs(np.fft.rfft(x)) ** 2
+    power[0] = 0
+    total = power.sum()
+    first = power.argmax()
+    if not 1600 <= first * 8000 / len(x) <= 3600 or power[first] < .12 * total:
+        return
+    tone = _stationary_whistle(x, first)
+    if tone is None:
+        return
+    # Exclude sidelobes and close, beating frequencies. Limit the fit to
+    # two peaks; a broader spectrum could be a consonant or music.
+    gap = round(80 * len(x) / 8000)
+    power[first-gap:first+gap+1] = 0
+    second = power.argmax()
+    variance = np.var(x)
+    if 1600 <= second * 8000 / len(x) <= 3600 and power[second] >= .05 * total:
+        other = _stationary_whistle(x, second)
+        if (other is not None and np.var(other) >= .1 * variance
+                and np.var(tone + other) >= .8 * variance):
+            x -= tone + other
+            return
+    if np.var(tone) >= .7 * variance:
+        x -= tone
 
 
 def _prepare(audio):
