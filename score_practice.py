@@ -136,9 +136,17 @@ def pitch_hint(reference, attempt):
     return f"{index+1}音目が{distance}{direction}"
 
 
-def drill(reference, attempt, *, rhythm=False):
+def drill(reference, attempt, *, rhythm=False, duration=False):
     """Loop just the problem note and its immediate neighbors, with a breath before each pass."""
-    if rhythm:
+    if duration:
+        reference = matched_reference(reference, attempt)
+        if not reference:
+            return []
+        errors = [abs((a.end-a.start)-(b.end-b.start)) for a, b in zip(reference, attempt)]
+        index = max(range(len(errors)), key=errors.__getitem__)
+        if not errors[index]:
+            return []
+    elif rhythm:
         delays = rhythm_errors(reference, attempt)
         if not delays:
             return []
