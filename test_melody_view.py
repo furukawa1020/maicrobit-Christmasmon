@@ -267,6 +267,23 @@ class ViewerTests(unittest.TestCase):
                                           notes[2], (27, 4, 75), (31, 4, 48)))
         self.assertEqual(v.selection(), (1, 5))
 
+    def test_variation_accelerando(self):
+        v = self.view
+        label = "次第に速く（区間の長さを固定）"
+        notes = [(i*10+3, 10, 60+i) for i in range(4)] + [(45, 6, 63)]
+        self.finish_song(notes)
+        v.select(0)
+        v.select(3, True)
+        menu = v.edit_menu.variations
+        menu.invoke(label)
+        self.assertEqual(v.editor.notes, ((3, 14, 60), (17, 11, 61), (28, 9, 62), (37, 6, 63), notes[4]))
+        v.restore(False)
+        self.assertEqual(v.editor.notes, tuple(notes))
+        self.finish_song([(0, 98, 60), (98, 1, 62), (99, 1, 63)])
+        v.select(0)
+        v.select(2, True)
+        self.assertEqual(menu.entrycget(label, "state"), "disabled")
+
     def test_rotate_pitches(self):
         notes = [(1, 3, 45), (5, 8, 60), (14, 2, 61), (16, 7, 65)]
         self.finish_song(notes)

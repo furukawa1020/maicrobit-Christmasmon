@@ -107,6 +107,26 @@ def pedal(notes, first, last):
         return notes[:first] + tuple(parts) + notes[last+1:], (first, first+len(parts)-1)
 
 
+def accelerando(notes, first, last):
+    chosen = notes[first:last+1]
+    origin = chosen[0][0]
+    span = sum(chosen[-1][:2]) - origin
+
+    def warp(frame):
+        # Derivative falls from 1.5 to 0.5. Shared boundaries stay shared.
+        x = frame - origin
+        return origin + round(x*(3*span-x)/(2*span))
+
+    parts = []
+    for start, duration, key in chosen:
+        a, b = warp(start), warp(start+duration)
+        if a >= b:
+            return
+        parts.append((a, b-a, key))
+    if tuple(parts) != chosen:
+        return notes[:first] + tuple(parts) + notes[last+1:], (first, last)
+
+
 def shift(notes, first, last, delta):
     chosen = notes[first:last+1]
     # Reserve an octave in either direction for the arrangement's transpose.
@@ -540,6 +560,7 @@ class EditMenu(tk.Menubutton):
         )
         self.variations = tk.Menu(self.menu, tearoff=False)
         self.variation_actions = (
+            ("次第に速く（区間の長さを固定）", "", accelerando),
             ("長い音の後半に低い主音を挟む", "", pedal),
             ("100ms後に全音上で応答", "", answer_up),
             ("最初の音を主音にした長調の五音音階", "", pentatonic),
