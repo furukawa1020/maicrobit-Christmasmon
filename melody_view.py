@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 import score_project
+from score_analysis import REPORTS
 from score import FPS, NAMES, accompaniment, csv_file, midi_file, midi_parts, name, phrase, subtitle_file
 from score_controls import ArrangementMenu
 from score_editor import (Editor, EditMenu, earlier, later, lengthen, lower_note,
@@ -141,6 +142,10 @@ class MelodyView:
         self.training.add_command(label="音程とタイミングのずれをCSVで保存…",
                                   command=self.save_practice, state="disabled")
         self.menubar.add_cascade(label="練習", menu=self.training)
+        self.analysis = tk.Menu(self.menubar, tearoff=False)
+        for title, report in REPORTS:
+            self.analysis.add_command(label=title, command=lambda t=title, r=report: self.analyze(t, r))
+        self.menubar.add_cascade(label="分析", menu=self.analysis)
         win.configure(menu=self.menubar)
         w = min(p(960), win.winfo_screenwidth() - p(32))
         h = min(p(620), win.winfo_screenheight() - p(96))
@@ -387,6 +392,13 @@ class MelodyView:
         messagebox.showerror("PC 試聴", "WindowsのMIDI音源を利用できません。MIDI・WAV保存は使えます。",
                              parent=self.window)
 
+    def analyze(self, title, report):
+        if self.editable():
+            lead = sorted((n for n in self.arrangement() if n.channel == 0), key=lambda n: n.start)
+            if lead:
+                result = report(lead, self.arrange.speed.get())
+                messagebox.showinfo(title, result, parent=self.window)
+
     def save_project(self):
         if not self.editable():
             return
@@ -609,6 +621,7 @@ class MelodyView:
             opening = index == 0 or self.files.entrycget(index, "label") == "原譜CSVを開く…"
             enabled = (ready and not self.phase) if opening else self.editable()
             self.files.entryconfigure(index, state="normal" if enabled else "disabled")
+        self.menubar.entryconfigure("分析", state="normal" if self.editable() else "disabled")
         can_restore = ready and not self.phase and self.previous_score
         self.files.entryconfigure("end", state="normal" if can_restore else "disabled")
         self.practice.update_score(self.notes if self.editable() else (), self.phase, ready)
