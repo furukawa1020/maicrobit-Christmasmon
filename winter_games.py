@@ -270,7 +270,41 @@ class Vault(Round):
         self.hint = f"{self.index+1}桁目　目標 {self.code[self.index]}　今 {round(self.dial)%10}"
 
 
+class Cup:
+    title = "クリスマス大会"
+    intro = "雪キャッチ → 八の字 → 金庫　3種目を完走しよう！"
+    courses = (SnowCatch, FigureEight, Vault)
+    failed = ""
+    success = "全3種目クリア！"
+
+    def __init__(self, now):
+        self.deadline = now + 105
+        self.index = 0
+        self.hint = self.intro
+        self.next_at = now
+        self.current = self.courses[0](now)
+
+    def sample(self, now, frame):
+        if self.index == len(self.courses):
+            return True
+        if now < self.next_at:
+            return False
+        if not self.current.sample(now, frame):
+            self.failed = self.current.failed
+            self.hint = f"{self.index+1}/3　{self.current.title}\n{self.current.hint}"
+            return False
+        self.index += 1
+        if self.index == len(self.courses):
+            return True
+        # The gesture that cleared a course must not set up the next one.
+        self.next_at = now + 2
+        self.current = self.courses[self.index](self.next_at)
+        self.hint = f"次は{self.current.title}　{self.current.intro}"
+        return False
+
+
 GAMES = {
+    "cup": (Cup, matches(Cup)),
     "vault": (Vault, matches(Vault)),
     "relay": (RhythmRelay, matches(RhythmRelay)),
     "figure_eight": (FigureEight, matches(FigureEight)),
