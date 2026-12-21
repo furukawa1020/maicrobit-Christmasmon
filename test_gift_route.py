@@ -27,6 +27,19 @@ class DeliveryTests(TestCase):
         self.assertIn("合計6歩、最短との差は2歩", answer)
         self.assertEqual(before, self.ask("最短の配達順は"))
 
+    def test_capacity_allows_non_adjacent_grouping(self):
+        self.assertIn("1軒以上", self.ask("一度に0軒ずつ配達して"))
+        self.assertIn("教えて", self.ask("一度に2軒ずつ配達して"))
+        for label, direction in zip("甲乙丙丁", ("東3", "西4", "東4", "西3")):
+            self.ask(f"{label}家は{direction}北0")
+        for n, trips, total in [("一", 4, 28), ("二", 2, 16), ("4", 1, 16)]:
+            answer = self.ask(f"一度に{n}軒ずつ配達して")
+            self.assertIn(f"{trips}便で最短{total}歩", answer)
+        cost, groups = Tour(self.game.houses).reloads(2)
+        self.assertEqual(cost, 16)
+        self.assertEqual(set(map(frozenset, groups)),
+                         {frozenset(["甲家", "丙家"]), frozenset(["乙家", "丁家"])})
+
     def setUp(self):
         self.bot = Brain()
         self.bot._request = Mock(side_effect=AssertionError("unexpected model call"))

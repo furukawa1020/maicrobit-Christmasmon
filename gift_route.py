@@ -47,6 +47,30 @@ class Tour:
         return self.cache[start, mask]
 
 
+    @staticmethod
+    def groups(mask):
+        # Each partition appears just once by fixing its lowest bit.
+        first = mask & -mask
+        part = mask
+        while part:
+            if part & first:
+                yield part
+            part = (part - 1) & mask
+
+    def reloads(self, limit):
+        # Removing any nonempty group always yields a smaller bit mask.
+        costs = [(0, ())]
+        for mask in range(1, self.full + 1):
+            options = []
+            for group in self.groups(mask):
+                if group.bit_count() <= limit:
+                    trip, names = self.best(group)
+                    tail, rest = costs[mask ^ group]
+                    options.append((trip+tail, (names, *rest)))
+            costs.append(min(options, key=lambda item: (item[0], len(item[1]))))
+        return costs[-1]
+
+
 class RouteError(Exception):
     """A route cannot be computed on the current map."""
 
@@ -81,6 +105,14 @@ class GiftRoute:
             return str(error)
 
     def route(self, key, context):
+        capacity = re.fullmatch(r"1度に([0-9]{1,3})軒ずつ配達して", spoken_numbers(key))
+        if capacity:
+            limit = int(capacity[1])
+            if not limit:
+                return "1軒以上で指定してね。"
+            steps, groups = self.plan().reloads(limit)
+            visits = "。次は".join("、".join(names) for names in groups)
+            return f"{len(groups)}便で最短{steps}歩。{visits}の順だよ！"
         first = re.fullmatch(rf"({HOUSE})を最初に配達して", key)
         if first:
             name = first[1]
