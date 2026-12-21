@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from score import name
+from score import PPQ, name, tempo
 
 
 def register(lead, speed):
@@ -26,7 +26,17 @@ def widest_leap(lead, speed):
     return f"{i}音目の{name(a)}から{i+1}音目の{name(b)}へ、{abs(b-a)}半音{direction}。"
 
 
+def pauses(lead, speed):
+    gaps = [b.start-a.end for a, b in zip(lead, lead[1:]) if b.start > a.end]
+    if not gaps:
+        return "音と音の間に休みはありません。"
+    ratio = sum(gaps) / (lead[-1].end-lead[0].start)
+    longest = round(max(gaps) * tempo(speed) / (1000*PPQ))
+    return f"曲中の休みは{len(gaps)}か所、演奏の{ratio:.1%}です。最長は{longest}msです。"
+
+
 REPORTS = (
+    ("息継ぎと休符の割合", pauses),
     ("一番大きい跳躍", widest_leap),
     ("音域と中心の音", register),
 )
