@@ -35,6 +35,16 @@ class WinterTests(unittest.TestCase):
         self.assertTrue(g.done)
         self.assertEqual(g.caught, 3)
 
+    def test_snowman(self):
+        game = SENSOR_GAMES["snowman"][0]
+        for support in (True, False):
+            g = game(0)
+            for i in range(140):
+                x = round(-1200 * g.angle) if support else 0
+                g.sample(i/20, frame(x))
+            self.assertEqual(g.done, support)
+            self.assertEqual(bool(g.failed), not support)
+
     def test_curling(self):
         factory, match = SENSOR_GAMES["curling"]
         self.assertTrue(match("カーリングゲーム！"))

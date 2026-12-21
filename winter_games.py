@@ -1,5 +1,5 @@
 """Time-based games for the USB sensor stream."""
-from math import hypot
+from math import hypot, sin
 
 from play_requests import request_key
 
@@ -128,7 +128,41 @@ class SnowCatch(Round):
         self.hint = f"雪 {target}　高さ {self.height:.0%}　かご {place[lane+1]}　{self.caught}/3"
 
 
+class Snowman(Round):
+    title = "雪だるまゲーム"
+    intro = "雪だるまが倒れる方と逆に傾けて、6秒支えてね！"
+    success = "雪だるまが立ったよ！"
+
+    def reset(self):
+        self.angle = .18
+        self.speed = self.elapsed = 0.
+
+    def step(self, now, dt, f):
+        if not 800 <= hypot(f.x, f.y, f.z) <= 1200:
+            self.reset()
+            self.hint = "ゆっくり傾けてね。"
+            return
+        self.elapsed += dt
+        tilt = max(-1., min(1., f.x / 600))
+        while dt > 0:
+            h = min(dt, .02)
+            # Unstable equilibrium, air resistance and a small side wind.
+            wind = .28 * sin(self.elapsed * 3)
+            self.speed += (2.5*sin(self.angle) - 1.9*self.speed + 3*tilt + wind)*h
+            self.angle += self.speed*h
+            if abs(self.angle) >= .9:
+                self.failed = "倒れちゃった！ 次は少し早めに戻してね。"
+                return
+            dt -= h
+        marker = round(self.angle * 10) + 9
+        line = "・" * marker + "雪" + "・" * (18-marker)
+        cue = "水平" if abs(self.angle) < .08 else "← 左へ" if self.angle > 0 else "右へ →"
+        self.hint = f"{line}　{cue}　あと{max(0., 6-self.elapsed):.1f}秒"
+        return self.elapsed >= 6
+
+
 GAMES = {
+    "snowman": (Snowman, matches(Snowman)),
     "catch_snow": (SnowCatch, matches(SnowCatch)),
     "morse": (Morse, matches(Morse)),
     "curling": (Curling, matches(Curling)),
