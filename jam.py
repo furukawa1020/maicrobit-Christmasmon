@@ -32,4 +32,10 @@ def arrange(text, notes, hits):
         drift = max(abs(t - center - (i-1.5)*step) for i, t in enumerate(hits))
         return f"推定 {60/step:.1f} BPM　最大のずれ {drift*1000:.0f} ミリ秒"
 
+    if key in ("ドラムを揃えて", "ドラムをそろえて"):
+        if not hits:
+            return "光のドラムで4拍を刻んでから揃えよう。"
+        span = hits[-1] - hits[0]
+        return Performance("拍を揃えたドラム", (), hits=(0, span/3, 2*span/3, span))
+
     return None
